@@ -83,52 +83,12 @@ export const Route = createFileRoute("/login")({ ssr: false, head: () => ({ meta
 
 ## AI Features
 
-- TanStack AI is installed (`@tanstack/ai`, `@tanstack/ai-openai`, `@tanstack/ai-react`) and runs on the Base44 AI gateway: no API key, usage billed to the app's AI credits. In server code only, build the adapter with `gatewayModel(context.getBase44())` from `src/lib/ai.server.js`. It calls the gateway as the app (service role), since an owner can restrict the gateway to server-side calls, so authenticate the caller before calling it. Tools keep using `context.getBase44()` and act as the caller. Keep model `"automatic"` unless the task needs a specific one; named models cost more credits.
-- Every AI call spends the app owner's credits, so an AI endpoint follows the Server Security rules above: sign-in required, input validated, and the loop bounded with `agentLoopStrategy: maxIterations(n)`.
-- A chat UI streams from a server function: its handler returns the `chat(...)` stream, and `useChat` reads it through `fetcher`. Tools are ordinary server code and run as the signed-in caller:
-
-```js
-// src/lib/chat.js
-import { chat, maxIterations, toolDefinition } from "@tanstack/ai";
-import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
-import { gatewayModel } from "@/lib/ai.server";
-import { requireUser } from "@/lib/auth-middleware";
-
-export const chatWithAssistant = createServerFn({ method: "POST" })
-  .middleware([requireUser])
-  .validator(z.object({ messages: z.array(z.any()).max(40) }))
-  .handler(({ data, context }) => {
-    const base44 = context.getBase44();
-    const listOrders = toolDefinition({
-      name: "listOrders",
-      description: "The caller's recent orders, optionally filtered by status",
-      inputSchema: z.object({ status: z.string().optional() }),
-    }).server(({ status }) => base44.entities.Order.filter(status ? { status } : {}, "-created_date", 20));
-
-    return chat({
-      adapter: gatewayModel(base44),
-      messages: data.messages,
-      systemPrompts: ["You help customers with their orders."],
-      tools: [listOrders],
-      agentLoopStrategy: maxIterations(5),
-    });
-  });
-```
-
-- In the page, `useChat` streams the reply. Messages are `{ id, role, parts }`; render `part.content` for `part.type === "text"`. Give the page `ssr: false`, as for any per-user page.
-
-```jsx
-import { useChat } from "@tanstack/ai-react";
-import { chatWithAssistant } from "@/lib/chat";
-
-const { messages, sendMessage, isLoading } = useChat({
-  // send only the recent history: the server caps it, and a long chat would otherwise fail every turn
-  fetcher: ({ messages }, { signal }) => chatWithAssistant({ data: { messages: messages.slice(-40) }, signal }),
-});
-```
-
-- For AI work without a chat (summaries, classification, background agents), call `chat({ adapter, messages, stream: false })` inside a server function and return its result, or pass `outputSchema` (a zod schema) for typed JSON.
+- Project planning, file generation, project modification, and text completion run through `src/lib/ai/engine.server.js` and the single `runCompletion()` entry point.
+- The engine calls OpenAI-compatible endpoints directly. Google Gemini and OpenRouter are first-class providers in `src/lib/ai/providers.js`; the generic endpoint and Ollama are optional.
+- Provider credentials are server-only Cloudflare Worker secrets: `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, and `CUSTOM_AI_API_KEY`. For local development, use an ignored `.dev.vars` file. Never use `VITE_*` variables for secrets or accept API keys from browser request data.
+- Every AI server function in `src/lib/ai-fns.js` uses `requireUser`, bounded Zod validation, and the shared completion engine. Keep all provider calls on the server.
+- JSON responses are parsed and validated by `src/lib/ai/response.js`; text responses are returned untouched. Keep these response paths separate.
+- Provider quota is not unlimited. Gemini and OpenRouter enforce their own rate limits and availability. A future routing layer may add provider fallback, but must never imply guaranteed free or unlimited usage.
 
 ## Working Notes
 

@@ -100,7 +100,7 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
     file_count: files.length,
     version: 1,
     ai_provider: providerKey || "gemini",
-    ai_model: model || "gemini-4-hydrogen",
+    ai_model: model || "gemini-3.8-flash",
     last_generated_at: new Date().toISOString(),
   });
 
@@ -120,7 +120,7 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
     prompt: project.idea,
     stack_label: project.stack_label || project.language || "",
     provider: providerKey || "gemini",
-    model: model || "gemini-4-hydrogen",
+    model: model || "gemini-3.8-flash",
     status: "success",
     duration_ms: durationMs,
     files_count: files.length,
@@ -137,7 +137,7 @@ export async function recordGenerationFailure({ project, providerKey, model, dur
     prompt: project.idea,
     stack_label: project.stack_label || "",
     provider: providerKey || "gemini",
-    model: model || "gemini-4-hydrogen",
+    model: model || "gemini-3.8-flash",
     status: "failed",
     duration_ms: durationMs,
     files_count: 0,

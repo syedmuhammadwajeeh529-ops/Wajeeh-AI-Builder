@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Loader2, Smartphone, MessageSquare } from "lucide-react";
-import { MfaMethodSetup } from "@/components/auth/MfaMethodSetup";
+import { MfaMethodSetup } from "@/components/auth/MfaMethoodSetup";
 import { CodeField, MfaHeader, MfaNotice, ResendLine, useCooldown } from "@/components/auth/MfaParts";
 
 const METHODS = [

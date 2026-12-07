@@ -1,7 +1,7 @@
 import { base44 } from "@/api/base44Client";
 import { detectLanguage } from "@/lib/languages";
 import { baseName } from "@/lib/tree";
-import { createZip, downloadBlob } from "@/lib/zip";
+import { createZip, downloadBlob } from "@/lib/Zip";
 import { PROVIDER_CATALOG } from "@/lib/ai/providers";
 
 const PAGE_SIZE = 200;

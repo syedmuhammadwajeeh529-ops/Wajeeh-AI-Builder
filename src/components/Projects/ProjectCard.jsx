@@ -1,5 +1,5 @@
 import { ArrowRight, FileCode2 } from "lucide-react";
-import StackBadge from "@/components/projects/StackBadge";
+import StackBadge from "@/components/Projects/StackBedge";
 import { formatDate } from "@/lib/format";
 
 const STATUS = {

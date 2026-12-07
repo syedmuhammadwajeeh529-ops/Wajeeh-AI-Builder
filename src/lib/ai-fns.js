@@ -55,9 +55,8 @@ export const planProject = createServerFn({ method: "POST" })
       ...providerFields,
     }),
   )
-  .handler(async ({ data, context }) => {
+  .handler(async ({ data }) => {
     const raw = await runCompletion({
-      sdk: context.getBase44(),
       providerKey: data.providerKey,
       model: data.model,
       baseUrl: data.baseUrl,
@@ -98,9 +97,8 @@ export const generateFileBatch = createServerFn({ method: "POST" })
       ...providerFields,
     }),
   )
-  .handler(async ({ data, context }) => {
+  .handler(async ({ data }) => {
     const raw = await runCompletion({
-      sdk: context.getBase44(),
       providerKey: data.providerKey,
       model: data.model,
       baseUrl: data.baseUrl,
@@ -157,9 +155,8 @@ export const modifyProjectFiles = createServerFn({ method: "POST" })
       ...providerFields,
     }),
   )
-  .handler(async ({ data, context }) => {
+  .handler(async ({ data }) => {
     const raw = await runCompletion({
-      sdk: context.getBase44(),
       providerKey: data.providerKey,
       model: data.model,
       baseUrl: data.baseUrl,
@@ -186,12 +183,11 @@ export const modifyProjectFiles = createServerFn({ method: "POST" })
 export const testProvider = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ providerKey: z.string().max(60), model: z.string().max(80).optional(), baseUrl: z.string().max(400).optional() }))
-  .handler(async ({ data, context }) => {
+  .handler(async ({ data }) => {
     const startedAt = Date.now();
     try {
       const result = await runCompletion({
-        sdk: context.getBase44(),
-        providerKey: data.providerKey,
+          providerKey: data.providerKey,
         model: data.model,
         baseUrl: data.baseUrl,
         prompt: 'Reply with exactly this JSON: {"ok": true}',
@@ -218,9 +214,8 @@ export const completeText = createServerFn({ method: "POST" })
       ...providerFields,
     }),
   )
-  .handler(async ({ data, context }) => {
+  .handler(async ({ data }) => {
     const text = await runCompletion({
-      sdk: context.getBase44(),
       providerKey: data.providerKey,
       model: data.model,
       baseUrl: data.baseUrl,

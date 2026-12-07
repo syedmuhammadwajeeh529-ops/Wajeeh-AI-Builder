@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, Download, FileCode2, GitBranch, Loader2 } from "lucide-react";
-import StackBadge from "@/components/projects/StackBadge";
+import StackBadge from "@/components/Projects/StackBedge";
 import VersionHistoryDialog from "@/components/workspace/VersionHistoryDialog";
 import { formatDate } from "@/lib/format";
 

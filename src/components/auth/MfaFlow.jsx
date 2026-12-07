@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
-import { MfaMethodSetup } from "@/components/auth/MfaMethodSetup";
+import { MfaMethodSetup } from "@/components/auth/MfaMethoodSetup";
 import { CodeField, MfaHeader, MfaNotice, RememberDevice, ResendLine, useAppInfo, useCooldown } from "@/components/auth/MfaParts";
 import { finishSignIn, mfaSession } from "@/lib/authMfaFlow";
 

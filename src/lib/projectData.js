@@ -1,0 +1,205 @@
+import { base44 } from "@/api/base44Client";
+import { detectLanguage } from "@/lib/languages";
+import { baseName } from "@/lib/tree";
+import { createZip, downloadBlob } from "@/lib/zip";
+import { PROVIDER_CATALOG } from "@/lib/ai/providers";
+
+const PAGE_SIZE = 200;
+
+export async function loadProjectFiles(projectId) {
+  const files = [];
+  let cursor;
+  for (let page = 0; page < 12; page += 1) {
+    const result = await base44.entities.ProjectFile.filter(
+      { project_id: projectId },
+      { limit: PAGE_SIZE, cursor },
+    );
+    const items = Array.isArray(result) ? result : (result.items ?? []);
+    files.push(...items);
+    if (Array.isArray(result) || !result.has_more) break;
+    cursor = result.next_cursor;
+  }
+  return files.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+export async function applyFileChanges(projectId, changes) {
+  const existing = await loadProjectFiles(projectId);
+  const byPath = new Map(existing.map((file) => [file.path, file]));
+  let created = 0;
+  let updated = 0;
+  let deleted = 0;
+
+  // The model can return a path with a folder prefix; match it to a real file
+  // before creating a duplicate.
+  // Matching by bare file name is a last resort for writes; a delete must hit the
+  // exact file, never a same-named file in another folder.
+  const findExisting = (path, allowBareName = true) =>
+    byPath.get(path) ??
+    existing.find((file) => path.endsWith(`/${file.path}`)) ??
+    (allowBareName
+      ? existing.find((file) => file.kind !== "folder" && file.path.split("/").pop() === path.split("/").pop())
+      : undefined);
+
+  for (const change of changes) {
+    const current = findExisting(change.path, change.action !== "delete");
+    if (change.action === "delete") {
+      if (current) {
+        await base44.entities.ProjectFile.delete(current.id);
+        deleted += 1;
+      }
+      continue;
+    }
+    const content = change.content ?? "";
+    if (current) {
+      await base44.entities.ProjectFile.update(current.id, {
+        content,
+        size: content.length,
+        language: detectLanguage(change.path),
+        kind: "file",
+      });
+      updated += 1;
+    } else {
+      await base44.entities.ProjectFile.create({
+        project_id: projectId,
+        path: change.path,
+        name: baseName(change.path),
+        kind: "file",
+        language: detectLanguage(change.path),
+        content,
+        size: content.length,
+      });
+      created += 1;
+    }
+  }
+
+  const total = await base44.entities.ProjectFile.count({ project_id: projectId });
+  await base44.entities.Project.update(projectId, { file_count: total });
+  return { created, updated, deleted };
+}
+
+export async function recordVersion(project, { label, summary, changedFiles = [], source = "manual" }) {
+  const nextVersion = (project.version || 0) + 1;
+  const filesCount = await base44.entities.ProjectFile.count({ project_id: project.id });
+  await base44.entities.ProjectVersion.create({
+    project_id: project.id,
+    version_number: nextVersion,
+    label,
+    summary,
+    files_count: filesCount,
+    changed_files: changedFiles.slice(0, 40),
+    source,
+  });
+  await base44.entities.Project.update(project.id, { version: nextVersion });
+  return nextVersion;
+}
+
+export async function duplicateProject(project) {
+  const copy = await base44.entities.Project.create({
+    name: `${project.name} (copy)`,
+    description: project.description,
+    idea: project.idea,
+    stack_mode: project.stack_mode,
+    stack_label: project.stack_label,
+    tech_tags: project.tech_tags ?? [],
+    app_type: project.app_type,
+    language: project.language,
+    framework: project.framework,
+    frontend: project.frontend,
+    backend: project.backend,
+    database: project.database,
+    auth_system: project.auth_system,
+    styling: project.styling,
+    deployment: project.deployment,
+    custom_stack: project.custom_stack,
+    status: project.status === "generating" ? "draft" : project.status,
+    architecture: project.architecture,
+    assumptions: project.assumptions,
+    incompatibilities: project.incompatibilities,
+    run_instructions: project.run_instructions,
+    previewable: project.previewable,
+    file_count: project.file_count ?? 0,
+    version: project.version ?? 0,
+    ai_provider: project.ai_provider,
+    ai_model: project.ai_model,
+    last_generated_at: project.last_generated_at,
+  });
+
+  const files = await loadProjectFiles(project.id);
+  if (files.length) {
+    await base44.entities.ProjectFile.bulkCreate(
+      files
+        .filter((file) => file.kind !== "folder")
+        .map((file) => ({
+          project_id: copy.id,
+          path: file.path,
+          name: file.name ?? baseName(file.path),
+          kind: "file",
+          language: file.language ?? detectLanguage(file.path),
+          content: file.content ?? "",
+          size: file.size ?? (file.content ?? "").length,
+        })),
+    );
+    await base44.entities.ProjectVersion.create({
+      project_id: copy.id,
+      version_number: 1,
+      label: "Duplicated",
+      summary: `Copied from ${project.name}`,
+      files_count: files.length,
+      changed_files: files.slice(0, 40).map((file) => file.path),
+      source: "generation",
+    });
+  }
+  return copy;
+}
+
+export async function deleteProject(project) {
+  await Promise.all([
+    base44.entities.ProjectFile.deleteMany({ project_id: project.id }),
+    base44.entities.ChatMessage.deleteMany({ project_id: project.id }),
+    base44.entities.ChatConversation.deleteMany({ project_id: project.id }),
+    base44.entities.ProjectVersion.deleteMany({ project_id: project.id }),
+    base44.entities.GenerationHistory.deleteMany({ project_id: project.id }),
+  ]);
+  await base44.entities.Project.delete(project.id);
+}
+
+export async function exportProjectZip(project, files) {
+  const entries = files
+    .filter((file) => file.kind !== "folder" && file.path)
+    .map((file) => ({ path: file.path, content: file.content ?? "" }));
+  if (!entries.length) throw new Error("This project has no files to export yet.");
+  const slug = (project.name || "project")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  downloadBlob(createZip(entries), `${slug || "project"}.zip`);
+  return entries.length;
+}
+
+export async function ensureProviderConfigs() {
+  const existing = await base44.entities.AIProviderConfig.list({ limit: 50 });
+  const list = Array.isArray(existing) ? existing : (existing.items ?? []);
+  const byKey = new Map(list.map((config) => [config.provider_key, config]));
+  const created = [];
+
+  for (const provider of PROVIDER_CATALOG) {
+    if (byKey.has(provider.key)) continue;
+    const record = await base44.entities.AIProviderConfig.create({
+      provider_key: provider.key,
+      display_name: provider.name,
+      category: provider.category,
+      model: provider.defaultModel || "",
+      base_url: provider.defaultBaseUrl || "",
+      api_key_secret_name: provider.requiresKey ? "EXTERNAL_AI_API_KEY" : "",
+      status: provider.category === "builtin" ? "active" : "unconfigured",
+      is_default: provider.key === "base44",
+      notes: provider.description,
+    });
+    created.push(record);
+    byKey.set(provider.key, record);
+  }
+
+  return [...byKey.values()].sort(
+    (a, b) => PROVIDER_CATALOG.findIndex((p) => p.key === a.provider_key) - PROVIDER_CATALOG.findIndex((p) => p.key === b.provider_key),
+  );
+}

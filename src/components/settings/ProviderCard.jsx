@@ -1,0 +1,174 @@
+import { useState } from "react";
+import { Check, Loader2, PlugZap } from "lucide-react";
+import { toast } from "sonner";
+import { base44 } from "@/api/base44Client";
+import { testProvider } from "@/lib/ai-fns";
+import { CATEGORY_LABELS, getProvider } from "@/lib/ai/providers";
+import { cn } from "@/lib/utils";
+
+const STATUS_STYLES = {
+  active: "border-success/30 bg-success/10 text-success",
+  inactive: "border-destructive/40 bg-destructive/10 text-destructive",
+  unconfigured: "border-border bg-secondary text-muted-foreground",
+};
+
+export default function ProviderCard({ config, isDefault, onSetDefault, onSaved }) {
+  const provider = getProvider(config.provider_key);
+  const [model, setModel] = useState(config.model ?? "");
+  const [baseUrl, setBaseUrl] = useState(config.base_url ?? "");
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [result, setResult] = useState(null);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await base44.entities.AIProviderConfig.update(config.id, {
+        model,
+        base_url: baseUrl,
+        status: provider.category === "builtin" ? "active" : baseUrl.trim() ? "active" : "unconfigured",
+      });
+      toast.success(`${provider.name} saved`);
+      onSaved?.();
+    } catch (error) {
+      toast.error(error?.message ?? "Could not save this provider");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const test = async () => {
+    setTesting(true);
+    setResult(null);
+    try {
+      const response = await testProvider({
+        data: { providerKey: config.provider_key, model, baseUrl },
+      });
+      setResult(response);
+      await base44.entities.AIProviderConfig.update(config.id, {
+        latency_ms: response.latencyMs,
+        last_checked_at: new Date().toISOString(),
+        status: response.ok ? "active" : "inactive",
+      });
+      onSaved?.();
+    } catch (error) {
+      setResult({ ok: false, error: error?.message ?? "Connection failed" });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  return (
+    <div className="rounded-lg border border-border bg-card p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <p className="text-[13px] font-medium text-foreground">{provider.name}</p>
+            {isDefault && (
+              <span className="inline-flex items-center gap-1 rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-mono text-[9.5px] text-primary">
+                <Check className="h-2.5 w-2.5" /> default
+              </span>
+            )}
+          </div>
+          <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+            {CATEGORY_LABELS[config.category] ?? config.category} · {config.provider_key}
+          </p>
+          <p className="mt-1 max-w-md text-[11.5px] leading-5 text-muted-foreground">{provider.description}</p>
+        </div>
+        <span className={cn("shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px]", STATUS_STYLES[config.status] ?? STATUS_STYLES.unconfigured)}>
+          {config.status ?? "unconfigured"}
+        </span>
+      </div>
+
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        <label className="block">
+          <span className="font-mono text-[10px] text-muted-foreground">model</span>
+          <input
+            value={model}
+            onChange={(event) => setModel(event.target.value)}
+            placeholder={provider.defaultModel || "model id"}
+            className="mt-1 h-8 w-full rounded border border-border bg-background/60 px-2 font-mono text-[11.5px] text-foreground placeholder:text-muted-foreground/60 focus:border-primary/50 focus:outline-none"
+          />
+        </label>
+        <label className="block">
+          <span className="font-mono text-[10px] text-muted-foreground">base URL</span>
+          <input
+            value={baseUrl}
+            onChange={(event) => setBaseUrl(event.target.value)}
+            placeholder={provider.defaultBaseUrl || "https://…/v1"}
+            disabled={!provider.requiresBaseUrl}
+            className="mt-1 h-8 w-full rounded border border-border bg-background/60 px-2 font-mono text-[11.5px] text-foreground placeholder:text-muted-foreground/60 focus:border-primary/50 focus:outline-none disabled:opacity-50"
+          />
+        </label>
+      </div>
+
+      {provider.models?.length ? (
+        <div className="mt-2 flex flex-wrap gap-1">
+          {provider.models.map((option) => (
+            <button
+              key={option}
+              type="button"
+              onClick={() => setModel(option)}
+              className={cn(
+                "rounded border px-1.5 py-0.5 font-mono text-[10px]",
+                model === option ? "border-primary/40 bg-primary/10 text-primary" : "border-border text-muted-foreground",
+              )}
+            >
+              {option}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {provider.requiresKey && (
+        <p className="mt-2 font-mono text-[10px] leading-4 text-muted-foreground">
+          key: backend secret EXTERNAL_AI_API_KEY — never stored in the browser
+        </p>
+      )}
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={save}
+          disabled={saving}
+          className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-2.5 text-[11.5px] font-medium text-primary-foreground disabled:opacity-60"
+        >
+          {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+          Save
+        </button>
+        <button
+          type="button"
+          onClick={test}
+          disabled={testing}
+          className="inline-flex h-8 items-center gap-1.5 rounded border border-border px-2.5 text-[11.5px] text-foreground disabled:opacity-60"
+        >
+          {testing ? <Loader2 className="h-3 w-3 animate-spin" /> : <PlugZap className="h-3 w-3" />}
+          Test connection
+        </button>
+        {!isDefault && (
+          <button
+            type="button"
+            onClick={() => onSetDefault(config)}
+            className="inline-flex h-8 items-center rounded border border-border px-2.5 font-mono text-[10.5px] text-muted-foreground hover:text-foreground"
+          >
+            set default
+          </button>
+        )}
+        {config.latency_ms ? (
+          <span className="font-mono text-[10px] text-muted-foreground">{config.latency_ms} ms</span>
+        ) : null}
+      </div>
+
+      {result && (
+        <p
+          className={cn(
+            "mt-2 rounded border px-2 py-1.5 font-mono text-[10.5px]",
+            result.ok ? "border-success/30 bg-success/10 text-success" : "border-destructive/40 bg-destructive/10 text-destructive",
+          )}
+        >
+          {result.ok ? `connected · ${result.latencyMs} ms` : result.error ?? "connection failed"}
+        </p>
+      )}
+    </div>
+  );
+}

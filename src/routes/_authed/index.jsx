@@ -4,9 +4,9 @@ import { Download, FolderCode, Layers, Loader2, Plus, Sparkles, Wand2 } from "lu
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import HeroBanner from "@/components/dashboard/HeroBanner";
-import MetricStrip from "@/components/dashboard/MetricStrip";
+import MetricStrip from "@/components/dashboard/MatricStrip";
 import ProviderPanel from "@/components/dashboard/ProviderPanel";
-import ProjectCard from "@/components/projects/ProjectCard";
+import ProjectCard from "@/components/Projects/ProjectCard";
 
 export const Route = createFileRoute("/_authed/")({
   ssr: false,

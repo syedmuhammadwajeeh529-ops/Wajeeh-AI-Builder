@@ -179,7 +179,8 @@ export async function exportProjectZip(project, files) {
 export async function ensureProviderConfigs() {
   const existing = await base44.entities.AIProviderConfig.list({ limit: 50 });
   const list = Array.isArray(existing) ? existing : (existing.items ?? []);
-  const byKey = new Map(list.map((config) => [config.provider_key, config]));
+  const supportedKeys = new Set(PROVIDER_CATALOG.map((provider) => provider.key));
+  const byKey = new Map(list.filter((config) => supportedKeys.has(config.provider_key)).map((config) => [config.provider_key, config]));
   const created = [];
 
   for (const provider of PROVIDER_CATALOG) {
@@ -190,9 +191,9 @@ export async function ensureProviderConfigs() {
       category: provider.category,
       model: provider.defaultModel || "",
       base_url: provider.defaultBaseUrl || "",
-      api_key_secret_name: provider.requiresKey ? "EXTERNAL_AI_API_KEY" : "",
-      status: provider.category === "builtin" ? "active" : "unconfigured",
-      is_default: provider.key === "base44",
+      api_key_secret_name: provider.apiKeyEnv || "",
+      status: provider.requiresKey || provider.requiresBaseUrl ? "unconfigured" : "active",
+      is_default: provider.key === "gemini",
       notes: provider.description,
     });
     created.push(record);

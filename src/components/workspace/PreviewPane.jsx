@@ -3,7 +3,7 @@ import { AlertTriangle, Copy, ExternalLink, Loader2, Maximize2, RefreshCw, Termi
 import { toast } from "sonner";
 import { buildPreviewHtml } from "@/lib/preview";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import StackBadge from "@/components/projects/StackBadge";
+import StackBadge from "@/components/Projects/StackBedge";
 
 function Frame({ html, nonce, loading, setLoading }) {
   return (

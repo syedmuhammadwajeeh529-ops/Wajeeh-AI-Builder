@@ -1,5 +1,5 @@
 import { Check, Layers, PencilRuler } from "lucide-react";
-import { CUSTOM_STACK_FIELDS, STACK_PRESETS } from "@/lib/stackPresets";
+import { CUSTOM_STACK_FIELDS, STACK_PRESETS } from "@/lib/stackPreset";
 import { cn } from "@/lib/utils";
 
 export default function StackSelector({ form, onChange }) {

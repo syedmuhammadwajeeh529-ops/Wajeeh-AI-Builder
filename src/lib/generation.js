@@ -1,6 +1,6 @@
 import { base44 } from "@/api/base44Client";
 import { generateFileBatch, planProject } from "@/lib/ai-fns";
-import { stackBrief } from "@/lib/stackPresets";
+import { stackBrief } from "@/lib/stackPreset";
 import { detectLanguage } from "@/lib/languages";
 import { baseName } from "@/lib/tree";
 import { loadProjectFiles } from "@/lib/projectData";

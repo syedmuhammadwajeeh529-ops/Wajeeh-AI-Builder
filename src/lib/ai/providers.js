@@ -6,7 +6,7 @@ export const PROVIDER_CATALOG = [
     name: "Google Gemini",
     category: "hosted",
     description: "Google Gemini through its OpenAI-compatible API. Uses your own Gemini API key.",
-    models: ["gemini-3.8-flash", "gemini-3.8-flash", "gemini-4-neon"],
+    models: ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
     defaultModel: "gemini-3.8-flash",
     requiresKey: true,
     apiKeyEnv: "GEMINI_API_KEY",

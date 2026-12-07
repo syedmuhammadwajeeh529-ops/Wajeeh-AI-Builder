@@ -26,7 +26,7 @@ export default function ProviderCard({ config, isDefault, onSetDefault, onSaved 
       await base44.entities.AIProviderConfig.update(config.id, {
         model,
         base_url: baseUrl,
-        status: provider.category === "builtin" ? "active" : baseUrl.trim() ? "active" : "unconfigured",
+        status: provider.requiresBaseUrl && !baseUrl.trim() ? "unconfigured" : "active",
       });
       toast.success(`${provider.name} saved`);
       onSaved?.();
@@ -122,7 +122,7 @@ export default function ProviderCard({ config, isDefault, onSetDefault, onSaved 
 
       {provider.requiresKey && (
         <p className="mt-2 font-mono text-[10px] leading-4 text-muted-foreground">
-          key: backend secret EXTERNAL_AI_API_KEY — never stored in the browser
+          key: Cloudflare Worker secret {provider.apiKeyEnv} — never stored in the browser
         </p>
       )}
 

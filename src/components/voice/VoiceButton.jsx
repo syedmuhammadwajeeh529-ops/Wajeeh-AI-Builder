@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, Mic, Square } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
-import { transcribeSpeech } from "@/lib/voice-fns";
+import { transcribeSpeech } from "@/lib/Voice_fns";
 
 const MAX_SECONDS = 60;
 

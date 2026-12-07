@@ -1,0 +1,131 @@
+import { useEffect, useState } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { Download, FolderCode, Layers, Loader2, Plus, Sparkles, Wand2 } from "lucide-react";
+import { base44 } from "@/api/base44Client";
+import { useAuth } from "@/lib/AuthContext";
+import HeroBanner from "@/components/dashboard/HeroBanner";
+import MetricStrip from "@/components/dashboard/MatricStrip";
+import ProviderPanel from "@/components/dashboard/ProviderPanel";
+import ProjectCard from "@/components/Projects/ProjectCard";
+
+export const Route = createFileRoute("/_authed/")({
+  ssr: false,
+  head: () => ({ meta: [{ title: "Dashboard · builder.wajeehcode.com" }] }),
+  component: DashboardPage,
+});
+
+function DashboardPage() {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [projects, setProjects] = useState([]);
+  const [stats, setStats] = useState({ total: 0, stacks: 0, calls: 0, exports: 0 });
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [page, total, calls] = await Promise.all([
+          base44.entities.Project.list({ sort: "-created_date", limit: 8 }),
+          base44.entities.Project.count({}),
+          base44.entities.GenerationHistory.count({ status: "success" }),
+        ]);
+        if (cancelled) return;
+        const items = Array.isArray(page) ? page : (page.items ?? []);
+        setProjects(items);
+        setStats({
+          total,
+          stacks: new Set(items.flatMap((project) => project.tech_tags ?? [])).size,
+          calls,
+          exports: Number(window.localStorage.getItem("wajeei:exports") || 0),
+        });
+      } catch {
+        /* the dashboard still renders with zeroed metrics */
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const firstName = (user?.full_name || "").split(" ")[0];
+  const metrics = [
+    { label: "Total projects", value: stats.total, hint: "in your workspace", icon: FolderCode },
+    { label: "Active stacks", value: stats.stacks, hint: "technologies in use", icon: Layers },
+    { label: "AI generation calls", value: stats.calls, hint: "completed generations", icon: Wand2 },
+    { label: "Exported ZIPs", value: stats.exports, hint: "downloads on this device", icon: Download },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Dashboard</p>
+          <h1 className="mt-1 text-[22px] font-semibold tracking-tight text-foreground">
+            {firstName ? `Welcome back, ${firstName}` : "Welcome back"}
+          </h1>
+        </div>
+        <p className="font-mono text-[11px] text-muted-foreground">v0.1</p>
+      </div>
+
+      <HeroBanner />
+      <MetricStrip items={metrics} />
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]">
+        <section>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-[15px] font-medium text-foreground">
+              <Sparkles className="h-4 w-4 text-primary" />
+              Recent projects
+            </h2>
+            <Link to="/projects" className="font-mono text-[10.5px] text-muted-foreground hover:text-foreground">
+              view all
+            </Link>
+          </div>
+
+          {loading ? (
+            <div className="flex items-center justify-center gap-2 rounded-lg border border-border bg-card py-16 text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span className="font-mono text-[11.5px]">Loading projects…</span>
+            </div>
+          ) : projects.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-border bg-card/40 p-8 text-center">
+              <p className="text-[14px] font-medium text-foreground">No projects yet</p>
+              <p className="mx-auto mt-1 max-w-sm text-[12.5px] leading-5 text-muted-foreground">
+                Describe an idea, choose the stack you actually want to use, and generate a complete project with files
+                you can edit and export.
+              </p>
+              <button
+                type="button"
+                onClick={() => navigate({ to: "/new" })}
+                className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-[12.5px] font-medium text-primary-foreground"
+              >
+                <Plus className="h-4 w-4" /> Create your first project
+              </button>
+            </div>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {projects.slice(0, 4).map((project) => (
+                <ProjectCard
+                  key={project.id}
+                  project={project}
+                  onOpen={() => navigate({ to: "/workspace/$projectId", params: { projectId: project.id } })}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+
+        <ProviderPanel />
+      </div>
+
+      <div className="rounded-lg border border-border bg-card px-4 py-3">
+        <p className="text-[12.5px] text-muted-foreground">
+          Your stack, your rules. The engine never swaps your language or framework for React.
+        </p>
+      </div>
+    </div>
+  );
+}

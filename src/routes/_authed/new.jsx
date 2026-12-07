@@ -1,0 +1,334 @@
+import { useEffect, useMemo, useState } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Cpu, Loader2, Sparkles } from "lucide-react";
+import { toast } from "sonner";
+import { base44 } from "@/api/base44Client";
+import { useAuth } from "@/lib/AuthContext";
+import IdeaInput from "@/components/new/IdeaInput";
+import StackSelector, { presetSelection } from "@/components/new/StackSelector";
+import GenerationProgress from "@/components/new/GenerationProgress";
+import StackBadge from "@/components/Projects/StackBedge";
+import { APP_TYPES, DEPLOYMENT_OPTIONS, PRESET_BY_KEY } from "@/lib/stackPreset";
+import { generateProjectContent, persistGeneration, recordGenerationFailure } from "@/lib/generation";
+import { ensureProviderConfigs } from "@/lib/projectData";
+import { getProvider } from "@/lib/ai/providers";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+export const Route = createFileRoute("/_authed/new")({
+  ssr: false,
+  head: () => ({ meta: [{ title: "New project · builder.wajeehcode.com" }] }),
+  component: NewProjectPage,
+});
+
+const INITIAL = {
+  mode: "preset",
+  presetKey: "fastapi",
+  idea: "",
+  name: "",
+  description: "",
+  app_type: "REST API",
+  deployment: "No preference",
+  language: "Python",
+  framework: "FastAPI",
+  frontend: "None (API)",
+  backend: "FastAPI",
+  database: "PostgreSQL",
+  auth_system: "",
+  styling: "",
+  custom_stack: "",
+};
+
+const deriveName = (idea) => {
+  const words = idea
+    .replace(/[^\w\s-]/g, " ")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 4)
+    .join(" ");
+  return words ? words.replace(/\b\w/g, (char) => char.toUpperCase()) : "Untitled project";
+};
+
+function NewProjectPage() {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const [form, setForm] = useState(INITIAL);
+  const [provider, setProvider] = useState({ key: "base44", model: "automatic", baseUrl: "" });
+  const [generating, setGenerating] = useState(false);
+  const [progress, setProgress] = useState(null);
+  const [error, setError] = useState("");
+  const [createdId, setCreatedId] = useState(null);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const configs = await ensureProviderConfigs();
+        const chosen = configs.find((config) => config.is_default) ?? configs.find((config) => config.provider_key === "base44");
+        if (chosen) {
+          setProvider({
+            key: chosen.provider_key,
+            model: chosen.model || "automatic",
+            baseUrl: chosen.base_url || "",
+          });
+        }
+      } catch {
+        /* the built-in engine remains the fallback */
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    const defaults = user?.defaults;
+    if (!defaults) return;
+    setForm((previous) => ({
+      ...previous,
+      language: previous.language || defaults.language || "",
+      frontend: previous.frontend || defaults.frontend || "",
+      backend: previous.backend || defaults.backend || "",
+      database: previous.database || defaults.database || "",
+    }));
+  }, [user?.defaults]);
+
+  const patch = (values) => setForm((previous) => ({ ...previous, ...values }));
+
+  const tags = useMemo(() => {
+    if (form.mode === "preset") return PRESET_BY_KEY[form.presetKey]?.tags ?? [];
+    return [form.language, form.framework, form.frontend, form.backend, form.database]
+      .filter((value) => value && value.trim())
+      .slice(0, 4);
+  }, [form]);
+
+  const stackLabel = useMemo(() => {
+    if (form.mode === "preset") return PRESET_BY_KEY[form.presetKey]?.label ?? "Custom stack";
+    const parts = [form.language, form.framework, form.frontend, form.backend, form.database].filter(
+      (value) => value && value.trim(),
+    );
+    return parts.length ? parts.join(" · ") : "Custom stack";
+  }, [form]);
+
+  const handleGenerate = async () => {
+    setError("");
+    if (form.idea.trim().length < 20) {
+      setError("Describe the project in at least a couple of sentences so the engine has something to build.");
+      return;
+    }
+    if (form.mode === "custom" && !tags.length && !form.custom_stack.trim()) {
+      setError("Add at least one technology, or describe your stack in the custom notes field.");
+      return;
+    }
+
+    const payload = {
+      name: form.name.trim() || deriveName(form.idea),
+      description: form.description.trim() || form.idea.trim().slice(0, 200),
+      idea: form.idea.trim(),
+      stack_mode: form.mode,
+      stack_label: stackLabel,
+      tech_tags: tags,
+      app_type: form.app_type,
+      language: form.language,
+      framework: form.framework,
+      frontend: form.frontend,
+      backend: form.backend,
+      database: form.database,
+      auth_system: form.auth_system,
+      styling: form.styling,
+      deployment: form.deployment,
+      custom_stack: form.custom_stack,
+      status: "generating",
+      ai_provider: provider.key,
+      ai_model: provider.model,
+    };
+
+    setGenerating(true);
+    setProgress({ phase: "starting", message: "Creating the project…", percent: 2 });
+    const startedAt = Date.now();
+    let project;
+
+    try {
+      project = await base44.entities.Project.create(payload);
+      setCreatedId(project.id);
+
+      const { plan, files } = await generateProjectContent({
+        project,
+        providerKey: provider.key,
+        model: provider.model,
+        baseUrl: provider.baseUrl,
+        onProgress: setProgress,
+      });
+
+      if (!files.length) throw new Error("The engine returned no files. Try again or choose another provider.");
+
+      const finalProject = { ...project, name: form.name.trim() ? project.name : plan.project_name || project.name };
+      await persistGeneration({
+        project: finalProject,
+        plan,
+        files,
+        providerKey: provider.key,
+        model: provider.model,
+        durationMs: Date.now() - startedAt,
+        startedAt,
+      });
+
+      toast.success(`Generated ${files.length} files in ${Math.round((Date.now() - startedAt) / 1000)}s`);
+      navigate({ to: "/workspace/$projectId", params: { projectId: project.id } });
+    } catch (generationError) {
+      if (project) {
+        await recordGenerationFailure({
+          project,
+          providerKey: provider.key,
+          model: provider.model,
+          durationMs: Date.now() - startedAt,
+          error: generationError,
+        }).catch(() => {});
+      }
+      setError(generationError?.message ?? "Generation failed. Try again.");
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-muted-foreground">New project</p>
+        <h1 className="mt-1 text-[22px] font-semibold tracking-tight text-foreground">Build a project in any stack</h1>
+        <p className="mt-1 max-w-2xl text-[12.5px] text-muted-foreground">
+          Describe the idea, choose or invent a technology stack, and the engine produces a complete multi-file project
+          you can edit, preview and export.
+        </p>
+      </div>
+
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="space-y-5">
+          <IdeaInput value={form.idea} onChange={(idea) => patch({ idea })} />
+          <StackSelector form={form} onChange={patch} />
+
+          <section className="rounded-lg border border-border bg-card p-4 sm:p-5">
+            <h2 className="text-[14px] font-medium text-foreground">Additional configuration</h2>
+            <p className="mt-1 text-[12px] text-muted-foreground">All optional — the engine fills gaps and explains its assumptions.</p>
+
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className="font-mono text-[10.5px] text-muted-foreground">Project name</span>
+                <input
+                  value={form.name}
+                  onChange={(event) => patch({ name: event.target.value })}
+                  placeholder={deriveName(form.idea || "Untitled project")}
+                  className="mt-1 h-9 w-full rounded-md border border-border bg-background/60 px-2.5 text-[12.5px] text-foreground placeholder:text-muted-foreground/60 focus:border-primary/50 focus:outline-none"
+                />
+              </label>
+
+              <label className="block">
+                <span className="font-mono text-[10.5px] text-muted-foreground">Application type</span>
+                <Select value={form.app_type} onValueChange={(value) => patch({ app_type: value })}>
+                  <SelectTrigger className="mt-1 h-9 text-[12.5px]">
+                    <SelectValue placeholder="Choose a type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {APP_TYPES.map((type) => (
+                      <SelectItem key={type} value={type} className="text-[12.5px]">
+                        {type}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </label>
+
+              <label className="block sm:col-span-2">
+                <span className="font-mono text-[10.5px] text-muted-foreground">Project description</span>
+                <input
+                  value={form.description}
+                  onChange={(event) => patch({ description: event.target.value })}
+                  placeholder="One line shown on the project card"
+                  className="mt-1 h-9 w-full rounded-md border border-border bg-background/60 px-2.5 text-[12.5px] text-foreground placeholder:text-muted-foreground/60 focus:border-primary/50 focus:outline-none"
+                />
+              </label>
+
+              <label className="block">
+                <span className="font-mono text-[10.5px] text-muted-foreground">Deployment preference</span>
+                <Select value={form.deployment} onValueChange={(value) => patch({ deployment: value })}>
+                  <SelectTrigger className="mt-1 h-9 text-[12.5px]">
+                    <SelectValue placeholder="No preference" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {DEPLOYMENT_OPTIONS.map((option) => (
+                      <SelectItem key={option} value={option} className="text-[12.5px]">
+                        {option}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </label>
+            </div>
+          </section>
+        </div>
+
+        <aside className="space-y-3 lg:sticky lg:top-20">
+          <div className="rounded-lg border border-border bg-card p-4">
+            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">summary</p>
+            <h2 className="mt-1.5 truncate text-[14px] font-medium text-foreground">
+              {form.name.trim() || deriveName(form.idea || "Untitled project")}
+            </h2>
+            <p className="mt-1 text-[11.5px] leading-5 text-muted-foreground">{stackLabel}</p>
+
+            <div className="mt-2.5 flex flex-wrap gap-1">
+              {tags.map((tag, index) => (
+                <StackBadge key={tag} label={tag} tone={index % 2 === 0 ? "cyan" : "violet"} />
+              ))}
+            </div>
+
+            <div className="mt-3 flex items-center gap-2 rounded border border-border bg-background/50 px-2 py-1.5 font-mono text-[10.5px] text-muted-foreground">
+              <Cpu className="h-3.5 w-3.5 text-success" />
+              <span className="truncate">
+                {getProvider(provider.key).name} · {provider.model || "automatic"}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleGenerate}
+              disabled={generating}
+              className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-primary text-[13px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+            >
+              {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+              {generating ? "Generating project…" : "Generate Project"}
+            </button>
+
+            {error && !generating && (
+              <div className="mt-2.5 rounded border border-destructive/40 bg-destructive/10 p-2">
+                <p className="text-[11.5px] leading-5 text-destructive">{error}</p>
+                {createdId && (
+                  <button
+                    type="button"
+                    onClick={() => navigate({ to: "/workspace/$projectId", params: { projectId: createdId } })}
+                    className="mt-1.5 font-mono text-[10.5px] text-foreground underline"
+                  >
+                    open the project workspace
+                  </button>
+                )}
+              </div>
+            )}
+
+            <p className="mt-2.5 font-mono text-[10px] leading-4 text-muted-foreground">
+              generates 8–20 files · your stack is never replaced
+            </p>
+          </div>
+
+          {generating && <GenerationProgress progress={progress} error={error} />}
+
+          {!generating && (
+            <div className="rounded-lg border border-border bg-card p-4">
+              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">what happens</p>
+              <ol className="mt-2 space-y-1.5 text-[11.5px] leading-5 text-muted-foreground">
+                <li>1 · brief analysed and architecture designed</li>
+                <li>2 · folders and files planned</li>
+                <li>3 · source files written in your stack</li>
+                <li>4 · dependencies, config and README included</li>
+                <li>5 · workspace opens for editing and export</li>
+              </ol>
+            </div>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}

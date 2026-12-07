@@ -26,7 +26,6 @@ export default function ProviderCard({ config, isDefault, onSetDefault, onSaved 
       await base44.entities.AIProviderConfig.update(config.id, {
         model,
         base_url: baseUrl,
-        status: provider.requiresBaseUrl && !baseUrl.trim() ? "unconfigured" : "active",
       });
       toast.success(`${provider.name} saved`);
       onSaved?.();

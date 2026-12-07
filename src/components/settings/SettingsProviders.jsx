@@ -41,10 +41,10 @@ export default function SettingsProviders() {
         <h2 className="text-[14px] font-medium text-foreground">AI providers</h2>
         <p className="mt-1 text-[12px] leading-5 text-muted-foreground">
           Every AI operation goes through one provider layer, so the engine can be swapped without touching the app.
-          The built-in engine works out of the box; external and local endpoints are optional.
+          Gemini and OpenRouter connect directly through your own provider API keys.
         </p>
         <p className="mt-1.5 rounded border border-border bg-background/50 px-2 py-1.5 font-mono text-[10px] leading-4 text-muted-foreground">
-          external providers stay unavailable until an API key is stored in the app dashboard&apos;s Secrets page
+          Provider keys are stored as encrypted Cloudflare Worker secrets and are never sent to the browser.
         </p>
       </div>
 

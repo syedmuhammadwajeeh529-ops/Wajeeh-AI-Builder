@@ -40,7 +40,7 @@ export function createZip(entries) {
   let localOffset = 0;
 
   for (const entry of entries) {
-    const path = String(entry.path ?? "").replace(/\\/g, "/").replace(/^\\/+/, "");
+    const path = String(entry.path ?? "").replace(/\\/g, "/").replace(/^\/+/, "");
     if (!path || path.split("/").includes("..")) {
       throw new Error("ZIP entries must have a safe, relative file path.");
     }

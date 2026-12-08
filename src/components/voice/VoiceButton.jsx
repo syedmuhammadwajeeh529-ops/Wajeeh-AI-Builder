@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Mic, Square } from "lucide-react";
+import { Mic, Square } from "lucide-react";
 import { toast } from "sonner";
 
 const MAX_SECONDS = 60;
@@ -11,6 +11,7 @@ export default function VoiceButton({ onTranscript, disabled }) {
   const recognitionRef = useRef(null);
   const timerRef = useRef(null);
   const transcriptRef = useRef("");
+  const secondsRef = useRef(0);
   const mountedRef = useRef(true);
   const failedRef = useRef(false);
 
@@ -96,6 +97,7 @@ export default function VoiceButton({ onTranscript, disabled }) {
       recognitionRef.current = null;
       if (!mountedRef.current) return;
       setState("idle");
+      secondsRef.current = 0;
       setSeconds(0);
       const transcript = transcriptRef.current.replace(/\\s+/g, " ").trim().slice(0, 4000);
       if (!failedRef.current && transcript) onTranscript?.(transcript);
@@ -104,14 +106,13 @@ export default function VoiceButton({ onTranscript, disabled }) {
 
     try {
       recognition.start();
+      secondsRef.current = 0;
       setSeconds(0);
       setState("listening");
       timerRef.current = setInterval(() => {
-        setSeconds((previous) => {
-          const next = previous + 1;
-          if (next >= MAX_SECONDS) stop();
-          return Math.min(next, MAX_SECONDS);
-        });
+        secondsRef.current += 1;
+        setSeconds(Math.min(secondsRef.current, MAX_SECONDS));
+        if (secondsRef.current >= MAX_SECONDS) stop();
       }, 1000);
     } catch {
       recognitionRef.current = null;
@@ -135,14 +136,6 @@ export default function VoiceButton({ onTranscript, disabled }) {
     );
   }
 
-  if (state === "transcribing") {
-    return (
-      <span className="inline-flex h-7 items-center gap-1.5 rounded border border-border px-2 font-mono text-[10.5px] text-muted-foreground">
-        <Loader2 className="h-3 w-3 animate-spin text-primary" />
-        processing
-      </span>
-    );
-  }
 
   return (
     <button

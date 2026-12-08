@@ -905,6 +905,7 @@ router.get("/google/callback", async (request, response, next) => {
       return response.redirect(302, `/login?${params.toString()}`);
     }
 
+    clearCookie(response, MFA_CHALLENGE_COOKIE, "/api/auth/mfa");
     await getDatabasePool().execute("UPDATE users SET last_login_at = CURRENT_TIMESTAMP(3) WHERE id = ?", [user.id]);
     await createSession(request, response, user.id);
     return response.redirect(302, safeReturnPath(savedState.return_to));

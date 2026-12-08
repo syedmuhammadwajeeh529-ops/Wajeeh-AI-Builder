@@ -1,11 +1,13 @@
 import { createRouter } from "@tanstack/react-router";
+import { createQueryClient } from "@/lib/query-client";
 import { routeTree } from "./routeTree.gen";
 import { DefaultCatchBoundary } from "@/components/DefaultCatchBoundary";
 import { NotFound } from "@/components/NotFound";
 import { createQueryClient } from "@/lib/query-client";
 
+export const queryClient = createQueryClient();
+
 export function getRouter() {
-  const queryClient = createQueryClient();
   return createRouter({
     routeTree,
     context: { queryClient },

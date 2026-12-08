@@ -5,6 +5,7 @@ import { checkDatabaseConnection, closeDatabasePool } from "./db.js";
 import { requireAppUser } from "./middleware/requireAppUser.js";
 import authRouter from "./routes/auth.js";
 import dataRouter from "./routes/data.js";
+import aiRouter from "./routes/ai.js";
 
 const app = express();
 const port = Number.parseInt(process.env.API_PORT || process.env.PORT || "3001", 10);
@@ -37,6 +38,7 @@ app.get("/api/health/database", async (_request, response) => {
 
 app.use("/api/auth", authRouter);
 app.use("/api/data", requireAppUser, dataRouter);
+app.use("/api/ai", requireAppUser, aiRouter);
 
 app.use("/api", (_request, response) => {
   response.status(404).json({ error: "API route not found" });

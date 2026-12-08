@@ -55,6 +55,10 @@ async function issueMfaChallenge(response, userId) {
     "DELETE FROM auth_mfa_challenges WHERE expires_at <= CURRENT_TIMESTAMP(3) OR consumed_at IS NOT NULL",
   );
   await getDatabasePool().execute(
+    "DELETE FROM auth_mfa_challenges WHERE user_id = ? AND consumed_at IS NULL",
+    [userId],
+  );
+  await getDatabasePool().execute(
     `INSERT INTO auth_mfa_challenges (id, user_id, token_hash, expires_at)
      VALUES (?, ?, ?, DATE_ADD(CURRENT_TIMESTAMP(3), INTERVAL ? MINUTE))`,
     [randomUUID(), userId, hashToken(token), MFA_CHALLENGE_TTL_MINUTES],
@@ -665,6 +669,7 @@ router.post("/reset-password", codeLimiter, async (request, response, next) => {
       [token.user_id],
     );
     await getDatabasePool().execute("DELETE FROM auth_trusted_devices WHERE user_id = ?", [token.user_id]);
+    await getDatabasePool().execute("DELETE FROM auth_mfa_challenges WHERE user_id = ?", [token.user_id]);
     clearCookie(response, TRUSTED_DEVICE_COOKIE, "/api/auth");
     return response.json({ success: true });
   } catch (error) {

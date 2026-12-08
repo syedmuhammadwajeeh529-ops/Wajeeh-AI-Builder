@@ -1,6 +1,8 @@
 import "dotenv/config";
 import express from "express";
 import { checkDatabaseConnection, closeDatabasePool } from "./db.js";
+import { requireBase44User } from "./middleware/requireBase44User.js";
+import dataRouter from "./routes/data.js";
 
 const app = express();
 const port = Number.parseInt(process.env.API_PORT || process.env.PORT || "3001", 10);
@@ -29,6 +31,8 @@ app.get("/api/health/database", async (_request, response) => {
     });
   }
 });
+
+app.use("/api/data", requireBase44User, dataRouter);
 
 app.use("/api", (_request, response) => {
   response.status(404).json({ error: "API route not found" });

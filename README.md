@@ -13,7 +13,7 @@ No Cloudflare services, Workers, D1, Wrangler, or Base44-hosted database service
 
 ## Current migration status
 
-The repository is being migrated away from Base44 in deliberate stages. The existing Base44 authentication and entity adapter are retained temporarily while first-party Express authentication and MySQL persistence are implemented. Do not remove the legacy adapter until its replacement has been wired up and existing user/project data can be migrated safely.
+The repository is being migrated away from Base44 in deliberate stages. The first-party MySQL data API now supports the application's project, file, version, provider, chat, and generation-history records. Existing Base44 authentication is temporarily used to authenticate data API requests and to authorize the one-time record import. First-party authentication will replace that bridge in a later migration.
 
 ## Requirements
 
@@ -27,10 +27,21 @@ Copy `.env.example` to `.env`, configure the MySQL connection, then run:
 
 ```bash
 npm install
+npm run db:migrate
 npm run dev
 ```
 
 The frontend runs on Vite and proxies `/api` requests to the Express server on port 3001. The Express server can also be started separately with `npm run dev:backend`.
+
+## Database migrations
+
+SQL migrations live in `migrations/` and are applied in filename order:
+
+```bash
+npm run db:migrate
+```
+
+The runner records applied filenames in `schema_migrations` and skips them on later runs. Back up an existing database before applying schema changes.
 
 ## Quality checks
 

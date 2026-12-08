@@ -11,7 +11,8 @@
     "lint": "eslint . --quiet",
     "lint:fix": "eslint . --fix",
     "preview": "vite preview",
-    "start": "node server/index.js"
+    "start": "node server/index.js",
+    "db:migrate": "node server/migrate.js"
   },
   "dependencies": {
     "@base44/sdk": "^0.8.64",

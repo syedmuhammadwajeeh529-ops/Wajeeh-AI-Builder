@@ -23,7 +23,11 @@ async function request(payload) {
     body: JSON.stringify(payload),
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || result.detail || "The data request failed");
+  if (!response.ok) {
+    const error = new Error(result.error || result.detail || "The data request failed");
+    error.status = response.status;
+    throw error;
+  }
   return result;
 }
 

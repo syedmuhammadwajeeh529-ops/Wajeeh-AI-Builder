@@ -5,6 +5,8 @@ on:
     branches:
       - "migration/**"
       - "feature/**"
+      - "fix/**"
+      - "architecture/**"
   pull_request:
     branches:
       - main
@@ -15,6 +17,26 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: wajeeh_ai_builder
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      MYSQL_HOST: 127.0.0.1
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: root
+      MYSQL_DATABASE: wajeeh_ai_builder
+      NODE_ENV: test
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -24,6 +46,10 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Apply MySQL migrations
+        run: npm run db:migrate
+      - name: Run database integration tests
+        run: npm test
       - name: Run lint
         run: npm run lint
       - name: Build application

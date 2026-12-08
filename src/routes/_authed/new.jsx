@@ -51,7 +51,7 @@ function NewProjectPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [form, setForm] = useState(INITIAL);
-  const [provider, setProvider] = useState({ key: "base44", model: "automatic", baseUrl: "" });
+  const [provider, setProvider] = useState({ key: "gemini", model: "gemini-3.8-flash", baseUrl: "" });
   const [generating, setGenerating] = useState(false);
   const [progress, setProgress] = useState(null);
   const [error, setError] = useState("");
@@ -61,7 +61,7 @@ function NewProjectPage() {
     (async () => {
       try {
         const configs = await ensureProviderConfigs();
-        const chosen = configs.find((config) => config.is_default) ?? configs.find((config) => config.provider_key === "base44");
+        const chosen = configs.find((config) => config.is_default) ?? configs.find((config) => config.provider_key === "gemini");
         if (chosen) {
           setProvider({
             key: chosen.provider_key,

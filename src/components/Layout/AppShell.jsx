@@ -73,7 +73,7 @@ export default function AppShell({ children }) {
               <Cpu className="h-3.5 w-3.5 text-success" />
               engine online
             </div>
-            <p className="mt-1 text-[12px] text-foreground">Base44 Engine</p>
+            <p className="mt-1 text-[12px] text-foreground">AI Engine</p>
           </div>
           <div className="flex items-center gap-2.5">
             <span className="grid h-8 w-8 place-items-center rounded-full border border-border bg-secondary font-mono text-[11px] text-foreground">
@@ -114,7 +114,7 @@ export default function AppShell({ children }) {
             <div className="flex items-center gap-2">
               <span className="hidden items-center gap-1.5 rounded-full border border-success/30 bg-success/10 px-2.5 py-1 font-mono text-[11px] text-success sm:flex">
                 <span className="h-1.5 w-1.5 rounded-full bg-success" />
-                Base44 Engine · Active
+                AI Engine · Active
               </span>
               <Link
                 to="/settings"

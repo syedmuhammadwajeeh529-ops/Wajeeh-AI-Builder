@@ -275,7 +275,7 @@ function WorkspacePage() {
             ...skipped.map((file) => ({ path: file.path })),
           ],
           request: text,
-          providerKey: project.ai_provider || "base44",
+          providerKey: project.ai_provider || "gemini",
           model: project.ai_model,
         },
       });
@@ -287,7 +287,7 @@ function WorkspacePage() {
         content: result.reply,
         changes: JSON.stringify(result.changes),
         status: result.changes.length ? "pending_review" : "message",
-        provider: project.ai_provider || "base44",
+        provider: project.ai_provider || "gemini",
         model: project.ai_model,
       });
       setMessages((previous) => [...previous, assistantMessage]);

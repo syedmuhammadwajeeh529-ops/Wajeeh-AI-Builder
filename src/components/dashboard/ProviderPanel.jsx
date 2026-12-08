@@ -20,7 +20,7 @@ export default function ProviderPanel() {
       .then((page) => {
         if (cancelled) return;
         const items = Array.isArray(page) ? page : (page.items ?? []);
-        setConfig(items.find((item) => item.is_default) ?? items.find((item) => item.provider_key === "base44") ?? null);
+        setConfig(items.find((item) => item.is_default) ?? items.find((item) => item.provider_key === "gemini") ?? null);
       })
       .catch(() => {});
     return () => {

@@ -452,9 +452,15 @@ router.post("/mfa/totp/setup", requireSessionUser, async (request, response, nex
     const secret = generateTotpSecret();
     const encrypted = encryptTotpSecret(secret);
     const [existing] = await getDatabasePool().execute(
-      "SELECT id FROM auth_mfa_factors WHERE user_id = ? AND factor_type = 'totp' LIMIT 1",
+      "SELECT id, verified_at FROM auth_mfa_factors WHERE user_id = ? AND factor_type = 'totp' LIMIT 1",
       [request.user.id],
     );
+    if (existing[0]?.verified_at) {
+      return response.status(409).json({
+        error: "Authenticator is already enabled. Verify its current code to disable it before setting up a replacement.",
+        code: "MFA_ALREADY_ENABLED",
+      });
+    }
     if (existing[0]) {
       await getDatabasePool().execute(
         "UPDATE auth_mfa_factors SET pending_secret_ciphertext = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?",

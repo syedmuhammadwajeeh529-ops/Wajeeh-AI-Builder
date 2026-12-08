@@ -148,8 +148,7 @@ export const modifyProjectFiles = createServerFn({ method: "POST" })
             language: z.string().max(40).optional(),
             content: z.string().max(24000).optional(),
           }),
-        )
-        ,
+        ),
       request: z.string().min(2).max(4000),
       ...providerFields,
     }),

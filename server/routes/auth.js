@@ -2,9 +2,11 @@ import { randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto
 import bcrypt from "bcryptjs";
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
+import QRCode from "qrcode";
 import { getDatabasePool } from "../db.js";
 import { sendAuthEmail } from "../auth/email.js";
-import { createSession, hashToken, requireSessionUser, revokeCurrentSession } from "../auth/session.js";
+import { appendSetCookie, createSession, hashToken, requireSessionUser, revokeCurrentSession } from "../auth/session.js";
+import { buildTotpUri, decryptTotpSecret, encryptTotpSecret, formatTotpSecret, generateTotpSecret, verifyTotpCode } from "../auth/totp.js";
 import { requireBase44User } from "../middleware/requireBase44User.js";
 
 const router = Router();
@@ -13,8 +15,161 @@ const PASSWORD_MIN_LENGTH = 8;
 const PASSWORD_MAX_LENGTH = 128;
 const VERIFICATION_TTL_MINUTES = 10;
 const RESET_TTL_MINUTES = 30;
+const MFA_CHALLENGE_TTL_MINUTES = 5;
+const TRUSTED_DEVICE_TTL_DAYS = 30;
+const MFA_CHALLENGE_COOKIE = "wajeeh_mfa_challenge";
+const TRUSTED_DEVICE_COOKIE = "wajeeh_trusted_device";
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
 const codeLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
+
+
+function readCookie(request, name) {
+  for (const part of String(request.headers.cookie || "").split(";")) {
+    const separator = part.indexOf("=");
+    if (separator < 0 || part.slice(0, separator).trim() !== name) continue;
+    try {
+      return decodeURIComponent(part.slice(separator + 1).trim());
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function writeCookie(response, name, value, { path, maxAge }) {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  appendSetCookie(
+    response,
+    `${name}=${encodeURIComponent(value)}; HttpOnly; Path=${path}; SameSite=Lax; Max-Age=${maxAge}${secure}`,
+  );
+}
+
+function clearCookie(response, name, path) {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  appendSetCookie(response, `${name}=; HttpOnly; Path=${path}; SameSite=Lax; Max-Age=0${secure}`);
+}
+
+async function issueMfaChallenge(response, userId) {
+  const token = randomBytes(32).toString("base64url");
+  await getDatabasePool().execute(
+    "DELETE FROM auth_mfa_challenges WHERE expires_at <= CURRENT_TIMESTAMP(3) OR consumed_at IS NOT NULL",
+  );
+  await getDatabasePool().execute(
+    `INSERT INTO auth_mfa_challenges (id, user_id, token_hash, expires_at)
+     VALUES (?, ?, ?, DATE_ADD(CURRENT_TIMESTAMP(3), INTERVAL ? MINUTE))`,
+    [randomUUID(), userId, hashToken(token), MFA_CHALLENGE_TTL_MINUTES],
+  );
+  writeCookie(response, MFA_CHALLENGE_COOKIE, token, {
+    path: "/api/auth/mfa",
+    maxAge: MFA_CHALLENGE_TTL_MINUTES * 60,
+  });
+}
+
+async function findMfaChallenge(request) {
+  const token = readCookie(request, MFA_CHALLENGE_COOKIE);
+  if (!token) return null;
+  const [rows] = await getDatabasePool().execute(
+    `SELECT id, user_id, attempts FROM auth_mfa_challenges
+     WHERE token_hash = ? AND consumed_at IS NULL
+       AND expires_at > CURRENT_TIMESTAMP(3) AND attempts < 5
+     LIMIT 1`,
+    [hashToken(token)],
+  );
+  return rows[0] || null;
+}
+
+async function findTrustedDevice(request, response, userId) {
+  const token = readCookie(request, TRUSTED_DEVICE_COOKIE);
+  if (!token) return false;
+  const [rows] = await getDatabasePool().execute(
+    `SELECT id FROM auth_trusted_devices
+     WHERE user_id = ? AND token_hash = ? AND expires_at > CURRENT_TIMESTAMP(3)
+     LIMIT 1`,
+    [userId, hashToken(token)],
+  );
+  if (!rows[0]) {
+    clearCookie(response, TRUSTED_DEVICE_COOKIE, "/api/auth");
+    return false;
+  }
+  await getDatabasePool().execute(
+    "UPDATE auth_trusted_devices SET last_used_at = CURRENT_TIMESTAMP(3) WHERE id = ?",
+    [rows[0].id],
+  );
+  return true;
+}
+
+async function rememberTrustedDevice(request, response, userId) {
+  const token = randomBytes(32).toString("base64url");
+  await getDatabasePool().execute(
+    `INSERT INTO auth_trusted_devices (id, user_id, token_hash, label, expires_at)
+     VALUES (?, ?, ?, ?, DATE_ADD(CURRENT_TIMESTAMP(3), INTERVAL ? DAY))`,
+    [
+      randomUUID(),
+      userId,
+      hashToken(token),
+      String(request.get("user-agent") || "Trusted browser").slice(0, 160),
+      TRUSTED_DEVICE_TTL_DAYS,
+    ],
+  );
+  writeCookie(response, TRUSTED_DEVICE_COOKIE, token, {
+    path: "/api/auth",
+    maxAge: TRUSTED_DEVICE_TTL_DAYS * 24 * 60 * 60,
+  });
+}
+
+async function completeMfaSignIn(request, response, challenge) {
+  const [factors] = await getDatabasePool().execute(
+    "SELECT secret_ciphertext FROM auth_mfa_factors WHERE user_id = ? AND factor_type = 'totp' AND verified_at IS NOT NULL LIMIT 1",
+    [challenge.user_id],
+  );
+  const factor = factors[0];
+  if (!factor?.secret_ciphertext) {
+    throw authError("Authenticator setup is unavailable for this account", 403, "MFA_FACTOR_UNAVAILABLE");
+  }
+
+  const code = String(request.body?.code || "").trim();
+  let valid = false;
+  try {
+    valid = verifyTotpCode(decryptTotpSecret(factor.secret_ciphertext), code);
+  } catch {
+    valid = false;
+  }
+  if (!valid) {
+    await getDatabasePool().execute(
+      "UPDATE auth_mfa_challenges SET attempts = attempts + 1 WHERE id = ?",
+      [challenge.id],
+    );
+    if (challenge.attempts >= 4) {
+      await getDatabasePool().execute(
+        "UPDATE auth_mfa_challenges SET consumed_at = CURRENT_TIMESTAMP(3) WHERE id = ?",
+        [challenge.id],
+      );
+      clearCookie(response, MFA_CHALLENGE_COOKIE, "/api/auth/mfa");
+    }
+    throw authError("The authenticator code is invalid or expired", 400, "INVALID_MFA_CODE");
+  }
+
+  await getDatabasePool().execute(
+    "UPDATE auth_mfa_challenges SET consumed_at = CURRENT_TIMESTAMP(3) WHERE id = ?",
+    [challenge.id],
+  );
+  clearCookie(response, MFA_CHALLENGE_COOKIE, "/api/auth/mfa");
+  if (request.body?.remember_device === true) {
+    await rememberTrustedDevice(request, response, challenge.user_id);
+  }
+  await getDatabasePool().execute(
+    "UPDATE users SET last_login_at = CURRENT_TIMESTAMP(3) WHERE id = ?",
+    [challenge.user_id],
+  );
+  const [users] = await getDatabasePool().execute(
+    "SELECT id, email, full_name, role, status, email_verified_at, preferences FROM users WHERE id = ? LIMIT 1",
+    [challenge.user_id],
+  );
+  const user = users[0];
+  if (!user || user.status !== "active") throw authError("This account is unavailable", 403, "ACCOUNT_DISABLED");
+  await createSession(request, response, user.id);
+  return response.json({ success: true, user: publicUser(user) });
+}
 
 function normaliseEmail(value) {
   return String(value || "").trim().toLowerCase();

@@ -204,7 +204,10 @@ async function listRecords(connection, entity, ownerId, filter, options = {}) {
   if (cursor && sortColumn && cursor.sort === sortColumn && cursor.descending === descending) {
     const comparator = descending ? "<" : ">";
     cursorSql = ` AND (${sortColumn} ${comparator} ? OR (${sortColumn} = ? AND id > ?))`;
-    queryValues.push(cursor.value, cursor.value, cursor.id);
+    const cursorValue = sortColumn === "id"
+      ? cursor.value
+      : new Date(cursor.value).toISOString().slice(0, 23).replace("T", " ");
+    queryValues.push(cursorValue, cursorValue, cursor.id);
   }
 
   const [rows] = await connection.execute(
@@ -216,7 +219,7 @@ async function listRecords(connection, entity, ownerId, filter, options = {}) {
   const hasMore = rows.length > limit;
   const items = rows.slice(0, limit).map(formatRecord);
   const last = items.at(-1);
-  const nextCursor = hasMore && last
+  const nextCursor = hasMore && last && sortColumn
     ? encodeCursor({
         sort: sortColumn,
         descending,

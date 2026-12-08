@@ -35,7 +35,7 @@ function createEntityClient(entity) {
     bulkCreate: (data) => request({ entity, operation: "bulkCreate", data }),
     filter: (filter = {}, options = {}) => request({ entity, operation: "filter", filter, options }),
     list: (options = {}) => request({ entity, operation: "list", options }),
-    count: (filter = {}) => request({ entity, operation: "count", filter }),
+    count: async (filter = {}) => (await request({ entity, operation: "count", filter })).count,
   };
 }
 

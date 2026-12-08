@@ -35,7 +35,7 @@ In development, Vite serves the frontend and proxies `/api` requests to Express 
 
 ## Authentication email delivery
 
-Production registration and password recovery require SMTP settings in the Node.js environment. Development can print one-time verification codes to the API terminal when SMTP is not configured. Google sign-in additionally requires a Google OAuth client ID, client secret, and callback URL. Never commit SMTP or OAuth credentials.
+Production registration and password recovery require SMTP settings in the Node.js environment. Development can print one-time verification codes to the API terminal when SMTP is not configured. Google sign-in additionally requires a Google OAuth client ID, client secret, and callback URL. Authenticator-app MFA requires a persistent 32-byte hex `MFA_ENCRYPTION_KEY`, generated with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Never commit SMTP, OAuth, or encryption credentials.
 
 ## Database migrations
 

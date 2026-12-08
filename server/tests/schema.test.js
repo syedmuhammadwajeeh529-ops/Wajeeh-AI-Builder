@@ -21,6 +21,7 @@ test("MySQL migrations create the application and authentication schema", async 
     "auth_trusted_devices",
     "auth_oauth_accounts",
     "auth_oauth_states",
+    "auth_mfa_challenges",
   ]) {
     assert.ok(tables.has(table), `Expected MySQL table ${table} to exist`);
   }

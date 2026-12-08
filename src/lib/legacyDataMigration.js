@@ -1,4 +1,4 @@
-import { legacyBase44 } from "@/api/legacyBase44Client";
+import { getAccessToken } from "@base44/sdk";
 import { dataClient } from "@/api/dataClient";
 
 const MIGRATION_KEY = "base44-records-v1";
@@ -29,21 +29,21 @@ function chunks(items, size) {
  * timestamps and project relationships. It is safe to retry after interruption.
  */
 export async function migrateLegacyData(userId) {
-  if (!userId || !legacyBase44.auth.hasToken()) return { migrated: false, reason: "no-session" };
+  const token = getAccessToken();
+  if (!userId || !token) return { migrated: false, reason: "no-session" };
 
-  const status = await dataClient.migrationStatus();
+  const status = await dataClient.legacyMigration.status(token);
   if (status.completed?.includes(MIGRATION_KEY)) return { migrated: false, reason: "already-complete" };
 
   for (const entityName of ENTITY_ORDER) {
-    const source = legacyBase44.entities[entityName];
-    const target = dataClient.entities[entityName];
+    const source = (await import("@/api/legacyBase44Client")).legacyBase44.entities[entityName];
     let cursor;
 
     for (let page = 0; page < 10000; page += 1) {
       const result = await source.filter({}, { limit: PAGE_SIZE, cursor });
       const records = itemsFrom(result);
       for (const batch of chunks(records, BATCH_SIZE)) {
-        await target.bulkCreate(batch);
+        await dataClient.legacyMigration.bulkCreate(entityName, batch, token);
       }
       if (Array.isArray(result) || !result.has_more) break;
       if (!result.next_cursor || result.next_cursor === cursor || page === 9999) {
@@ -53,6 +53,6 @@ export async function migrateLegacyData(userId) {
     }
   }
 
-  await dataClient.migrationComplete(MIGRATION_KEY);
+  await dataClient.legacyMigration.complete(MIGRATION_KEY, token);
   return { migrated: true };
 }

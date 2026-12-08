@@ -1,5 +1,3 @@
-import { getAccessToken } from "@base44/sdk";
-
 const ENTITY_NAMES = [
   "AIProviderConfig",
   "ChatConversation",
@@ -10,27 +8,28 @@ const ENTITY_NAMES = [
   "ProjectVersion",
 ];
 
-async function request(payload) {
-  const token = getAccessToken();
-  const response = await fetch("/api/data", {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify(payload),
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const error = new Error(result.error || result.detail || "The data request failed");
-    error.status = response.status;
-    throw error;
-  }
-  return result;
+function createRequester(fetchImpl) {
+  return async function request(payload, { legacyToken } = {}) {
+    const headers = { "Content-Type": "application/json" };
+    if (legacyToken) headers.Authorization = `Bearer ${legacyToken}`;
+
+    const response = await fetchImpl("/api/data", {
+      method: "POST",
+      credentials: "include",
+      headers,
+      body: JSON.stringify(payload),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(result.error || result.detail || "The data request failed");
+      error.status = response.status;
+      throw error;
+    }
+    return result;
+  };
 }
 
-function createEntityClient(entity) {
+function createEntityClient(entity, request) {
   return {
     get: (id) => request({ entity, operation: "get", id }),
     create: (data) => request({ entity, operation: "create", data }),
@@ -45,8 +44,33 @@ function createEntityClient(entity) {
   };
 }
 
-export const dataClient = {
-  entities: Object.fromEntries(ENTITY_NAMES.map((entity) => [entity, createEntityClient(entity)])),
-  migrationStatus: () => request({ entity: "Project", operation: "migrationStatus" }),
-  migrationComplete: (migrationKey) => request({ entity: "Project", operation: "migrationComplete", migrationKey }),
-};
+/**
+ * Creates a MySQL data client. Normal requests authenticate using the first-party
+ * HttpOnly session cookie; no browser-readable token or SDK is needed. The
+ * isolated legacyMigration methods accept a short-lived Base44 token only while
+ * importing old records, preserving the existing migration bridge.
+ */
+export function createDataClient(fetchImpl = (...args) => fetch(...args)) {
+  const request = createRequester(fetchImpl);
+  return {
+    entities: Object.fromEntries(ENTITY_NAMES.map((entity) => [entity, createEntityClient(entity, request)])),
+    migrationStatus: () => request({ entity: "Project", operation: "migrationStatus" }),
+    migrationComplete: (migrationKey) => request({ entity: "Project", operation: "migrationComplete", migrationKey }),
+    legacyMigration: {
+      bulkCreate: (entity, data, token) => request(
+        { entity, operation: "bulkCreate", data },
+        { legacyToken: token },
+      ),
+      status: (token) => request(
+        { entity: "Project", operation: "migrationStatus" },
+        { legacyToken: token },
+      ),
+      complete: (migrationKey, token) => request(
+        { entity: "Project", operation: "migrationComplete", migrationKey },
+        { legacyToken: token },
+      ),
+    },
+  };
+}
+
+export const dataClient = createDataClient();

@@ -87,6 +87,7 @@ export async function findSessionUser(request) {
     role: row.role,
     status: row.status,
     preferences,
+    defaults: preferences,
   };
 }
 

@@ -62,7 +62,7 @@ function LegacyMfaPage() {
 
 function FirstPartyMfaPage() {
   const requestedReturnTo = safeReturnTo();
-  const returnTo = requestedReturnTo === "/" ? "/settings" : requestedReturnTo;
+  const returnTo = requestedReturnTo === "/" || requestedReturnTo === "/mfa" ? "/settings" : requestedReturnTo;
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);

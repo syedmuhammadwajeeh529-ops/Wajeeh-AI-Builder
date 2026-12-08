@@ -98,15 +98,22 @@ export function generateTotpCode(secret, timestamp = Date.now()) {
   return String(binary % (10 ** TOTP_DIGITS)).padStart(TOTP_DIGITS, "0");
 }
 
-export function verifyTotpCode(secret, code, timestamp = Date.now(), window = 1) {
+export function matchingTotpStep(secret, code, timestamp = Date.now(), window = 1) {
   const candidate = String(code || "").trim();
-  if (!/^\d{6}$/.test(candidate)) return false;
+  if (!/^\d{6}$/.test(candidate)) return null;
   const candidateBuffer = Buffer.from(candidate);
+  const currentStep = Math.floor(timestamp / 1000 / TOTP_PERIOD_SECONDS);
   for (let offset = -window; offset <= window; offset += 1) {
-    const expected = Buffer.from(generateTotpCode(secret, timestamp + offset * TOTP_PERIOD_SECONDS * 1000));
-    if (candidateBuffer.length === expected.length && timingSafeEqual(candidateBuffer, expected)) return true;
+    const step = currentStep + offset;
+    if (step < 0) continue;
+    const expected = Buffer.from(generateTotpCode(secret, step * TOTP_PERIOD_SECONDS * 1000));
+    if (candidateBuffer.length === expected.length && timingSafeEqual(candidateBuffer, expected)) return step;
   }
-  return false;
+  return null;
+}
+
+export function verifyTotpCode(secret, code, timestamp = Date.now(), window = 1) {
+  return matchingTotpStep(secret, code, timestamp, window) !== null;
 }
 
 export function formatTotpSecret(secret) {

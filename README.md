@@ -13,7 +13,7 @@ No Cloudflare services, Workers, D1, Wrangler, or Base44-hosted database service
 
 ## Current migration status
 
-The repository is being migrated away from Base44 in deliberate stages. The first-party MySQL data API now supports the application's project, file, version, provider, chat, and generation-history records. Existing Base44 authentication is temporarily used to authenticate data API requests and to authorize the one-time record import. First-party authentication will replace that bridge in a later migration.
+The repository is being migrated away from Base44 in deliberate stages. The first-party MySQL data API supports project, file, version, provider, chat, and generation-history records. Express now provides first-party email/password authentication, email verification, password recovery, Google OAuth, and authenticated AI generation endpoints. The Base44 SDK is isolated behind a temporary compatibility adapter for existing accounts and one-time record import; it is not the target authentication or storage layer. The React UI is being separated from the remaining TanStack Start runtime in a later stage.
 
 ## Requirements
 
@@ -31,7 +31,7 @@ npm run db:migrate
 npm run dev
 ```
 
-The frontend runs on Vite and proxies `/api` requests to the Express server on port 3001. The Express server can also be started separately with `npm run dev:backend`. Set `VITE_DATA_BACKEND=mysql` only after MySQL is provisioned, `npm run db:migrate` succeeds, and the authenticated legacy import can reach the API.
+The frontend runs on Vite and proxies `/api` requests to the Express server on port 3001. The Express server can also be started separately with `npm run dev:backend`. Set `VITE_DATA_BACKEND=mysql` only after MySQL is provisioned, `npm run db:migrate` succeeds, and the authenticated legacy import can reach the API. AI requests are sent to `/api/ai/*`; provider credentials remain exclusively in the Node.js server environment.
 
 ## Authentication email delivery
 

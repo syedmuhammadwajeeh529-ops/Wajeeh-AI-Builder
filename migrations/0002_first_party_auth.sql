@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS auth_tokens (
   attempts INT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   PRIMARY KEY (id),
-  UNIQUE KEY uq_auth_tokens_hash (token_hash),
+  KEY idx_auth_tokens_hash (token_hash),
   KEY idx_auth_tokens_user_type (user_id, token_type, created_at),
   CONSTRAINT fk_auth_tokens_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

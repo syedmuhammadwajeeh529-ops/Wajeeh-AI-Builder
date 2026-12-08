@@ -12,7 +12,8 @@
     "lint:fix": "eslint . --fix",
     "preview": "vite preview",
     "start": "node server/index.js",
-    "db:migrate": "node server/migrate.js"
+    "db:migrate": "node server/migrate.js",
+    "test": "node --test"
   },
   "dependencies": {
     "@base44/sdk": "^0.8.64",
@@ -83,7 +84,11 @@
     "zod": "~4.6.7",
     "express": "^5.1.0",
     "mysql2": "^3.14.4",
-    "dotenv": "^16.4.7"
+    "dotenv": "^16.4.7",
+    "bcryptjs": "^2.4.3",
+    "nodemailer": "^6.10.1",
+    "helmet": "^8.1.0",
+    "express-rate-limit": "^7.5.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.19.0",

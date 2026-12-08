@@ -12,13 +12,12 @@ const ENTITY_NAMES = [
 
 async function request(payload) {
   const token = getAccessToken();
-  if (!token) throw new Error("Your session has expired. Please sign in again.");
   const response = await fetch("/api/data", {
     method: "POST",
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify(payload),
   });

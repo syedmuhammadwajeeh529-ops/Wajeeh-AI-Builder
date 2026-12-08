@@ -1,13 +1,16 @@
 import "dotenv/config";
 import express from "express";
+import helmet from "helmet";
 import { checkDatabaseConnection, closeDatabasePool } from "./db.js";
-import { requireBase44User } from "./middleware/requireBase44User.js";
+import { requireAppUser } from "./middleware/requireAppUser.js";
+import authRouter from "./routes/auth.js";
 import dataRouter from "./routes/data.js";
 
 const app = express();
 const port = Number.parseInt(process.env.API_PORT || process.env.PORT || "3001", 10);
 
 app.disable("x-powered-by");
+app.use(helmet());
 app.use(express.json({ limit: "2mb" }));
 
 app.get("/api/health", (_request, response) => {
@@ -32,7 +35,8 @@ app.get("/api/health/database", async (_request, response) => {
   }
 });
 
-app.use("/api/data", requireBase44User, dataRouter);
+app.use("/api/auth", authRouter);
+app.use("/api/data", requireAppUser, dataRouter);
 
 app.use("/api", (_request, response) => {
   response.status(404).json({ error: "API route not found" });
@@ -41,7 +45,8 @@ app.use("/api", (_request, response) => {
 app.use((error, _request, response, _next) => {
   const status = Number.isInteger(error.status) ? error.status : 500;
   response.status(status).json({
-    error: status >= 500 ? "Internal server error" : error.message,
+    error: error.code === "EMAIL_NOT_CONFIGURED" ? error.message : (status >= 500 ? "Internal server error" : error.message),
+    ...(error.code ? { code: error.code } : {}),
   });
 });
 

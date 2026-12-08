@@ -120,4 +120,4 @@ const auth = {
   setToken: (token) => legacyBase44.auth.setToken(token),
 };
 
-export const base44 = { auth, entities: dataClient.entities };
+export const base44 = { auth, entities: usesMysql ? dataClient.entities : legacyBase44.entities };

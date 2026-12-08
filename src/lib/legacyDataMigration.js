@@ -46,8 +46,8 @@ export async function migrateLegacyData(userId) {
         await target.bulkCreate(batch);
       }
       if (Array.isArray(result) || !result.has_more) break;
-      if (!result.next_cursor || result.next_cursor === cursor) {
-        throw new Error(`Legacy data migration could not continue while reading ${entityName}.`);
+      if (!result.next_cursor || result.next_cursor === cursor || page === 9999) {
+        throw new Error(`Legacy data migration could not continue safely while reading ${entityName}.`);
       }
       cursor = result.next_cursor;
     }

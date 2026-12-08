@@ -73,8 +73,8 @@ function normaliseFiles(rawFiles) {
   for (const file of Array.isArray(rawFiles) ? rawFiles : []) {
     const path = String(file?.path ?? "")
       .replace(/\\/g, "/")
-      .replace(/^\\.\\//, "")
-      .replace(/^\\/+/, "")
+      .replace(/^\.?\//, "")
+      .replace(/^\/+/, "")
       .trim();
     if (!path || seen.has(path) || path.includes("..")) continue;
     seen.add(path);
@@ -90,8 +90,8 @@ function normaliseFiles(rawFiles) {
 function resolvePlannedPath(returned, batch) {
   const clean = String(returned ?? "")
     .replace(/\\/g, "/")
-    .replace(/^\\.\\//, "")
-    .replace(/^\\/+/, "")
+      .replace(/^\.?\//, "")
+      .replace(/^\/+/, "")
     .trim();
   if (!clean) return null;
   const exact = batch.find((file) => file.path === clean);

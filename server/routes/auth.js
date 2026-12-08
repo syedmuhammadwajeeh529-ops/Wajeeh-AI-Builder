@@ -6,7 +6,7 @@ import QRCode from "qrcode";
 import { getDatabasePool } from "../db.js";
 import { sendAuthEmail } from "../auth/email.js";
 import { appendSetCookie, createSession, hashToken, requireSessionUser, revokeCurrentSession } from "../auth/session.js";
-import { buildTotpUri, decryptTotpSecret, encryptTotpSecret, formatTotpSecret, generateTotpSecret, verifyTotpCode } from "../auth/totp.js";
+import { buildTotpUri, decryptTotpSecret, encryptTotpSecret, formatTotpSecret, generateTotpSecret, matchingTotpStep, verifyTotpCode } from "../auth/totp.js";
 import { requireBase44User } from "../middleware/requireBase44User.js";
 
 const router = Router();
@@ -119,7 +119,7 @@ async function rememberTrustedDevice(request, response, userId) {
 
 async function completeMfaSignIn(request, response, challenge) {
   const [factors] = await getDatabasePool().execute(
-    "SELECT secret_ciphertext FROM auth_mfa_factors WHERE user_id = ? AND factor_type = 'totp' AND verified_at IS NOT NULL LIMIT 1",
+    "SELECT id, secret_ciphertext, last_used_step FROM auth_mfa_factors WHERE user_id = ? AND factor_type = 'totp' AND verified_at IS NOT NULL LIMIT 1",
     [challenge.user_id],
   );
   const factor = factors[0];
@@ -128,12 +128,20 @@ async function completeMfaSignIn(request, response, challenge) {
   }
 
   const code = String(request.body?.code || "").trim();
-  let valid = false;
+  let matchedStep = null;
   try {
-    valid = verifyTotpCode(decryptTotpSecret(factor.secret_ciphertext), code);
+    matchedStep = matchingTotpStep(decryptTotpSecret(factor.secret_ciphertext), code);
   } catch (error) {
     if (error.code === "MFA_ENCRYPTION_NOT_CONFIGURED") throw error;
-    valid = false;
+  }
+  const lastUsedStep = factor.last_used_step === null ? null : Number(factor.last_used_step);
+  let valid = matchedStep !== null && (lastUsedStep === null || matchedStep > lastUsedStep);
+  if (valid) {
+    const [stepUpdate] = await getDatabasePool().execute(
+      "UPDATE auth_mfa_factors SET last_used_step = ? WHERE id = ? AND (last_used_step IS NULL OR last_used_step < ?)",
+      [matchedStep, factor.id, matchedStep],
+    );
+    valid = stepUpdate.affectedRows === 1;
   }
   if (!valid) {
     await getDatabasePool().execute(
@@ -147,7 +155,7 @@ async function completeMfaSignIn(request, response, challenge) {
       );
       clearCookie(response, MFA_CHALLENGE_COOKIE, "/api/auth/mfa");
     }
-    throw authError("The authenticator code is invalid or expired", 400, "INVALID_MFA_CODE");
+    throw authError("The authenticator code is invalid, expired, or already used", 400, "INVALID_MFA_CODE");
   }
 
   const [consumed] = await getDatabasePool().execute(

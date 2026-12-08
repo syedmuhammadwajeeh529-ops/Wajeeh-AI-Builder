@@ -1,39 +1,38 @@
-# Base44 App — TanStack Start
+# Wajeeh AI Builder
 
-A full-stack Base44 app: [TanStack Start](https://tanstack.com/start) (React 19, plain JavaScript) with file-based routes, server functions and server routes, server-rendered and hosted by Base44.
+A multi-stack AI software builder built with TanStack Start, React 19, JavaScript, and Cloudflare Workers. The goal is to let users describe software, choose and customize its technology stack, approve an architecture and file plan, then generate, inspect, preview, copy, and export the resulting project.
 
-## What is in the starter
+## Current migration status
 
-| Route | File |
-| --- | --- |
-| `/` | `src/routes/index.jsx` — a placeholder home page, replaced by the app's own |
+The repository is being migrated away from Base44 in deliberate stages. The Base44 Vite plugin, injected document scripts, platform-managed error reporting, and Base44-specific deployment naming have been removed in this stage.
 
-## Run locally
+**The Base44 SDK is still present temporarily.** Authentication and project persistence still call it. Do not remove the SDK, legacy entity schemas, or remaining Base44 adapter files until their replacements are implemented and wired up. This prevents breaking login and existing project data during the migration.
 
-```bash
-npm ci
-base44 login   # one-time per machine
-base44 link    # one-time per clone
-base44 dev     # local backend + app together
-```
+## Requirements
 
-## Build and publish
+- Node.js compatible with the versions required by the installed Vite and Cloudflare tooling
+- npm
+
+## Local development
 
 ```bash
-npm run build         # -> dist/client (assets) + dist/server (the Worker)
-base44 deploy         # or publish from the Base44 builder
+npm install
+npm run dev
 ```
 
-There is no `index.html`: the HTML document is rendered on the server from `src/routes/__root.jsx`. The build runs through the [Cloudflare Vite plugin](https://developers.cloudflare.com/workers/vite-plugin/), so dev and build both execute server code in `workerd`.
+## Quality checks
 
-## How the pieces fit
+```bash
+npm run lint
+npm run build
+```
 
-- **Pages** are files in `src/routes/`. A route's `loader` runs on the server for a document request and in the browser for a client navigation; `Route.useLoaderData()` gives the component the resolved data.
-- **Server functions** (in `src/lib/server-fns.js`, created with the first one) are RPCs created with `createServerFn`. `src/start.js` runs every one of them through `authMiddleware`, which sends the visitor's token along, so `context.getBase44()` returns a client acting as that visitor and entity access rules apply. `context.getBase44().asServiceRole` bypasses them, so use it only after authenticating the caller (`.middleware([requireUser])`) and checking they may access the records involved: server functions and server routes are public endpoints anyone can call with any input. See **Server Security** in `AGENTS.md`. Call it only in handlers that need Base44: it reads the platform headers, and a handler that never calls it works without them.
-- **Secrets** are read in server code with `import { secrets } from "base44:runtime"` → `secrets.get("NAME")`, inside a handler. Never `process.env`.
-- **Server routes** (`src/routes/api/*.js`) are raw HTTP endpoints for URLs something other than the app's own code requests (webhooks, downloads, feeds); the app's pages call server functions. `src/start.js` runs every request through `base44RequestMiddleware`, so their `server.handlers` receive the same `context.getBase44()` (`({ request, params, context }) => …`).
-- **Server-only code** lives in `*.server.js` files (TanStack refuses to bundle them for the browser).
-- **Auth** is resolved client-side after hydration (`useAuth()`); the server is anonymous on a document request, so give per-user pages `ssr: false`.
-- **Sign-in and gated pages** are not wired in the starter: `src/components/auth/` holds the pages (login, register, password reset, MCP consent) and a login gate for `src/routes/_authed/`, to add when the app needs them. See **Adding Authentication** in `AGENTS.md`.
-- **AI**: project generation uses the server-side provider engine in `src/lib/ai/engine.server.js`. Google Gemini and OpenRouter connect directly through OpenAI-compatible chat completions. Their keys are Cloudflare Worker secrets (`GEMINI_API_KEY` and `OPENROUTER_API_KEY`), never browser values. See [AI provider setup](docs/AI-PROVIDERS.md).
-- **Caching**: the platform caches only what a route opts into via `headers()` (`Cache-Control: public, s-maxage=…`). Everything else is served fresh.
+The application uses TanStack Start file-based routes. The HTML document is rendered by `src/routes/__root.jsx`; there is no standalone `index.html`. Cloudflare's Vite plugin runs the server environment in `workerd`.
+
+## Migration principles
+
+- Preserve existing user data and project functionality while replacing platform services.
+- Keep provider credentials server-side. Never put secrets in `VITE_*` variables or generated source code.
+- Keep AI provider calls on the server through the shared completion engine.
+- Do not claim a migration step is complete until its replacement is implemented and checked.
+- Generated project files must remain user-owned, viewable, copyable, and exportable without a source-code paywall.

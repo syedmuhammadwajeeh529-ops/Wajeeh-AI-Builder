@@ -3,7 +3,6 @@ import { DefaultCatchBoundary } from "@/components/DefaultCatchBoundary";
 import { NotFound } from "@/components/NotFound";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/lib/AuthContext";
-import { Base44Scripts } from "base44:document";
 import appCss from "@/index.css?url";
 
 export const Route = createRootRoute({
@@ -11,11 +10,10 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "builder.wajeehcode.com — multi-stack AI development platform" },
+      { title: "Wajeeh AI Builder" },
       {
         name: "description",
-        content:
-          "Describe an idea, choose any technology stack, and generate a complete, exportable multi-file software project.",
+        content: "Describe an idea, choose a technology stack, and generate a complete, exportable software project.",
       },
     ],
     links: [
@@ -43,17 +41,14 @@ function RootComponent() {
   );
 }
 
-// The document. There is no index.html: the server renders <html> from here.
 function RootDocument({ children }) {
   return (
     <html lang="en" className="dark">
       <head>
         <HeadContent />
       </head>
-      {/* data-react-root: the builder's preview bridge looks for #root and falls back to this. */}
-      <body data-react-root="true">
+      <body>
         {children}
-        <Base44Scripts />
         <Scripts />
       </body>
     </html>

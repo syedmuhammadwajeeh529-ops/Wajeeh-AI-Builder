@@ -49,6 +49,15 @@ function normalisePayload(input) {
   return result;
 }
 
+function mergeRecordData(current, input) {
+  const patch = normalisePayload(input);
+  const next = { ...current, ...(patch.$set && typeof patch.$set === "object" ? patch.$set : patch) };
+  for (const field of Object.keys(patch.$unset || {})) delete next[field];
+  delete next.$set;
+  delete next.$unset;
+  return next;
+}
+
 function dateValue(value, fallback) {
   if (!value) return fallback;
   const date = new Date(value);
@@ -183,13 +192,16 @@ async function listRecords(connection, entity, ownerId, filter, options = {}) {
   const descending = requestedSort.startsWith("-");
   const sortName = requestedSort.replace(/^-/, "");
   const sortColumn = ({ created_date: "created_at", updated_date: "updated_at", id: "id" })[sortName];
-  if (!sortColumn) throw new Error("Unsupported sort field");
+  if (!sortColumn && !/^[A-Za-z][A-Za-z0-9_]*$/.test(sortName)) throw new Error("Unsupported sort field");
+  const sortExpression = sortColumn || (sortName === "version_number"
+    ? "CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.version_number')) AS UNSIGNED)"
+    : `JSON_UNQUOTE(JSON_EXTRACT(data, '$."${sortName}"'))`);
 
   const limit = Math.min(Math.max(Number.parseInt(options.limit, 10) || DEFAULT_LIMIT, 1), MAX_LIMIT);
   const cursor = decodeCursor(options.cursor);
   let cursorSql = "";
   const queryValues = [...values];
-  if (cursor && cursor.sort === sortColumn && cursor.descending === descending) {
+  if (cursor && sortColumn && cursor.sort === sortColumn && cursor.descending === descending) {
     const comparator = descending ? "<" : ">";
     cursorSql = ` AND (${sortColumn} ${comparator} ? OR (${sortColumn} = ? AND id > ?))`;
     queryValues.push(cursor.value, cursor.value, cursor.id);
@@ -198,7 +210,7 @@ async function listRecords(connection, entity, ownerId, filter, options = {}) {
   const [rows] = await connection.execute(
     `SELECT id, owner_id, data, created_at, updated_at
      FROM app_records WHERE ${sql}${cursorSql}
-     ORDER BY ${sortColumn} ${descending ? "DESC" : "ASC"}, id ASC LIMIT ?`,
+     ORDER BY ${sortExpression} ${descending ? "DESC" : "ASC"}, id ASC LIMIT ?`,
     [...queryValues, limit + 1],
   );
   const hasMore = rows.length > limit;
@@ -261,7 +273,7 @@ router.post("/", async (request, response, next) => {
     if (operation === "update") {
       const current = await findRecord(pool, entity, id, ownerId);
       if (!current) return response.status(404).json({ error: "Record not found" });
-      const nextData = { ...normalisePayload(current), ...normalisePayload(data) };
+      const nextData = mergeRecordData(normalisePayload(current), data);
       await assertProjectAccess(pool, entity, nextData, ownerId);
       const projectId = entity === "Project" ? String(id) : (nextData.project_id ? String(nextData.project_id) : null);
       await pool.execute(
@@ -307,7 +319,7 @@ router.post("/", async (request, response, next) => {
       try {
         await connection.beginTransaction();
         for (const row of rows) {
-          const nextData = { ...parseData(row.data), ...normalisePayload(data) };
+          const nextData = mergeRecordData(parseData(row.data), data);
           await assertProjectAccess(connection, entity, nextData, ownerId);
           const projectId = entity === "Project" ? row.id : (nextData.project_id ? String(nextData.project_id) : null);
           await connection.execute(

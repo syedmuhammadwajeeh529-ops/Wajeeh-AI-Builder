@@ -419,7 +419,7 @@ router.get("/google", async (request, response, next) => {
     response.redirect(302, url.toString());
   } catch (error) {
     if (error.code === "GOOGLE_NOT_CONFIGURED") {
-      response.status(503).json({ error: error.message, code: error.code });
+      response.redirect(302, "/login?oauthError=google_not_configured");
       return;
     }
     next(error);

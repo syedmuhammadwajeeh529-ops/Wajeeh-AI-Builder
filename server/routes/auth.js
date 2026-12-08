@@ -548,7 +548,9 @@ router.post("/mfa/disable", requireSessionUser, codeLimiter, async (request, res
     }
     await getDatabasePool().execute("DELETE FROM auth_mfa_factors WHERE id = ?", [factor.id]);
     await getDatabasePool().execute("DELETE FROM auth_trusted_devices WHERE user_id = ?", [request.user.id]);
+    await getDatabasePool().execute("DELETE FROM auth_mfa_challenges WHERE user_id = ?", [request.user.id]);
     clearCookie(response, TRUSTED_DEVICE_COOKIE, "/api/auth");
+    clearCookie(response, MFA_CHALLENGE_COOKIE, "/api/auth/mfa");
     return response.json({ success: true, methods: [] });
   } catch (error) {
     next(error);

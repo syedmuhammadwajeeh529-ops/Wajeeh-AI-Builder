@@ -361,7 +361,13 @@ router.post("/login", authLimiter, async (request, response, next) => {
       [email],
     );
     const user = rows[0];
-    if (!user?.password_hash || !(await bcrypt.compare(password, user.password_hash))) {
+    if (!user) {
+      return response.status(401).json({ error: "Invalid email or password", code: "ACCOUNT_NOT_FOUND" });
+    }
+    if (!user.password_hash) {
+      return response.status(401).json({ error: "This account needs to be linked or have its password reset", code: "NO_LOCAL_PASSWORD" });
+    }
+    if (!(await bcrypt.compare(password, user.password_hash))) {
       return response.status(401).json({ error: "Invalid email or password", code: "INVALID_CREDENTIALS" });
     }
     if (user.status === "pending_verification" || !user.email_verified_at) {

@@ -25,4 +25,9 @@ test("MySQL migrations create the application and authentication schema", async 
   ]) {
     assert.ok(tables.has(table), `Expected MySQL table ${table} to exist`);
   }
+
+  const [columns] = await pool.query(
+    "SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'auth_mfa_factors'",
+  );
+  assert.ok(columns.some((column) => column.COLUMN_NAME === "pending_secret_ciphertext"));
 });

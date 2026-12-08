@@ -3,48 +3,49 @@
 ## Current checkpoint
 
 - Repository: `syedmuhammadwajeeh529-ops/Wajeeh-AI-Builder`
-- Feature branch: `migration/isolate-base44-data-token-access`
-- Branch was created from main at `df150a878b6a369fabebe22f360e9196c697a87b`.
-- Active unrelated draft PR #14: first-party TOTP MFA. This branch does not modify its files.
-- No merges to main or branch deletions have been made.
+- Current feature branch: `migration/replace-base44-user-middleware`
+- Branch base: `migration/isolate-base44-data-token-access` at `7a4a8c447793417431cd4d0d4177423ad4e86277`
+- Completed previous data-client token-isolation commit remains in this branch's history.
+- No merges to `main` or branch deletions have been made.
 
 ## Existing completed migration work
 
 - React/Vite frontend and Express/MySQL backend foundation.
 - First-party MySQL auth sessions and app-record data API.
-- First-party auth endpoints and staged legacy record migration.
+- Base44 token access for normal MySQL data requests is removed; legacy credentials are restricted to explicit migration compatibility calls.
 - Server-side AI completion provider layer.
-- Earlier work documented on `migration/plan-review-and-progress` (`MIGRATION_PROGRESS.md` and `MIGRATION_PLAN.md`), but not yet merged into main.
+- Earlier architecture/progress docs are on `migration/plan-review-and-progress` and have not been merged to main.
 
-## Current feature: isolate Base44 token access in MySQL data client
+## Current proposed feature: MySQL sessions for normal API routes
 
-- Replaced direct `@base44/sdk` import in `src/api/dataClient.js` with standard `fetch` using `credentials: "include"`, relying on the existing HttpOnly `wajeeh_session` cookie for normal MySQL operations.
-- Preserved the legacy account migration transition through narrowly scoped `dataClient.legacyMigration` operations that accept an in-memory token supplied by `src/lib/legacyDataMigration.js`; this is not used by normal data requests and does not add token storage.
-- Moved the explicit legacy SDK token lookup to `src/lib/legacyDataMigration.js`, where Base44 compatibility remains needed for reading/importing legacy records and the existing server bearer-token bridge.
-- Added `server/tests/data-client.test.js` for cookie-only first-party requests, explicit legacy import auth, and HTTP error propagation.
+- Proposed `requireAppUser` re-exports the existing `requireSessionUser` middleware. It authenticates only using the HttpOnly `wajeeh_session` cookie; Base44 Bearer credentials will no longer authenticate regular data/AI routes.
+- Proposed `findSessionUser(request, getPool)` optional test seam defaults to existing `getDatabasePool`; session identity lookup and production SQL predicates remain the same.
+- Route audit: `/api/data` and `/api/ai` are normally authenticated; `/api/health` and `/api/health/database` are public; `/api/auth/*` has route-level authentication; `/api/auth/legacy-exchange` remains guarded by unchanged `requireBase44User`.
+- Data route continues to scope records by `request.user.id`; project child access checks remain unchanged.
+- Proposed tests cover real `findSessionUser` cookie parsing/token hashing/query parameterization/user mapping with a mocked pool, middleware valid/missing/Bearer-only/error behavior, and owner scoping/route classification architecture checks.
+- Empty fake query results model rejected session lookup outcomes, but do not prove MySQL itself rejects expired/revoked sessions. Live MySQL integration is still needed.
 
-## Remaining Base44 runtime references (known; search is capped and requires repeated scoped queries)
+## Files proposed for this feature
 
-- `@base44/sdk` remains in `package.json` and code that services legacy auth/migration.
-- `src/lib/legacyDataMigration.js` retains SDK `getAccessToken` specifically for Base44 migration.
-- `src/api/base44Client.jsx`, `src/api/legacyBase44Client.jsx`, `src/lib/app-params.js`, `server/middleware/requireAppUser.js`, and `server/middleware/requireBase44User.js` retain legacy integration.
-- `src/api/appData.js` still selects legacy storage if MySQL mode is not selected.
-- Legacy MFA helper flows and the `base44/entities` schema/config directory remain.
-- Do not remove SDK/package or these adapters until account, legacy MFA, and data transfer compatibility has a reviewed replacement/cutover.
+- `server/auth/session.js`
+- `server/middleware/requireAppUser.js`
+- `server/tests/require-app-user.test.js`
+- `MIGRATION_PROGRESS.md`
 
-## Database and tests
+## Verification status
 
-- MySQL migrations 0001–0003 are on main. Migration 0004 for TOTP is associated with open draft PR #14 and is not on main.
-- Existing automated commands: `npm test`, `npm run lint`, `npm run build`.
-- Tests added in this feature: three `node:test` cases in `server/tests/data-client.test.js`.
-- This GitHub.com session exposes repository reads/writes but no terminal/test execution; the tests have not been executed here. CI must verify them.
-- No MySQL/API credentials were provided; no live integration test or migration application was run.
+- Tests, lint, build, and MySQL integration have not been executed in this session; no terminal or test execution tool is exposed.
+- No credentials or live database were used.
+- `requireBase44User.js`, `/api/auth/legacy-exchange`, `@base44/sdk`, and legacy adapters remain unchanged.
+- Nothing from this feature has been pushed or committed; no merge or branch deletion has occurred.
 
-## Commit and PR status
+## Remaining Base44 references and blockers
 
-- Implementation files have been committed via the repository file tool on this branch; verify the resulting commit in Git history before reporting the commit hash.
-- No PR or merge to main has been performed.
+- `@base44/sdk` stays in package.json and is required by legacy account/data migration, Base44 adapters and middleware.
+- Legacy MFA helper flows, `src/lib/app-params.js`, `src/api/base44Client.jsx`, `src/api/legacyBase44Client.jsx`, `server/middleware/requireBase44User.js`, and `base44/entities` remain.
+- Scoped code searches return limited results; repeat focused searches before final removal verification.
+- No terminal, test runner, MySQL credentials, or live database access is available.
 
 ## Exact next task
 
-Inspect this commit and CI. If checks pass, continue on a new dedicated branch based on `migration/isolate-base44-data-token-access`: remove the Base44 SDK fallback in `server/middleware/requireAppUser.js` only after confirming first-party auth covers every non-migration request. Then address `requireBase44User`/legacy exchange as a distinct compatibility step, retaining a dedicated migration flow until all users can move safely.
+After this proposed patch is reviewed, authorized, pushed, and CI-verified, continue on a new feature branch based on `migration/replace-base44-user-middleware`. Inspect and replace the legacy account/data migration path (`requireBase44User`, `legacy-exchange`, legacy data importer) before removing the SDK. Keep `@base44/sdk` and all legacy adapters until a safe user transition is implemented and verified.

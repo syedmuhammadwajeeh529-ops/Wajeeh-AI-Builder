@@ -52,10 +52,11 @@ export async function createSession(request, response, userId) {
   setSessionCookie(response, token);
 }
 
-export async function findSessionUser(request) {
+export async function findSessionUser(request, getPool = getDatabasePool) {
   const token = readSessionToken(request);
   if (!token) return null;
-  const [rows] = await getDatabasePool().execute(
+  const pool = getPool();
+  const [rows] = await pool.execute(
     `SELECT u.id, u.email, u.full_name, u.role, u.status, u.preferences, s.id AS session_id
      FROM auth_sessions s
      INNER JOIN users u ON u.id = s.user_id
@@ -68,7 +69,7 @@ export async function findSessionUser(request) {
   );
   const row = rows[0];
   if (!row) return null;
-  await getDatabasePool().execute(
+  await pool.execute(
     "UPDATE auth_sessions SET last_used_at = CURRENT_TIMESTAMP(3) WHERE id = ?",
     [row.session_id],
   );
@@ -102,16 +103,20 @@ export async function revokeCurrentSession(request, response) {
   clearSessionCookie(response);
 }
 
-export async function requireSessionUser(request, response, next) {
-  try {
-    const user = await findSessionUser(request);
-    if (!user) {
-      response.status(401).json({ error: "Unauthorized", code: "UNAUTHORIZED" });
-      return;
+export function createRequireSessionUser(findUser = findSessionUser) {
+  return async function requireSessionUser(request, response, next) {
+    try {
+      const user = await findUser(request);
+      if (!user) {
+        response.status(401).json({ error: "Unauthorized", code: "UNAUTHORIZED" });
+        return;
+      }
+      request.user = user;
+      next();
+    } catch (error) {
+      next(error);
     }
-    request.user = user;
-    next();
-  } catch (error) {
-    next(error);
-  }
+  };
 }
+
+export const requireSessionUser = createRequireSessionUser();

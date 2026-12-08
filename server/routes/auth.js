@@ -167,6 +167,12 @@ async function completeMfaSignIn(request, response, challenge) {
     throw authError("The sign-in challenge has already been used. Please sign in again.", 401, "MFA_CHALLENGE_EXPIRED");
   }
   clearCookie(response, MFA_CHALLENGE_COOKIE, "/api/auth/mfa");
+  const [users] = await getDatabasePool().execute(
+    "SELECT id, email, full_name, role, status, email_verified_at, preferences FROM users WHERE id = ? LIMIT 1",
+    [challenge.user_id],
+  );
+  const user = users[0];
+  if (!user || user.status !== "active") throw authError("This account is unavailable", 403, "ACCOUNT_DISABLED");
   if (request.body?.remember_device === true) {
     await rememberTrustedDevice(request, response, challenge.user_id);
   }
@@ -174,12 +180,6 @@ async function completeMfaSignIn(request, response, challenge) {
     "UPDATE users SET last_login_at = CURRENT_TIMESTAMP(3) WHERE id = ?",
     [challenge.user_id],
   );
-  const [users] = await getDatabasePool().execute(
-    "SELECT id, email, full_name, role, status, email_verified_at, preferences FROM users WHERE id = ? LIMIT 1",
-    [challenge.user_id],
-  );
-  const user = users[0];
-  if (!user || user.status !== "active") throw authError("This account is unavailable", 403, "ACCOUNT_DISABLED");
   await createSession(request, response, user.id);
   return response.json({ success: true, user: publicUser(user) });
 }

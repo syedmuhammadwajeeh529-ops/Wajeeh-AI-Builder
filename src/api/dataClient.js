@@ -47,6 +47,4 @@ function createEntityClient(entity) {
 
 export const dataClient = {
   entities: Object.fromEntries(ENTITY_NAMES.map((entity) => [entity, createEntityClient(entity)])),
-  migrationStatus: () => request({ entity: "Project", operation: "migrationStatus" }),
-  migrationComplete: (migrationKey) => request({ entity: "Project", operation: "migrationComplete", migrationKey }),
 };

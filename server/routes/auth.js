@@ -5,7 +5,6 @@ import rateLimit from "express-rate-limit";
 import { getDatabasePool } from "../db.js";
 import { sendAuthEmail } from "../auth/email.js";
 import { createSession, hashToken, requireSessionUser, revokeCurrentSession } from "../auth/session.js";
-import { requireBase44User } from "../middleware/requireBase44User.js";
 
 const router = Router();
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -297,82 +296,6 @@ router.post("/reset-password", codeLimiter, async (request, response, next) => {
     next(error);
   }
 });
-
-router.post("/legacy-exchange", requireBase44User, async (request, response, next) => {
-  const connection = await getDatabasePool().getConnection();
-  try {
-    const legacyId = String(request.user.id);
-    const email = normaliseEmail(request.user.email);
-    if (!legacyId || !EMAIL_PATTERN.test(email)) {
-      return response.status(400).json({ error: "The legacy account does not contain a valid email address" });
-    }
-
-    await connection.beginTransaction();
-    const [migrationRows] = await connection.execute(
-      "SELECT migration_key FROM app_migrations WHERE user_id = ? AND migration_key = 'base44-records-v1' LIMIT 1",
-      [legacyId],
-    );
-    if (!migrationRows.length) throw authError("Import the existing account data before completing the account migration", 409, "LEGACY_IMPORT_INCOMPLETE");
-    const [legacyRows] = await connection.execute(
-      "SELECT id, email, email_normalized, full_name, role, status FROM users WHERE legacy_base44_id = ? LIMIT 1",
-      [legacyId],
-    );
-    const [emailRows] = legacyRows.length ? [legacyRows] : await connection.execute(
-      "SELECT id, email, email_normalized, full_name, role, status FROM users WHERE email_normalized = ? LIMIT 1",
-      [email],
-    );
-
-    let localUser = emailRows[0];
-    if (localUser && localUser.status !== "active") {
-      throw authError("Verify the email address on your local account before linking it", 403, "EMAIL_NOT_VERIFIED");
-    }
-
-    if (!localUser) {
-      const name = String(request.user.full_name || request.user.name || "").slice(0, 160);
-      const role = request.user.role === "admin" ? "admin" : "user";
-      await connection.execute(
-        `INSERT INTO users
-          (id, legacy_base44_id, email, email_normalized, full_name, role, status, email_verified_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'active', CURRENT_TIMESTAMP(3))`,
-        [legacyId, legacyId, request.user.email, email, name, role],
-      );
-      localUser = { id: legacyId, email: request.user.email, full_name: name, role, status: "active" };
-    } else {
-      await connection.execute(
-        "UPDATE users SET legacy_base44_id = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?",
-        [legacyId, localUser.id],
-      );
-      if (localUser.id !== legacyId) {
-        await connection.execute(
-          `INSERT IGNORE INTO app_records (id, entity, owner_id, project_id, data, created_at, updated_at)
-           SELECT id, entity, ?, project_id, data, created_at, updated_at
-           FROM app_records WHERE owner_id = ?`,
-          [localUser.id, legacyId],
-        );
-        await connection.execute("DELETE FROM app_records WHERE owner_id = ?", [legacyId]);
-        await connection.execute(
-          `INSERT IGNORE INTO app_migrations (user_id, migration_key, completed_at)
-           SELECT ?, migration_key, completed_at FROM app_migrations WHERE user_id = ?`,
-          [localUser.id, legacyId],
-        );
-        await connection.execute("DELETE FROM app_migrations WHERE user_id = ?", [legacyId]);
-      }
-    }
-
-    await connection.commit();
-    await createSession(request, response, localUser.id);
-    return response.json({
-      success: true,
-      user: publicUser({ ...localUser, email_verified_at: new Date(), preferences: {} }),
-    });
-  } catch (error) {
-    await connection.rollback().catch(() => {});
-    next(error);
-  } finally {
-    connection.release();
-  }
-});
-
 
 function safeReturnPath(raw) {
   if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) return "/";

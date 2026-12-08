@@ -1,7 +1,5 @@
-import { getAccessToken } from "@base44/sdk";
 import { dataClient } from "@/api/dataClient";
 import { legacyBase44 } from "@/api/legacyBase44Client";
-import { migrateLegacyData } from "@/lib/legacyDataMigration";
 
 const SESSION_HINT_KEY = "wajeeh_first_party_session";
 const isBrowser = typeof window !== "undefined";
@@ -13,14 +11,11 @@ function setLocalSessionHint(active) {
   else window.localStorage.removeItem(SESSION_HINT_KEY);
 }
 
-async function apiRequest(path, { method = "GET", body, token } = {}) {
+async function apiRequest(path, { method = "GET", body } = {}) {
   const response = await fetch(path, {
     method,
     credentials: "include",
-    headers: {
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers: body === undefined ? {} : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const payload = await response.json().catch(() => ({}));
@@ -33,16 +28,6 @@ async function apiRequest(path, { method = "GET", body, token } = {}) {
   return payload;
 }
 
-async function exchangeLegacyAccount(legacyUser) {
-  if (!usesMysql) return legacyUser;
-  await migrateLegacyData(legacyUser.id);
-  const token = getAccessToken();
-  if (!token) throw new Error("The legacy sign-in session could not be verified. Please sign in again.");
-  const result = await apiRequest("/api/auth/legacy-exchange", { method: "POST", token });
-  setLocalSessionHint(true);
-  return result.user;
-}
-
 async function currentUser() {
   try {
     const result = await apiRequest("/api/auth/me");
@@ -51,10 +36,6 @@ async function currentUser() {
   } catch (error) {
     if (error.status === 401) {
       setLocalSessionHint(false);
-      if (legacyBase44.auth.hasToken()) {
-        const legacyUser = await legacyBase44.auth.me();
-        return exchangeLegacyAccount(legacyUser);
-      }
       return null;
     }
 

@@ -340,24 +340,6 @@ router.post("/", async (request, response, next) => {
       }
     }
 
-    if (operation === "migrationStatus") {
-      const [rows] = await pool.execute(
-        "SELECT migration_key, completed_at FROM app_migrations WHERE user_id = ? ORDER BY migration_key",
-        [ownerId],
-      );
-      return response.json({ completed: rows.map((row) => row.migration_key) });
-    }
-
-    if (operation === "migrationComplete") {
-      const migrationKey = String(request.body.migrationKey || "");
-      if (!/^[a-z0-9:_-]{1,128}$/i.test(migrationKey)) return response.status(400).json({ error: "Invalid migration key" });
-      await pool.execute(
-        "INSERT IGNORE INTO app_migrations (user_id, migration_key) VALUES (?, ?)",
-        [ownerId, migrationKey],
-      );
-      return response.json({ success: true });
-    }
-
     return response.status(400).json({ error: "Unsupported data operation" });
   } catch (error) {
     if (error.status) return response.status(error.status).json({ error: error.message });

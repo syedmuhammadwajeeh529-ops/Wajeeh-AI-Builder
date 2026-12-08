@@ -20,6 +20,10 @@ npm install
 npm run dev
 ```
 
+## Data storage setup
+
+See [Cloudflare D1 setup](docs/D1_SETUP.md) before running the app against a deployed Worker. The Worker needs a D1 binding named `DB`, and the SQL migrations in `migrations/` must be applied before login/data loading can complete.
+
 ## Quality checks
 
 ```bash

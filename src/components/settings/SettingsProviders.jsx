@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { base44 } from "@/api/base44Client";
+import { dataClient } from "@/api/dataClient";
 import ProviderCard from "@/components/settings/ProviderCard";
 import { ensureProviderConfigs } from "@/lib/projectData";
 
@@ -26,8 +26,8 @@ export default function SettingsProviders() {
 
   const setDefault = async (config) => {
     try {
-      await base44.entities.AIProviderConfig.updateMany({ is_default: true }, { $set: { is_default: false } });
-      await base44.entities.AIProviderConfig.update(config.id, { is_default: true });
+      await dataClient.entities.AIProviderConfig.updateMany({ is_default: true }, { $set: { is_default: false } });
+      await dataClient.entities.AIProviderConfig.update(config.id, { is_default: true });
       toast.success(`${config.display_name} is now the default provider`);
       load();
     } catch (error) {

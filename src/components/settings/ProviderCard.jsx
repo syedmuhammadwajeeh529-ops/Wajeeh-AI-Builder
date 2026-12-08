@@ -121,7 +121,7 @@ export default function ProviderCard({ config, isDefault, onSetDefault, onSaved 
 
       {provider.requiresKey && (
         <p className="mt-2 font-mono text-[10px] leading-4 text-muted-foreground">
-          key: Cloudflare Worker secret {provider.apiKeyEnv} — never stored in the browser
+          server environment variable: {provider.apiKeyEnv} — never stored in MySQL or sent to the browser
         </p>
       )}
 

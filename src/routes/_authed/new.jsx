@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Cpu, Loader2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import { base44 } from "@/api/base44Client";
+import { dataClient } from "@/api/dataClient";
 import { useAuth } from "@/lib/AuthContext";
 import IdeaInput from "@/components/new/IdeaInput";
 import StackSelector, { presetSelection } from "@/components/new/StackSelector";
@@ -144,7 +144,7 @@ function NewProjectPage() {
     let project;
 
     try {
-      project = await base44.entities.Project.create(payload);
+      project = await dataClient.entities.Project.create(payload);
       setCreatedId(project.id);
 
       const { plan, files } = await generateProjectContent({

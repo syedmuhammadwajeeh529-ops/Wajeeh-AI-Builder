@@ -1,4 +1,4 @@
-import { base44 } from "@/api/base44Client";
+import { appData } from "@/api/appData";
 import { detectLanguage } from "@/lib/languages";
 import { baseName } from "@/lib/tree";
 import { createZip, downloadBlob } from "@/lib/Zip";
@@ -10,7 +10,7 @@ export async function loadProjectFiles(projectId) {
   const files = [];
   let cursor;
   for (let page = 0; page < 12; page += 1) {
-    const result = await base44.entities.ProjectFile.filter(
+    const result = await appData.entities.ProjectFile.filter(
       { project_id: projectId },
       { limit: PAGE_SIZE, cursor },
     );
@@ -44,14 +44,14 @@ export async function applyFileChanges(projectId, changes) {
     const current = findExisting(change.path, change.action !== "delete");
     if (change.action === "delete") {
       if (current) {
-        await base44.entities.ProjectFile.delete(current.id);
+        await appData.entities.ProjectFile.delete(current.id);
         deleted += 1;
       }
       continue;
     }
     const content = change.content ?? "";
     if (current) {
-      await base44.entities.ProjectFile.update(current.id, {
+      await appData.entities.ProjectFile.update(current.id, {
         content,
         size: content.length,
         language: detectLanguage(change.path),
@@ -59,7 +59,7 @@ export async function applyFileChanges(projectId, changes) {
       });
       updated += 1;
     } else {
-      await base44.entities.ProjectFile.create({
+      await appData.entities.ProjectFile.create({
         project_id: projectId,
         path: change.path,
         name: baseName(change.path),
@@ -72,15 +72,15 @@ export async function applyFileChanges(projectId, changes) {
     }
   }
 
-  const total = await base44.entities.ProjectFile.count({ project_id: projectId });
-  await base44.entities.Project.update(projectId, { file_count: total });
+  const total = await appData.entities.ProjectFile.count({ project_id: projectId });
+  await appData.entities.Project.update(projectId, { file_count: total });
   return { created, updated, deleted };
 }
 
 export async function recordVersion(project, { label, summary, changedFiles = [], source = "manual" }) {
   const nextVersion = (project.version || 0) + 1;
-  const filesCount = await base44.entities.ProjectFile.count({ project_id: project.id });
-  await base44.entities.ProjectVersion.create({
+  const filesCount = await appData.entities.ProjectFile.count({ project_id: project.id });
+  await appData.entities.ProjectVersion.create({
     project_id: project.id,
     version_number: nextVersion,
     label,
@@ -89,12 +89,12 @@ export async function recordVersion(project, { label, summary, changedFiles = []
     changed_files: changedFiles.slice(0, 40),
     source,
   });
-  await base44.entities.Project.update(project.id, { version: nextVersion });
+  await appData.entities.Project.update(project.id, { version: nextVersion });
   return nextVersion;
 }
 
 export async function duplicateProject(project) {
-  const copy = await base44.entities.Project.create({
+  const copy = await appData.entities.Project.create({
     name: `${project.name} (copy)`,
     description: project.description,
     idea: project.idea,
@@ -126,7 +126,7 @@ export async function duplicateProject(project) {
 
   const files = await loadProjectFiles(project.id);
   if (files.length) {
-    await base44.entities.ProjectFile.bulkCreate(
+    await appData.entities.ProjectFile.bulkCreate(
       files
         .filter((file) => file.kind !== "folder")
         .map((file) => ({
@@ -139,7 +139,7 @@ export async function duplicateProject(project) {
           size: file.size ?? (file.content ?? "").length,
         })),
     );
-    await base44.entities.ProjectVersion.create({
+    await appData.entities.ProjectVersion.create({
       project_id: copy.id,
       version_number: 1,
       label: "Duplicated",
@@ -154,13 +154,13 @@ export async function duplicateProject(project) {
 
 export async function deleteProject(project) {
   await Promise.all([
-    base44.entities.ProjectFile.deleteMany({ project_id: project.id }),
-    base44.entities.ChatMessage.deleteMany({ project_id: project.id }),
-    base44.entities.ChatConversation.deleteMany({ project_id: project.id }),
-    base44.entities.ProjectVersion.deleteMany({ project_id: project.id }),
-    base44.entities.GenerationHistory.deleteMany({ project_id: project.id }),
+    appData.entities.ProjectFile.deleteMany({ project_id: project.id }),
+    appData.entities.ChatMessage.deleteMany({ project_id: project.id }),
+    appData.entities.ChatConversation.deleteMany({ project_id: project.id }),
+    appData.entities.ProjectVersion.deleteMany({ project_id: project.id }),
+    appData.entities.GenerationHistory.deleteMany({ project_id: project.id }),
   ]);
-  await base44.entities.Project.delete(project.id);
+  await appData.entities.Project.delete(project.id);
 }
 
 export async function exportProjectZip(project, files) {
@@ -177,7 +177,7 @@ export async function exportProjectZip(project, files) {
 }
 
 export async function ensureProviderConfigs() {
-  const existing = await base44.entities.AIProviderConfig.list({ limit: 50 });
+  const existing = await appData.entities.AIProviderConfig.list({ limit: 50 });
   const list = Array.isArray(existing) ? existing : (existing.items ?? []);
   const supportedKeys = new Set(PROVIDER_CATALOG.map((provider) => provider.key));
   const byKey = new Map(list.filter((config) => supportedKeys.has(config.provider_key)).map((config) => [config.provider_key, config]));
@@ -185,7 +185,7 @@ export async function ensureProviderConfigs() {
 
   for (const provider of PROVIDER_CATALOG) {
     if (byKey.has(provider.key)) continue;
-    const record = await base44.entities.AIProviderConfig.create({
+    const record = await appData.entities.AIProviderConfig.create({
       provider_key: provider.key,
       display_name: provider.name,
       category: provider.category,

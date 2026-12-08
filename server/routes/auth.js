@@ -6,7 +6,7 @@ import QRCode from "qrcode";
 import { getDatabasePool } from "../db.js";
 import { sendAuthEmail } from "../auth/email.js";
 import { appendSetCookie, createSession, hashToken, requireSessionUser, revokeCurrentSession } from "../auth/session.js";
-import { buildTotpUri, decryptTotpSecret, encryptTotpSecret, formatTotpSecret, generateTotpSecret, matchingTotpStep, verifyTotpCode } from "../auth/totp.js";
+import { buildTotpUri, decryptTotpSecret, encryptTotpSecret, formatTotpSecret, generateTotpSecret, matchingTotpStep } from "../auth/totp.js";
 import { requireBase44User } from "../middleware/requireBase44User.js";
 
 const router = Router();
@@ -479,14 +479,13 @@ router.post("/mfa/totp/verify", requireSessionUser, codeLimiter, async (request,
       return response.status(409).json({ error: "Start authenticator setup again before verifying a code.", code: "MFA_SETUP_NOT_PENDING" });
     }
 
-    let valid = false;
+    let matchedStep = null;
     try {
-      valid = verifyTotpCode(decryptTotpSecret(factor.pending_secret_ciphertext), request.body?.code);
+      matchedStep = matchingTotpStep(decryptTotpSecret(factor.pending_secret_ciphertext), request.body?.code);
     } catch (error) {
       if (error.code === "MFA_ENCRYPTION_NOT_CONFIGURED") throw error;
-      valid = false;
     }
-    if (!valid) {
+    if (matchedStep === null) {
       return response.status(400).json({ error: "The authenticator code is invalid. Check your device clock and try again.", code: "INVALID_MFA_CODE" });
     }
 
@@ -494,10 +493,11 @@ router.post("/mfa/totp/verify", requireSessionUser, codeLimiter, async (request,
       `UPDATE auth_mfa_factors
        SET secret_ciphertext = pending_secret_ciphertext,
            pending_secret_ciphertext = NULL,
+           last_used_step = ?,
            verified_at = CURRENT_TIMESTAMP(3),
            updated_at = CURRENT_TIMESTAMP(3)
        WHERE id = ?`,
-      [factor.id],
+      [matchedStep, factor.id],
     );
     return response.json({ success: true, methods: ["totp"] });
   } catch (error) {
@@ -512,22 +512,22 @@ router.post("/mfa/disable", requireSessionUser, codeLimiter, async (request, res
       return response.status(400).json({ error: "Unsupported authenticator method", code: "UNSUPPORTED_MFA_METHOD" });
     }
     const [rows] = await getDatabasePool().execute(
-      "SELECT id, secret_ciphertext FROM auth_mfa_factors WHERE user_id = ? AND factor_type = 'totp' AND verified_at IS NOT NULL LIMIT 1",
+      "SELECT id, secret_ciphertext, last_used_step FROM auth_mfa_factors WHERE user_id = ? AND factor_type = 'totp' AND verified_at IS NOT NULL LIMIT 1",
       [request.user.id],
     );
     const factor = rows[0];
     if (!factor?.secret_ciphertext) {
       return response.status(404).json({ error: "Authenticator app is not enabled", code: "MFA_METHOD_NOT_FOUND" });
     }
-    let valid = false;
+    let matchedStep = null;
     try {
-      valid = verifyTotpCode(decryptTotpSecret(factor.secret_ciphertext), request.body?.code);
+      matchedStep = matchingTotpStep(decryptTotpSecret(factor.secret_ciphertext), request.body?.code);
     } catch (error) {
       if (error.code === "MFA_ENCRYPTION_NOT_CONFIGURED") throw error;
-      valid = false;
     }
-    if (!valid) {
-      return response.status(400).json({ error: "The authenticator code is invalid", code: "INVALID_MFA_CODE" });
+    const lastUsedStep = factor.last_used_step === null ? null : Number(factor.last_used_step);
+    if (matchedStep === null || (lastUsedStep !== null && matchedStep <= lastUsedStep)) {
+      return response.status(400).json({ error: "The authenticator code is invalid or already used", code: "INVALID_MFA_CODE" });
     }
     await getDatabasePool().execute("DELETE FROM auth_mfa_factors WHERE id = ?", [factor.id]);
     await getDatabasePool().execute("DELETE FROM auth_trusted_devices WHERE user_id = ?", [request.user.id]);
@@ -541,22 +541,26 @@ router.post("/mfa/disable", requireSessionUser, codeLimiter, async (request, res
 router.post("/mfa/trusted-devices/clear", requireSessionUser, codeLimiter, async (request, response, next) => {
   try {
     const [rows] = await getDatabasePool().execute(
-      "SELECT secret_ciphertext FROM auth_mfa_factors WHERE user_id = ? AND factor_type = 'totp' AND verified_at IS NOT NULL LIMIT 1",
+      "SELECT id, secret_ciphertext, last_used_step FROM auth_mfa_factors WHERE user_id = ? AND factor_type = 'totp' AND verified_at IS NOT NULL LIMIT 1",
       [request.user.id],
     );
     if (!rows[0]?.secret_ciphertext) {
       return response.status(400).json({ error: "The authenticator code is invalid", code: "INVALID_MFA_CODE" });
     }
-    let valid = false;
+    let matchedStep = null;
     try {
-      valid = verifyTotpCode(decryptTotpSecret(rows[0].secret_ciphertext), request.body?.code);
+      matchedStep = matchingTotpStep(decryptTotpSecret(rows[0].secret_ciphertext), request.body?.code);
     } catch (error) {
       if (error.code === "MFA_ENCRYPTION_NOT_CONFIGURED") throw error;
-      valid = false;
     }
-    if (!valid) {
-      return response.status(400).json({ error: "The authenticator code is invalid", code: "INVALID_MFA_CODE" });
+    const lastUsedStep = rows[0].last_used_step === null ? null : Number(rows[0].last_used_step);
+    if (matchedStep === null || (lastUsedStep !== null && matchedStep <= lastUsedStep)) {
+      return response.status(400).json({ error: "The authenticator code is invalid or already used", code: "INVALID_MFA_CODE" });
     }
+    await getDatabasePool().execute(
+      "UPDATE auth_mfa_factors SET last_used_step = ? WHERE id = ? AND (last_used_step IS NULL OR last_used_step < ?)",
+      [matchedStep, rows[0].id, matchedStep],
+    );
     await getDatabasePool().execute("DELETE FROM auth_trusted_devices WHERE user_id = ?", [request.user.id]);
     clearCookie(response, TRUSTED_DEVICE_COOKIE, "/api/auth");
     return response.json({ success: true });

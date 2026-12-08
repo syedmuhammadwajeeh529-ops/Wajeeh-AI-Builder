@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Loader2, Plus, Search, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
-import { base44 } from "@/api/base44Client";
+import { dataClient } from "@/api/dataClient";
 import ProjectCard from "@/components/Projects/ProjectCard";
 import ProjectMenu from "@/components/Projects/ProjectMenu";
 import RenameProjectDialog from "@/components/Projects/RenameProjectDialog";
@@ -46,13 +46,13 @@ function ProjectsPage() {
         clauses.push({ $or: [{ name: pattern }, { description: pattern }, { stack_label: pattern }] });
       }
       const query = clauses.length > 1 ? { $and: clauses } : (clauses[0] ?? {});
-      const page = await base44.entities.Project.filter(query, { sort: "-created_date", limit: 60 });
+      const page = await dataClient.entities.Project.filter(query, { sort: "-created_date", limit: 60 });
       setProjects(Array.isArray(page) ? page : (page.items ?? []));
     } catch (error) {
       if (search.trim()) {
         // Search operators are a convenience: fall back to a local match rather than an empty screen.
         try {
-          const page = await base44.entities.Project.filter(
+          const page = await dataClient.entities.Project.filter(
             status !== "all" ? { status } : {},
             { sort: "-created_date", limit: 60 },
           );
@@ -83,7 +83,7 @@ function ProjectsPage() {
 
   const handleRename = async (name) => {
     try {
-      await base44.entities.Project.update(renaming.id, { name });
+      await dataClient.entities.Project.update(renaming.id, { name });
       toast.success("Project renamed");
       setRenaming(null);
       load(query, filter);

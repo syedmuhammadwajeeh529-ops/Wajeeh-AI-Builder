@@ -30,4 +30,5 @@ test("MySQL migrations create the application and authentication schema", async 
     "SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'auth_mfa_factors'",
   );
   assert.ok(columns.some((column) => column.COLUMN_NAME === "pending_secret_ciphertext"));
+  assert.ok(columns.some((column) => column.COLUMN_NAME === "last_used_step"));
 });

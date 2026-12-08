@@ -59,6 +59,7 @@ async function currentUser() {
     }
 
     if (!usesMysql && legacyBase44.auth.hasToken()) return legacyBase44.auth.me();
+    if (!usesMysql && (!error.status || error.status >= 500)) return null;
     throw error;
   }
 }
@@ -91,9 +92,7 @@ const auth = {
     return result.user;
   },
   logout: async () => {
-    if (isBrowser && window.localStorage.getItem(SESSION_HINT_KEY)) {
-      await apiRequest("/api/auth/logout", { method: "POST" }).catch(() => {});
-    }
+    if (isBrowser) await apiRequest("/api/auth/logout", { method: "POST" }).catch(() => {});
     setLocalSessionHint(false);
     if (legacyBase44.auth.hasToken()) legacyBase44.auth.logout(window.location.origin);
   },

@@ -385,6 +385,7 @@ router.post("/login", authLimiter, async (request, response, next) => {
       });
     }
 
+    clearCookie(response, MFA_CHALLENGE_COOKIE, "/api/auth/mfa");
     await getDatabasePool().execute("UPDATE users SET last_login_at = CURRENT_TIMESTAMP(3) WHERE id = ?", [user.id]);
     await createSession(request, response, user.id);
     return response.json({ success: true, user: publicUser(user) });
@@ -572,6 +573,7 @@ router.post("/mfa/trusted-devices/clear", requireSessionUser, codeLimiter, async
 router.post("/logout", async (request, response, next) => {
   try {
     await revokeCurrentSession(request, response);
+    clearCookie(response, MFA_CHALLENGE_COOKIE, "/api/auth/mfa");
     return response.json({ success: true });
   } catch (error) {
     next(error);

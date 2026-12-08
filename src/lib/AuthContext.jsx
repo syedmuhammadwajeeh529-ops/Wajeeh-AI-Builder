@@ -2,6 +2,8 @@ import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
 import { currentUrl } from "@/lib/authReturnTo";
+import { appData } from "@/api/appData";
+import { migrateLegacyData } from "@/lib/legacyDataMigration";
 
 /**
  * The visitor, resolved once per page load and cached in the router's QueryClient:
@@ -17,7 +19,9 @@ export const authQuery = queryOptions({
     // No token means no session; /me could only answer 401.
     if (!base44.auth.hasToken()) return { user: null, error: null };
     try {
-      return { user: await base44.auth.me(), error: null };
+      const user = await base44.auth.me();
+      if (appData.usesMysql) await migrateLegacyData(user.id);
+      return { user, error: null };
     } catch (err) {
       if (err?.data?.extra_data?.reason === "user_not_registered") {
         return { user: null, error: { type: "user_not_registered", message: "Not registered" } };

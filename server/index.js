@@ -43,7 +43,8 @@ app.use("/api", (_request, response) => {
 app.use((error, _request, response, _next) => {
   const status = Number.isInteger(error.status) ? error.status : 500;
   response.status(status).json({
-    error: status >= 500 ? "Internal server error" : error.message,
+    error: error.code === "EMAIL_NOT_CONFIGURED" ? error.message : (status >= 500 ? "Internal server error" : error.message),
+    ...(error.code ? { code: error.code } : {}),
   });
 });
 

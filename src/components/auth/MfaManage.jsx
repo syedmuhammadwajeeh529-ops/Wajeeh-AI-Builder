@@ -36,7 +36,9 @@ export function MfaManage({ session, returnTo }) {
   return (
     <div className="session-record-block">
       <MfaHeader title="Two-factor authentication"
-        description="Add an extra layer of protection when signing in. You'll be asked for a code each time you sign in." />
+        description={import.meta.env.VITE_DATA_BACKEND === "mysql"
+          ? "Use an authenticator app for a second sign-in step. You can trust a device for 30 days after verification."
+          : "Add an extra layer of protection when signing in. You'll be asked for a code when required."} />
       {view.name === "setup" && <MfaMethodSetup session={session} method={view.method} signInPath="/mfa" onDone={back} onBack={() => setView({ name: "list" })} />}
       {view.name === "disable" && <Disable session={session} method={view.method} onDone={back} onBack={() => setView({ name: "list" })} />}
       {view.name === "list" && (

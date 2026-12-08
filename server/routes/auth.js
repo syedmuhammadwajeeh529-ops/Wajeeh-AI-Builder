@@ -621,6 +621,8 @@ router.post("/reset-password", codeLimiter, async (request, response, next) => {
       "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP(3) WHERE user_id = ? AND revoked_at IS NULL",
       [token.user_id],
     );
+    await getDatabasePool().execute("DELETE FROM auth_trusted_devices WHERE user_id = ?", [token.user_id]);
+    clearCookie(response, TRUSTED_DEVICE_COOKIE, "/api/auth");
     return response.json({ success: true });
   } catch (error) {
     next(error);

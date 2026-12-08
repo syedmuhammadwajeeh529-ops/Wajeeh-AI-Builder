@@ -15,7 +15,6 @@ import { getProvider } from "@/lib/ai/providers";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export const Route = createFileRoute("/_authed/new")({
-  ssr: false,
   head: () => ({ meta: [{ title: "New project · builder.wajeehcode.com" }] }),
   component: NewProjectPage,
 });

@@ -1,0 +1,116 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { getDatabasePool } from "../db.js";
+
+export const SESSION_COOKIE = "wajeeh_session";
+export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
+
+export const hashToken = (token) => createHash("sha256").update(token).digest("hex");
+
+function readCookie(request, name) {
+  const cookieHeader = request.headers.cookie || "";
+  for (const part of cookieHeader.split(";")) {
+    const separator = part.indexOf("=");
+    if (separator < 0) continue;
+    if (part.slice(0, separator).trim() === name) return decodeURIComponent(part.slice(separator + 1).trim());
+  }
+  return null;
+}
+
+export function readSessionToken(request) {
+  return readCookie(request, SESSION_COOKIE);
+}
+
+function setSessionCookie(response, token) {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  response.setHeader(
+    "Set-Cookie",
+    `${SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_TTL_SECONDS}${secure}`,
+  );
+}
+
+export function clearSessionCookie(response) {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  response.setHeader("Set-Cookie", `${SESSION_COOKIE}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${secure}`);
+}
+
+export async function createSession(request, response, userId) {
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000);
+  await getDatabasePool().execute(
+    `INSERT INTO auth_sessions
+      (id, user_id, token_hash, expires_at, user_agent, ip_address)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [
+      randomUUID(),
+      String(userId),
+      hashToken(token),
+      expiresAt,
+      String(request.get("user-agent") || "").slice(0, 512) || null,
+      request.ip || null,
+    ],
+  );
+  setSessionCookie(response, token);
+}
+
+export async function findSessionUser(request) {
+  const token = readSessionToken(request);
+  if (!token) return null;
+  const [rows] = await getDatabasePool().execute(
+    `SELECT u.id, u.email, u.full_name, u.role, u.status, u.preferences, s.id AS session_id
+     FROM auth_sessions s
+     INNER JOIN users u ON u.id = s.user_id
+     WHERE s.token_hash = ?
+       AND s.revoked_at IS NULL
+       AND s.expires_at > CURRENT_TIMESTAMP(3)
+       AND u.status = 'active'
+     LIMIT 1`,
+    [hashToken(token)],
+  );
+  const row = rows[0];
+  if (!row) return null;
+  await getDatabasePool().execute(
+    "UPDATE auth_sessions SET last_used_at = CURRENT_TIMESTAMP(3) WHERE id = ?",
+    [row.session_id],
+  );
+  let preferences = {};
+  if (row.preferences) {
+    try {
+      preferences = typeof row.preferences === "string" ? JSON.parse(row.preferences) : row.preferences;
+    } catch {
+      preferences = {};
+    }
+  }
+  return {
+    id: row.id,
+    email: row.email,
+    full_name: row.full_name || "",
+    role: row.role,
+    status: row.status,
+    preferences,
+  };
+}
+
+export async function revokeCurrentSession(request, response) {
+  const token = readSessionToken(request);
+  if (token) {
+    await getDatabasePool().execute(
+      "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP(3) WHERE token_hash = ? AND revoked_at IS NULL",
+      [hashToken(token)],
+    );
+  }
+  clearSessionCookie(response);
+}
+
+export async function requireSessionUser(request, response, next) {
+  try {
+    const user = await findSessionUser(request);
+    if (!user) {
+      response.status(401).json({ error: "Unauthorized", code: "UNAUTHORIZED" });
+      return;
+    }
+    request.user = user;
+    next();
+  } catch (error) {
+    next(error);
+  }
+}

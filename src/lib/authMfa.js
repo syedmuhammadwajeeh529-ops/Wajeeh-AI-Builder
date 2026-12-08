@@ -21,6 +21,21 @@ async function post(suffix, body, token) {
 }
 
 export async function loginWithMfa(email, password) {
+  if (import.meta.env.VITE_DATA_BACKEND === "mysql") {
+    try {
+      return await base44.auth.login({ email, password });
+    } catch (localError) {
+      if (![401, 503].includes(localError.status)) throw localError;
+      try {
+        const legacyResult = await post("login", { email, password });
+        if (legacyResult.access_token) base44.auth.setToken(legacyResult.access_token);
+        return legacyResult;
+      } catch {
+        throw localError;
+      }
+    }
+  }
+
   const result = await post("login", { email, password });
   if (result.access_token) base44.auth.setToken(result.access_token);
   return result;

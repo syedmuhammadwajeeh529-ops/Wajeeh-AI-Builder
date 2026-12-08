@@ -1,5 +1,4 @@
-import { Link } from "@tanstack/react-router";
-import { LogOut, ShieldCheck, UserRound } from "lucide-react";
+import { LogOut, UserRound } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 
 export default function SettingsAccount({ user }) {
@@ -29,12 +28,6 @@ export default function SettingsAccount({ user }) {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <Link
-          to="/mfa"
-          className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border px-3 text-[12.5px] text-foreground hover:bg-secondary"
-        >
-          <ShieldCheck className="h-3.5 w-3.5" /> Two-factor authentication
-        </Link>
         <button
           type="button"
           onClick={() => logout()}

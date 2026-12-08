@@ -3,8 +3,6 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import { AuthLayout } from "@/components/auth/AuthLayout";
-import { MfaFlow } from "@/components/auth/MfaFlow";
-import { MfaScreen } from "@/components/auth/MfaParts";
 import { AuthError, AuthLink, GoogleButton, OrDivider, SubmitButton } from "@/components/auth/parts";
 import { Input } from "@/components/ui/input";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
@@ -43,7 +41,6 @@ export function RegisterPage() {
   const [step, setStep] = useState("form");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [mfaChallenge, setMfaChallenge] = useState(null);
   // Kept once the code is spent, so a failed submit retries only the submit.
   const [confirmationToken, setConfirmationToken] = useState(null);
 
@@ -77,10 +74,6 @@ export function RegisterPage() {
         return;
       }
       const result = await base44.auth.verifyOtp({ email, otpCode });
-      if (result?.mfa_required) {
-        setMfaChallenge(result);
-        return;
-      }
       if (result?.pending_approval) {
         setConfirmationToken(result.confirmation_token);
         await submitAccessRequest(result.confirmation_token);
@@ -110,9 +103,6 @@ export function RegisterPage() {
       else setError(err.message || "Failed to resend code");
     }
   }
-
-  // The account is verified; the second sign-in step replaces the whole page and finishes signing in.
-  if (mfaChallenge) return <MfaScreen><MfaFlow challenge={mfaChallenge} returnTo={returnTo} /></MfaScreen>;
 
   if (step === "access_requested") {
     return (

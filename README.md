@@ -31,7 +31,7 @@ npm run db:migrate
 npm run dev
 ```
 
-The frontend runs on Vite and proxies `/api` requests to the Express server on port 3001. The Express server can also be started separately with `npm run dev:backend`.
+The frontend runs on Vite and proxies `/api` requests to the Express server on port 3001. The Express server can also be started separately with `npm run dev:backend`. Set `VITE_DATA_BACKEND=mysql` only after MySQL is provisioned, `npm run db:migrate` succeeds, and the authenticated legacy import can reach the API.
 
 ## Database migrations
 

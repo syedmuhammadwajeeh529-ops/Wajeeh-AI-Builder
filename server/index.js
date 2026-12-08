@@ -1,5 +1,6 @@
 import "dotenv/config";
 import express from "express";
+import helmet from "helmet";
 import { checkDatabaseConnection, closeDatabasePool } from "./db.js";
 import { requireAppUser } from "./middleware/requireAppUser.js";
 import authRouter from "./routes/auth.js";
@@ -9,6 +10,7 @@ const app = express();
 const port = Number.parseInt(process.env.API_PORT || process.env.PORT || "3001", 10);
 
 app.disable("x-powered-by");
+app.use(helmet());
 app.use(express.json({ limit: "2mb" }));
 
 app.get("/api/health", (_request, response) => {

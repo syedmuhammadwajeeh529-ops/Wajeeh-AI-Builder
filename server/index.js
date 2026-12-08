@@ -1,5 +1,7 @@
 import "dotenv/config";
 import express from "express";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import { checkDatabaseConnection, closeDatabasePool } from "./db.js";
@@ -45,6 +47,14 @@ app.use("/api/ai", requireAppUser, aiLimiter, aiRouter);
 app.use("/api", (_request, response) => {
   response.status(404).json({ error: "API route not found" });
 });
+
+const distDirectory = resolve(process.cwd(), "dist");
+if (existsSync(resolve(distDirectory, "index.html"))) {
+  app.use(express.static(distDirectory, { index: false }));
+  app.get(/.*/, (_request, response) => {
+    response.sendFile(resolve(distDirectory, "index.html"));
+  });
+}
 
 app.use((error, _request, response, _next) => {
   const status = Number.isInteger(error.status) ? error.status : 500;

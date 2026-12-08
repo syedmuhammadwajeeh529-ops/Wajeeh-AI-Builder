@@ -40,7 +40,6 @@ function normaliseFiles(rawFiles) {
       language: String(file?.language ?? "").slice(0, 40),
       purpose: String(file?.purpose ?? "").slice(0, 400),
     });
-    if (files.length >= 22) break;
   }
   return files;
 }
@@ -92,7 +91,7 @@ export const generateFileBatch = createServerFn({ method: "POST" })
       projectName: z.string().max(120).optional(),
       stack: z.string().min(2).max(2500),
       architecture: z.string().max(8000).optional(),
-      allPaths: z.array(z.string().max(240)).max(40),
+      allPaths: z.array(z.string().max(240)),
       batch: z.array(plannedFile).min(1).max(6),
       ...providerFields,
     }),
@@ -150,7 +149,7 @@ export const modifyProjectFiles = createServerFn({ method: "POST" })
             content: z.string().max(24000).optional(),
           }),
         )
-        .max(300),
+        ,
       request: z.string().min(2).max(4000),
       ...providerFields,
     }),
@@ -175,7 +174,7 @@ export const modifyProjectFiles = createServerFn({ method: "POST" })
         };
       })
       .filter((change) => change.path && !change.path.includes(".."))
-      .slice(0, 12);
+      ;
 
     return { reply: String(raw?.reply ?? "No changes were proposed.").slice(0, 4000), changes };
   });

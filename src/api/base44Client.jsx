@@ -74,16 +74,24 @@ const auth = {
     setLocalSessionHint(true);
     return result;
   },
-  register: (values) => apiRequest("/api/auth/register", { method: "POST", body: values }),
+  register: (values) => usesMysql
+    ? apiRequest("/api/auth/register", { method: "POST", body: values })
+    : legacyBase44.auth.register(values),
   verifyOtp: async ({ email, otpCode }) => {
+    if (!usesMysql) return legacyBase44.auth.verifyOtp({ email, otpCode });
     const result = await apiRequest("/api/auth/verify-email", { method: "POST", body: { email, otpCode } });
     setLocalSessionHint(true);
     return result;
   },
-  resendOtp: (email) => apiRequest("/api/auth/resend-verification", { method: "POST", body: { email } }),
-  resetPasswordRequest: (email) => apiRequest("/api/auth/forgot-password", { method: "POST", body: { email } }),
-  resetPassword: ({ resetToken, newPassword }) =>
-    apiRequest("/api/auth/reset-password", { method: "POST", body: { resetToken, newPassword } }),
+  resendOtp: (email) => usesMysql
+    ? apiRequest("/api/auth/resend-verification", { method: "POST", body: { email } })
+    : legacyBase44.auth.resendOtp(email),
+  resetPasswordRequest: (email) => usesMysql
+    ? apiRequest("/api/auth/forgot-password", { method: "POST", body: { email } })
+    : legacyBase44.auth.resetPasswordRequest(email),
+  resetPassword: ({ resetToken, newPassword }) => usesMysql
+    ? apiRequest("/api/auth/reset-password", { method: "POST", body: { resetToken, newPassword } })
+    : legacyBase44.auth.resetPassword({ resetToken, newPassword }),
   updateMe: async (values) => {
     if (!usesMysql && !window.localStorage.getItem(SESSION_HINT_KEY)) {
       return legacyBase44.auth.updateMe(values);
@@ -102,6 +110,7 @@ const auth = {
     window.location.assign(`/login${query}`);
   },
   loginWithProvider: (provider, returnTo = "/") => {
+    if (!usesMysql) return legacyBase44.auth.loginWithProvider(provider, returnTo);
     if (provider !== "google") throw new Error("This sign-in provider is not configured");
     if (!isBrowser) return;
     window.location.assign(`/api/auth/google?returnTo=${encodeURIComponent(returnTo)}`);

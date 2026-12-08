@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Bot, Code2, Files, Loader2, MonitorPlay } from "lucide-react";
 import { toast } from "sonner";
-import { base44 } from "@/api/base44Client";
+import { appData } from "@/api/appData";
 import { useAuth } from "@/lib/AuthContext";
 import FileTree from "@/components/workspace/FileTree";
 import EditorPane from "@/components/workspace/EditorPane";
@@ -53,10 +53,10 @@ function WorkspacePage() {
     (async () => {
       try {
         const [proj, fileList, messagePage, conversationPage] = await Promise.all([
-          base44.entities.Project.get(projectId),
+          appData.entities.Project.get(projectId),
           loadProjectFiles(projectId),
-          base44.entities.ChatMessage.filter({ project_id: projectId }, { sort: "created_date", limit: 100 }),
-          base44.entities.ChatConversation.filter({ project_id: projectId }, { limit: 1 }),
+          appData.entities.ChatMessage.filter({ project_id: projectId }, { sort: "created_date", limit: 100 }),
+          appData.entities.ChatConversation.filter({ project_id: projectId }, { limit: 1 }),
         ]);
         if (cancelled) return;
         const list = Array.isArray(messagePage) ? messagePage : (messagePage.items ?? []);
@@ -124,7 +124,7 @@ function WorkspacePage() {
     if (!file || content === undefined) return;
     setSaving(true);
     try {
-      await base44.entities.ProjectFile.update(file.id, { content, size: content.length });
+      await appData.entities.ProjectFile.update(file.id, { content, size: content.length });
       setFiles((previous) => previous.map((item) => (item.id === file.id ? { ...item, content, size: content.length } : item)));
       setDrafts((previous) => {
         const next = { ...previous };
@@ -159,7 +159,7 @@ function WorkspacePage() {
         const affected = files.filter((file) => file.path === target || file.path.startsWith(`${target}/`));
         for (const file of affected) {
           const replaced = file.path.replace(target, nextPath);
-          await base44.entities.ProjectFile.update(file.id, {
+          await appData.entities.ProjectFile.update(file.id, {
             path: replaced,
             name: baseName(replaced),
             language: file.kind === "folder" ? file.language : detectLanguage(replaced),
@@ -180,7 +180,7 @@ function WorkspacePage() {
           return;
         }
         const kind = mode === "create-folder" ? "folder" : "file";
-        await base44.entities.ProjectFile.create({
+        await appData.entities.ProjectFile.create({
           project_id: projectId,
           path,
           name: baseName(path),
@@ -204,7 +204,7 @@ function WorkspacePage() {
     if (!node) return;
     try {
       const affected = files.filter((file) => file.path === node.path || file.path.startsWith(`${node.path}/`));
-      for (const file of affected) await base44.entities.ProjectFile.delete(file.id);
+      for (const file of affected) await appData.entities.ProjectFile.delete(file.id);
       setTabs((previous) => previous.filter((tab) => !(tab === node.path || tab.startsWith(`${node.path}/`))));
       setActivePath((previous) =>
         previous && (previous === node.path || previous.startsWith(`${node.path}/`)) ? null : previous,
@@ -237,7 +237,7 @@ function WorkspacePage() {
     try {
       let activeConversation = conversation;
       if (!activeConversation) {
-        activeConversation = await base44.entities.ChatConversation.create({
+        activeConversation = await appData.entities.ChatConversation.create({
           project_id: projectId,
           title: "Project assistant",
           message_count: 0,
@@ -245,7 +245,7 @@ function WorkspacePage() {
         setConversation(activeConversation);
       }
 
-      const userMessage = await base44.entities.ChatMessage.create({
+      const userMessage = await appData.entities.ChatMessage.create({
         project_id: projectId,
         conversation_id: activeConversation.id,
         role: "user",
@@ -281,7 +281,7 @@ function WorkspacePage() {
         },
       });
 
-      const assistantMessage = await base44.entities.ChatMessage.create({
+      const assistantMessage = await appData.entities.ChatMessage.create({
         project_id: projectId,
         conversation_id: activeConversation.id,
         role: "assistant",
@@ -292,7 +292,7 @@ function WorkspacePage() {
         model: project.ai_model,
       });
       setMessages((previous) => [...previous, assistantMessage]);
-      base44.entities.ChatConversation.update(activeConversation.id, {
+      appData.entities.ChatConversation.update(activeConversation.id, {
         message_count: messages.length + 2,
         last_message_at: new Date().toISOString(),
       }).catch(() => {});
@@ -302,7 +302,7 @@ function WorkspacePage() {
     } catch (error) {
       toast.error(error?.message ?? "The assistant could not complete that request");
       try {
-        const failure = await base44.entities.ChatMessage.create({
+        const failure = await appData.entities.ChatMessage.create({
           project_id: projectId,
           role: "assistant",
           content: `The request failed: ${error?.message ?? "unknown error"}`,
@@ -322,7 +322,7 @@ function WorkspacePage() {
     setApplying(true);
     try {
       const outcome = await applyFileChanges(projectId, pending.changes);
-      await base44.entities.ChatMessage.update(pending.messageId, { status: "applied" });
+      await appData.entities.ChatMessage.update(pending.messageId, { status: "applied" });
       setMessages((previous) =>
         previous.map((message) => (message.id === pending.messageId ? { ...message, status: "applied" } : message)),
       );
@@ -332,7 +332,7 @@ function WorkspacePage() {
       setActivePath((previous) =>
         previous && refreshed.some((file) => file.path === previous) ? previous : null,
       );
-      const updatedProject = await base44.entities.Project.get(projectId);
+      const updatedProject = await appData.entities.Project.get(projectId);
       setProject(updatedProject);
       await recordVersion(updatedProject, {
         label: "AI change",
@@ -340,7 +340,7 @@ function WorkspacePage() {
         changedFiles: pending.changes.map((change) => change.path),
         source: "ai_change",
       });
-      const nextProject = await base44.entities.Project.get(projectId);
+      const nextProject = await appData.entities.Project.get(projectId);
       setProject(nextProject);
       setPending(null);
       const parts = [
@@ -360,7 +360,7 @@ function WorkspacePage() {
   const handleReject = async () => {
     if (!pending) return;
     try {
-      await base44.entities.ChatMessage.update(pending.messageId, { status: "rejected" });
+      await appData.entities.ChatMessage.update(pending.messageId, { status: "rejected" });
       setMessages((previous) =>
         previous.map((message) => (message.id === pending.messageId ? { ...message, status: "rejected" } : message)),
       );

@@ -9,7 +9,6 @@ import ProviderPanel from "@/components/dashboard/ProviderPanel";
 import ProjectCard from "@/components/Projects/ProjectCard";
 
 export const Route = createFileRoute("/_authed/")({
-  ssr: false,
   head: () => ({ meta: [{ title: "Dashboard · builder.wajeehcode.com" }] }),
   component: DashboardPage,
 });

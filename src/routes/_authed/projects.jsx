@@ -11,7 +11,6 @@ import { deleteProject, duplicateProject } from "@/lib/projectData";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/projects")({
-  ssr: false,
   head: () => ({ meta: [{ title: "Projects · builder.wajeehcode.com" }] }),
   component: ProjectsPage,
 });

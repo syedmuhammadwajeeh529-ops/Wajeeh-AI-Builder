@@ -1,137 +1,132 @@
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Mic, Square } from "lucide-react";
+import { Mic, Square } from "lucide-react";
 import { toast } from "sonner";
-import { base44 } from "@/api/base44Client";
-import { transcribeSpeech } from "@/lib/Voice_fns";
 
 const MAX_SECONDS = 60;
-
-const FORMATS = [
-  { mime: "audio/webm;codecs=opus", ext: "webm" },
-  { mime: "audio/webm", ext: "webm" },
-  { mime: "audio/ogg;codecs=opus", ext: "ogg" },
-  { mime: "audio/mp4", ext: "mp4" },
-];
-
-function pickFormat() {
-  if (typeof window === "undefined" || typeof window.MediaRecorder === "undefined") return null;
-  return FORMATS.find((format) => window.MediaRecorder.isTypeSupported?.(format.mime)) ?? null;
-}
-
 const clock = (total) => `0:${String(total).padStart(2, "0")}`;
 
 export default function VoiceButton({ onTranscript, disabled }) {
   const [state, setState] = useState("idle");
   const [seconds, setSeconds] = useState(0);
-  const recorderRef = useRef(null);
-  const streamRef = useRef(null);
-  const chunksRef = useRef([]);
+  const recognitionRef = useRef(null);
   const timerRef = useRef(null);
+  const transcriptRef = useRef("");
   const secondsRef = useRef(0);
   const mountedRef = useRef(true);
+  const failedRef = useRef(false);
+
+  const clearTimer = () => {
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = null;
+  };
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      clearInterval(timerRef.current);
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
+      clearTimer();
+      const recognition = recognitionRef.current;
+      recognitionRef.current = null;
+      if (recognition) {
+        recognition.onresult = null;
+        recognition.onerror = null;
+        recognition.onend = null;
+        try {
+          recognition.abort();
+        } catch {
+          // The browser may already have ended the recognition session.
+        }
+      }
     };
   }, []);
 
-  const stopTracks = () => {
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
-  };
-
-  const transcribe = async (format) => {
-    const chunks = chunksRef.current;
-    chunksRef.current = [];
-    stopTracks();
-    recorderRef.current = null;
-
-    const type = format.mime.split(";")[0];
-    const blob = new Blob(chunks, { type });
-    if (blob.size < 1200) {
-      if (mountedRef.current) {
-        setState("idle");
-        setSeconds(0);
-      }
-      toast.error("That recording was too short — try again and speak clearly.");
-      return;
-    }
-
-    try {
-      const file = new File([blob], `voice-${Date.now()}.${format.ext}`, { type });
-      const { file_uri } = await base44.integrations.Core.UploadPrivateFile({ file });
-      const { text } = await transcribeSpeech({ data: { fileUri: file_uri } });
-      if (!text) {
-        toast.error("Nothing was recognised in that recording.");
-        return;
-      }
-      onTranscript?.(text);
-    } catch (error) {
-      toast.error(error?.message ?? "Could not transcribe that recording.");
-    } finally {
-      if (mountedRef.current) {
-        setState("idle");
-        setSeconds(0);
-      }
-    }
-  };
-
   const stop = () => {
-    clearInterval(timerRef.current);
-    timerRef.current = null;
-    const recorder = recorderRef.current;
-    if (!recorder || recorder.state === "inactive") return;
-    setState("transcribing");
-    recorder.stop();
-  };
-
-  const start = async () => {
-    if (state !== "idle" || disabled) return;
-    const format = pickFormat();
-    if (!format) {
-      toast.error("This browser can't record audio — type your message instead.");
-      return;
-    }
-
-    let stream;
+    clearTimer();
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recognitionRef.current?.stop();
     } catch {
-      toast.error("Microphone access was blocked. Allow it for this site, or type instead.");
+      if (mountedRef.current) setState("idle");
+    }
+  };
+
+  const start = () => {
+    if (state !== "idle" || disabled) return;
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) {
+      toast.error("Speech recognition is not supported in this browser. Type your message instead.");
       return;
     }
 
-    streamRef.current = stream;
-    const recorder = new window.MediaRecorder(stream, { mimeType: format.mime });
-    chunksRef.current = [];
-    recorder.ondataavailable = (event) => {
-      if (event.data?.size) chunksRef.current.push(event.data);
-    };
-    recorder.onstop = () => transcribe(format);
-    recorder.start();
-    recorderRef.current = recorder;
+    let recognition;
+    try {
+      recognition = new Recognition();
+      recognition.lang = navigator.language || "en-US";
+      recognition.continuous = true;
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+    } catch {
+      toast.error("Voice input could not start in this browser.");
+      return;
+    }
 
-    secondsRef.current = 0;
-    setSeconds(0);
-    setState("recording");
-    timerRef.current = setInterval(() => {
-      secondsRef.current += 1;
-      setSeconds(secondsRef.current);
-      if (secondsRef.current >= MAX_SECONDS) stop();
-    }, 1000);
+    transcriptRef.current = "";
+    failedRef.current = false;
+    recognitionRef.current = recognition;
+
+    recognition.onresult = (event) => {
+      for (let index = event.resultIndex; index < event.results.length; index += 1) {
+        const result = event.results[index];
+        if (result.isFinal && result[0]?.transcript) {
+          transcriptRef.current += ` ${result[0].transcript.trim()}`;
+        }
+      }
+    };
+
+    recognition.onerror = (event) => {
+      failedRef.current = true;
+      const message = event.error === "not-allowed"
+        ? "Microphone access was blocked. Allow it for this site, or type instead."
+        : event.error === "no-speech"
+          ? "No speech was detected. Try again and speak clearly."
+          : "Voice input stopped unexpectedly. Please try again.";
+      if (mountedRef.current) toast.error(message);
+    };
+
+    recognition.onend = () => {
+      clearTimer();
+      recognitionRef.current = null;
+      if (!mountedRef.current) return;
+      setState("idle");
+      secondsRef.current = 0;
+      setSeconds(0);
+      const transcript = transcriptRef.current.replace(/\\s+/g, " ").trim().slice(0, 4000);
+      if (!failedRef.current && transcript) onTranscript?.(transcript);
+      else if (!failedRef.current && !transcript) toast.error("Nothing was recognised. Try again.");
+    };
+
+    try {
+      recognition.start();
+      secondsRef.current = 0;
+      setSeconds(0);
+      setState("listening");
+      timerRef.current = setInterval(() => {
+        secondsRef.current += 1;
+        setSeconds(Math.min(secondsRef.current, MAX_SECONDS));
+        if (secondsRef.current >= MAX_SECONDS) stop();
+      }, 1000);
+    } catch {
+      recognitionRef.current = null;
+      clearTimer();
+      toast.error("Voice input could not start. Check your microphone permission.");
+    }
   };
 
-  if (state === "recording") {
+  if (state === "listening") {
     return (
       <button
         type="button"
         onClick={stop}
-        aria-label="Stop recording and transcribe"
+        aria-label="Stop voice input"
         className="inline-flex h-7 items-center gap-1.5 rounded border border-destructive/40 bg-destructive/10 px-2 font-mono text-[10.5px] text-destructive"
       >
         <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-destructive" />
@@ -141,21 +136,13 @@ export default function VoiceButton({ onTranscript, disabled }) {
     );
   }
 
-  if (state === "transcribing") {
-    return (
-      <span className="inline-flex h-7 items-center gap-1.5 rounded border border-border px-2 font-mono text-[10.5px] text-muted-foreground">
-        <Loader2 className="h-3 w-3 animate-spin text-primary" />
-        transcribing
-      </span>
-    );
-  }
 
   return (
     <button
       type="button"
       onClick={start}
       disabled={disabled}
-      aria-label="Record a voice message"
+      aria-label="Start voice input"
       title="Speak your message"
       className="inline-flex h-7 w-7 items-center justify-center rounded border border-border text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground disabled:opacity-50"
     >

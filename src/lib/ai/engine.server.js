@@ -1,6 +1,6 @@
-import { getProvider } from "@/lib/ai/providers";
-import { RESPONSE_FORMATS, finalizeResponse, resolveResponseFormat } from "@/lib/ai/response";
-import { shouldRetryWithoutResponseFormat } from "@/lib/ai/transport";
+import { getProvider } from "./providers.js";
+import { RESPONSE_FORMATS, finalizeResponse, resolveResponseFormat } from "./response.js";
+import { shouldRetryWithoutResponseFormat } from "./transport.js";
 
 // Provider credentials are read only by the Node.js server and are never
 // accepted from or returned to the browser.

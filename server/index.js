@@ -1,13 +1,18 @@
 import "dotenv/config";
 import express from "express";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import helmet from "helmet";
+import rateLimit from "express-rate-limit";
 import { checkDatabaseConnection, closeDatabasePool } from "./db.js";
 import { requireAppUser } from "./middleware/requireAppUser.js";
 import authRouter from "./routes/auth.js";
 import dataRouter from "./routes/data.js";
+import aiRouter from "./routes/ai.js";
 
 const app = express();
 const port = Number.parseInt(process.env.API_PORT || process.env.PORT || "3001", 10);
+const aiLimiter = rateLimit({ windowMs: 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false });
 
 app.disable("x-powered-by");
 app.use(helmet());
@@ -37,10 +42,19 @@ app.get("/api/health/database", async (_request, response) => {
 
 app.use("/api/auth", authRouter);
 app.use("/api/data", requireAppUser, dataRouter);
+app.use("/api/ai", requireAppUser, aiLimiter, aiRouter);
 
 app.use("/api", (_request, response) => {
   response.status(404).json({ error: "API route not found" });
 });
+
+const distDirectory = resolve(process.cwd(), "dist");
+if (existsSync(resolve(distDirectory, "index.html"))) {
+  app.use(express.static(distDirectory, { index: false }));
+  app.get(/.*/, (_request, response) => {
+    response.sendFile(resolve(distDirectory, "index.html"));
+  });
+}
 
 app.use((error, _request, response, _next) => {
   const status = Number.isInteger(error.status) ? error.status : 500;

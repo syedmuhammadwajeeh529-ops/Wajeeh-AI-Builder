@@ -33,3 +33,6 @@ export const dataClient = {
       .map((name) => [name, collection(name)]),
   ),
 };
+
+export const getLegacyMigrationStatus = () => call("Project", "migrationStatus");
+export const markLegacyMigrationComplete = () => call("Project", "markMigrationComplete");

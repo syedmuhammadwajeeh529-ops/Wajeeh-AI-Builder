@@ -13,7 +13,14 @@ const SMS_RESEND_SECONDS = 60;
 // onManage(session) is called instead of finishing when the sign-in was for managing factors.
 export function MfaFlow({ challenge, returnTo, onManage }) {
   const session = useMemo(() => mfaSession(challenge), [challenge]);
-  const finish = (result) => (result.mfa_management_token && onManage ? onManage(session) : finishSignIn(result.access_token, returnTo));
+  const finish = (result) => {
+    if (result.mfa_management_token && onManage) return onManage(session);
+    if (challenge.auth_method === "first_party") {
+      window.location.href = returnTo;
+      return;
+    }
+    finishSignIn(result.access_token, returnTo);
+  };
   return (
     <div className="session-record-block">
       {challenge.next_step === "enroll"

@@ -72,7 +72,7 @@ export function normaliseFiles(rawFiles) {
   const files = [];
   for (const file of Array.isArray(rawFiles) ? rawFiles : []) {
     const path = String(file?.path ?? "")
-      .replace(/\\/g, "/")
+      .split("\\").join("/")
       .replace(/^\.?\//, "")
       .replace(/^\/+/, "")
       .trim();
@@ -89,7 +89,7 @@ export function normaliseFiles(rawFiles) {
 
 export function resolvePlannedPath(returned, batch) {
   const clean = String(returned ?? "")
-    .replace(/\\/g, "/")
+    .split("\\").join("/")
       .replace(/^\.?\//, "")
       .replace(/^\/+/, "")
     .trim();
@@ -186,7 +186,7 @@ router.post("/modify", async (request, response, next) => {
     });
     const changes = (Array.isArray(raw?.changes) ? raw.changes : [])
       .map((change) => ({
-        path: String(change?.path ?? "").replace(/^\/+/, "").replace(/\\/g, "/").trim(),
+        path: String(change?.path ?? "").replace(/^\/+/, "").split("\\").join("/").trim(),
         action: ["create", "update", "delete"].includes(change?.action) ? change.action : "update",
         content: typeof change?.content === "string" ? change.content : "",
       }))

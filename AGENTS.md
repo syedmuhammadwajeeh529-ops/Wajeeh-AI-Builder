@@ -6,11 +6,9 @@ Wajeeh AI Builder is a TanStack Start application using React 19 and plain JavaS
 
 Read `README.md` before making architectural changes.
 
-## Migration state
+## Platform
 
-This repository is being migrated away from Base44. The Base44 Vite plugin, injected Base44 document scripts, platform-managed error reporting, and Base44-specific deployment naming have been removed.
-
-The Base44 SDK remains temporarily because the current authentication and project data layers still depend on it. The legacy `base44/` entity definitions are also retained as migration references. Do not delete these remaining pieces until equivalent first-party authentication, persistence, authorization, and schema migrations are implemented and verified.
+Authentication, persistence, and authorization are first-party (Express and MySQL). See `README.md`.
 
 ## Key conventions
 

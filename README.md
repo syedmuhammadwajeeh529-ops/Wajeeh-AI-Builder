@@ -9,11 +9,11 @@ A multi-stack AI software builder. The application frontend uses React 19 and Vi
 - **Database:** MySQL 8 using the `mysql2` driver.
 - **AI providers:** Calls are made server-side. Provider API keys are read from Node.js environment variables and never exposed to browser code.
 
-No Cloudflare services, Workers, D1, Wrangler, or Base44-hosted database services are part of the target architecture.
+No Cloudflare services, Workers, D1, or Wrangler are part of the architecture.
 
-## Current migration status
+Express provides email/password authentication, email verification, password recovery, Google OAuth, the MySQL data API for projects, files, versions, providers, chat and generation history, and authenticated AI generation endpoints. The React UI is a client-rendered SPA. Vite handles frontend development and builds, while Express serves the production build and all application APIs.
 
-The repository is being migrated away from Base44 in deliberate stages. The first-party MySQL data API supports project, file, version, provider, chat, and generation-history records. Express now provides first-party email/password authentication, email verification, password recovery, Google OAuth, and authenticated AI generation endpoints. The Base44 SDK is isolated behind a temporary compatibility adapter for existing accounts and one-time record import; it is not the target authentication or storage layer. The React UI is a client-rendered SPA. Vite handles frontend development/builds, while Express serves the production build and all application APIs.
+Two-factor authentication is not currently available.
 
 ## Requirements
 
@@ -31,7 +31,7 @@ npm run db:migrate
 npm run dev
 ```
 
-In development, Vite serves the frontend and proxies `/api` requests to Express on port 3001. In production, Express serves the built React SPA and its API from the same origin. Set `VITE_DATA_BACKEND=mysql` only after MySQL is provisioned, `npm run db:migrate` succeeds, and the authenticated legacy import can reach the API. AI requests are sent to `/api/ai/*`; provider credentials remain exclusively in the Node.js server environment.
+In development, Vite serves the frontend and proxies `/api` requests to Express on port 3001. In production, Express serves the built React SPA and its API from the same origin. AI requests are sent to `/api/ai/*`; provider credentials remain exclusively in the Node.js server environment.
 
 ## Authentication email delivery
 

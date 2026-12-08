@@ -25,6 +25,3 @@ src/routeTree.gen.ts
 .idea
 .DS_Store
 *.sw?
-
-# Legacy Base44 app link (migration-only)
-base44/.app.jsonc

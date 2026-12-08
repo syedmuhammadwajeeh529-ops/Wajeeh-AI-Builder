@@ -72,7 +72,7 @@ async function persist(db, entity, ownerId, record) {
   const timestamp = now();
   const data = {
     ...record,
-    created_by_id: record.created_by_id ?? ownerId,
+    created_by_id: ownerId,
     created_date: record.created_date ?? timestamp,
     updated_date: timestamp,
   };
@@ -141,6 +141,9 @@ async function handleOperation(db, user, input) {
     const patch = second ?? {};
     const next = { ...current, ...patch, id: current.id, created_by_id: ownerId, updated_date: now() };
     if (entity === "Project" && next.project_id) throw new Error("Invalid project record.");
+    if (next.project_id && !(await verifyProjectOwner(db, next.project_id, ownerId))) {
+      throw new Error("Project not found.");
+    }
     await db.prepare(
       "UPDATE app_records SET project_id = ?, data = ?, updated_at = ? WHERE id = ? AND entity = ? AND owner_id = ?",
     ).bind(next.project_id ?? null, JSON.stringify(next), next.updated_date, current.id, entity, ownerId).run();
@@ -170,12 +173,16 @@ async function handleOperation(db, user, input) {
     }
     if (action === "updateMany") {
       const patch = options?.$set ?? options ?? {};
-      const statements = records.map((record) => {
+      const statements = [];
+      for (const record of records) {
         const next = { ...record, ...patch, id: record.id, created_by_id: ownerId, updated_date: now() };
-        return db.prepare(
+        if (next.project_id && !(await verifyProjectOwner(db, next.project_id, ownerId))) {
+          throw new Error("Project not found.");
+        }
+        statements.push(db.prepare(
           "UPDATE app_records SET project_id = ?, data = ?, updated_at = ? WHERE id = ? AND entity = ? AND owner_id = ?",
-        ).bind(next.project_id ?? null, JSON.stringify(next), next.updated_date, record.id, entity, ownerId);
-      });
+        ).bind(next.project_id ?? null, JSON.stringify(next), next.updated_date, record.id, entity, ownerId));
+      }
       if (statements.length) await db.batch(statements);
       return { updated: records.length };
     }

@@ -7,6 +7,7 @@ import {
   encryptTotpSecret,
   formatTotpSecret,
   generateTotpCode,
+  matchingTotpStep,
   verifyTotpCode,
 } from "../auth/totp.js";
 
@@ -14,6 +15,7 @@ test("TOTP generation follows RFC 6238 SHA-1 time steps", () => {
   const secret = encodeBase32(Buffer.from("12345678901234567890", "ascii"));
   assert.equal(generateTotpCode(secret, 59_000), "287082");
   assert.equal(verifyTotpCode(secret, "287082", 59_000), true);
+  assert.equal(matchingTotpStep(secret, "287082", 59_000), 1);
   assert.equal(verifyTotpCode(secret, "000000", 59_000), false);
 });
 

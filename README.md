@@ -35,7 +35,7 @@ The frontend runs on Vite and proxies `/api` requests to the Express server on p
 
 ## Authentication email delivery
 
-Production registration and password recovery require SMTP settings in the Node.js environment. Development can print one-time verification codes to the API terminal when SMTP is not configured. Never commit SMTP credentials.
+Production registration and password recovery require SMTP settings in the Node.js environment. Development can print one-time verification codes to the API terminal when SMTP is not configured. Google sign-in additionally requires a Google OAuth client ID, client secret, and callback URL. Never commit SMTP or OAuth credentials.
 
 ## Database migrations
 

@@ -375,7 +375,7 @@ router.post("/legacy-exchange", requireBase44User, async (request, response, nex
 
 
 function safeReturnPath(raw) {
-  if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\") return "/";
+  if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) return "/";
   try {
     const url = new URL(raw, "https://local.invalid");
     if (url.origin !== "https://local.invalid") return "/";

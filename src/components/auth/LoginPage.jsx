@@ -8,7 +8,7 @@ import { base44 } from "@/api/base44Client";
 import { safeReturnTo } from "@/lib/authReturnTo";
 
 // The /login page. ?returnTo= (or the platform's ?from_url=) is where the visitor
-// goes after signing in — the login gate and the MCP consent page send people here with it.
+// goes after signing in; the login gate sends people here with it.
 export function LoginPage() {
   const returnTo = safeReturnTo();
   const [email, setEmail] = useState("");

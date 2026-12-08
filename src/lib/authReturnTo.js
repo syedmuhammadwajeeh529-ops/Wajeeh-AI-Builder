@@ -1,4 +1,4 @@
-// Post-auth destination, shared by the auth pages and the MCP consent page.
+// Post-auth destination, shared by the auth pages.
 // Keep the check in one place — it is security-sensitive.
 //
 // Reads ?returnTo= (our pages) or ?from_url= (what the platform's redirectToLogin
@@ -10,7 +10,7 @@
 // An auth page is never a destination: coming back to /reset-password?token=…
 // would carry a live one-time credential through the login round-trip (and,
 // via Google, into the provider's OAuth state), and the other three would just
-// loop. `/oauth/consent` is a legitimate destination and is not in this set.
+// loop.
 const AUTH_PAGES = new Set(["/login", "/register", "/forgot-password", "/reset-password"]);
 
 export function safeReturnTo(search) {

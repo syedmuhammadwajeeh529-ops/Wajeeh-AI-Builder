@@ -25,7 +25,7 @@ export async function loginWithMfa(email, password) {
     try {
       return await base44.auth.login({ email, password });
     } catch (localError) {
-      if (![401, 503].includes(localError.status)) throw localError;
+      if (!["ACCOUNT_NOT_FOUND", "NO_LOCAL_PASSWORD"].includes(localError.code)) throw localError;
       try {
         const legacyResult = await post("login", { email, password });
         if (legacyResult.access_token) base44.auth.setToken(legacyResult.access_token);

@@ -2,9 +2,11 @@ import { randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto
 import bcrypt from "bcryptjs";
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
+import QRCode from "qrcode";
 import { getDatabasePool } from "../db.js";
 import { sendAuthEmail } from "../auth/email.js";
-import { createSession, hashToken, requireSessionUser, revokeCurrentSession } from "../auth/session.js";
+import { appendSetCookie, createSession, hashToken, requireSessionUser, revokeCurrentSession } from "../auth/session.js";
+import { buildTotpUri, decryptTotpSecret, encryptTotpSecret, formatTotpSecret, generateTotpSecret, matchingTotpStep } from "../auth/totp.js";
 import { requireBase44User } from "../middleware/requireBase44User.js";
 
 const router = Router();
@@ -13,8 +15,178 @@ const PASSWORD_MIN_LENGTH = 8;
 const PASSWORD_MAX_LENGTH = 128;
 const VERIFICATION_TTL_MINUTES = 10;
 const RESET_TTL_MINUTES = 30;
+const MFA_CHALLENGE_TTL_MINUTES = 5;
+const TRUSTED_DEVICE_TTL_DAYS = 30;
+const MFA_CHALLENGE_COOKIE = "wajeeh_mfa_challenge";
+const TRUSTED_DEVICE_COOKIE = "wajeeh_trusted_device";
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
 const codeLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
+
+
+function readCookie(request, name) {
+  for (const part of String(request.headers.cookie || "").split(";")) {
+    const separator = part.indexOf("=");
+    if (separator < 0 || part.slice(0, separator).trim() !== name) continue;
+    try {
+      return decodeURIComponent(part.slice(separator + 1).trim());
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function writeCookie(response, name, value, { path, maxAge }) {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  appendSetCookie(
+    response,
+    `${name}=${encodeURIComponent(value)}; HttpOnly; Path=${path}; SameSite=Lax; Max-Age=${maxAge}${secure}`,
+  );
+}
+
+function clearCookie(response, name, path) {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  appendSetCookie(response, `${name}=; HttpOnly; Path=${path}; SameSite=Lax; Max-Age=0${secure}`);
+}
+
+async function issueMfaChallenge(response, userId) {
+  const token = randomBytes(32).toString("base64url");
+  await getDatabasePool().execute(
+    "DELETE FROM auth_mfa_challenges WHERE expires_at <= CURRENT_TIMESTAMP(3) OR consumed_at IS NOT NULL",
+  );
+  await getDatabasePool().execute(
+    "DELETE FROM auth_mfa_challenges WHERE user_id = ? AND consumed_at IS NULL",
+    [userId],
+  );
+  await getDatabasePool().execute(
+    `INSERT INTO auth_mfa_challenges (id, user_id, token_hash, expires_at)
+     VALUES (?, ?, ?, DATE_ADD(CURRENT_TIMESTAMP(3), INTERVAL ? MINUTE))`,
+    [randomUUID(), userId, hashToken(token), MFA_CHALLENGE_TTL_MINUTES],
+  );
+  writeCookie(response, MFA_CHALLENGE_COOKIE, token, {
+    path: "/api/auth/mfa",
+    maxAge: MFA_CHALLENGE_TTL_MINUTES * 60,
+  });
+}
+
+async function findMfaChallenge(request) {
+  const token = readCookie(request, MFA_CHALLENGE_COOKIE);
+  if (!token) return null;
+  const [rows] = await getDatabasePool().execute(
+    `SELECT id, user_id, attempts FROM auth_mfa_challenges
+     WHERE token_hash = ? AND consumed_at IS NULL
+       AND expires_at > CURRENT_TIMESTAMP(3) AND attempts < 5
+     LIMIT 1`,
+    [hashToken(token)],
+  );
+  return rows[0] || null;
+}
+
+async function findTrustedDevice(request, response, userId) {
+  const token = readCookie(request, TRUSTED_DEVICE_COOKIE);
+  if (!token) return false;
+  const [rows] = await getDatabasePool().execute(
+    `SELECT id FROM auth_trusted_devices
+     WHERE user_id = ? AND token_hash = ? AND expires_at > CURRENT_TIMESTAMP(3)
+     LIMIT 1`,
+    [userId, hashToken(token)],
+  );
+  if (!rows[0]) {
+    clearCookie(response, TRUSTED_DEVICE_COOKIE, "/api/auth");
+    return false;
+  }
+  await getDatabasePool().execute(
+    "UPDATE auth_trusted_devices SET last_used_at = CURRENT_TIMESTAMP(3) WHERE id = ?",
+    [rows[0].id],
+  );
+  return true;
+}
+
+async function rememberTrustedDevice(request, response, userId) {
+  const token = randomBytes(32).toString("base64url");
+  await getDatabasePool().execute(
+    `INSERT INTO auth_trusted_devices (id, user_id, token_hash, label, expires_at)
+     VALUES (?, ?, ?, ?, DATE_ADD(CURRENT_TIMESTAMP(3), INTERVAL ? DAY))`,
+    [
+      randomUUID(),
+      userId,
+      hashToken(token),
+      String(request.get("user-agent") || "Trusted browser").slice(0, 160),
+      TRUSTED_DEVICE_TTL_DAYS,
+    ],
+  );
+  writeCookie(response, TRUSTED_DEVICE_COOKIE, token, {
+    path: "/api/auth",
+    maxAge: TRUSTED_DEVICE_TTL_DAYS * 24 * 60 * 60,
+  });
+}
+
+async function completeMfaSignIn(request, response, challenge) {
+  const [factors] = await getDatabasePool().execute(
+    "SELECT id, secret_ciphertext, last_used_step FROM auth_mfa_factors WHERE user_id = ? AND factor_type = 'totp' AND verified_at IS NOT NULL LIMIT 1",
+    [challenge.user_id],
+  );
+  const factor = factors[0];
+  if (!factor?.secret_ciphertext) {
+    throw authError("Authenticator setup is unavailable for this account", 403, "MFA_FACTOR_UNAVAILABLE");
+  }
+
+  const code = String(request.body?.code || "").trim();
+  let matchedStep = null;
+  try {
+    matchedStep = matchingTotpStep(decryptTotpSecret(factor.secret_ciphertext), code);
+  } catch (error) {
+    if (error.code === "MFA_ENCRYPTION_NOT_CONFIGURED") throw error;
+  }
+  const lastUsedStep = factor.last_used_step === null ? null : Number(factor.last_used_step);
+  let valid = matchedStep !== null && (lastUsedStep === null || matchedStep > lastUsedStep);
+  if (valid) {
+    const [stepUpdate] = await getDatabasePool().execute(
+      "UPDATE auth_mfa_factors SET last_used_step = ? WHERE id = ? AND (last_used_step IS NULL OR last_used_step < ?)",
+      [matchedStep, factor.id, matchedStep],
+    );
+    valid = stepUpdate.affectedRows === 1;
+  }
+  if (!valid) {
+    await getDatabasePool().execute(
+      "UPDATE auth_mfa_challenges SET attempts = attempts + 1 WHERE id = ?",
+      [challenge.id],
+    );
+    if (challenge.attempts >= 4) {
+      await getDatabasePool().execute(
+        "UPDATE auth_mfa_challenges SET consumed_at = CURRENT_TIMESTAMP(3) WHERE id = ?",
+        [challenge.id],
+      );
+      clearCookie(response, MFA_CHALLENGE_COOKIE, "/api/auth/mfa");
+    }
+    throw authError("The authenticator code is invalid, expired, or already used", 400, "INVALID_MFA_CODE");
+  }
+
+  const [consumed] = await getDatabasePool().execute(
+    "UPDATE auth_mfa_challenges SET consumed_at = CURRENT_TIMESTAMP(3) WHERE id = ? AND consumed_at IS NULL AND attempts < 5",
+    [challenge.id],
+  );
+  if (consumed.affectedRows !== 1) {
+    clearCookie(response, MFA_CHALLENGE_COOKIE, "/api/auth/mfa");
+    throw authError("The sign-in challenge has already been used. Please sign in again.", 401, "MFA_CHALLENGE_EXPIRED");
+  }
+  clearCookie(response, MFA_CHALLENGE_COOKIE, "/api/auth/mfa");
+  const [users] = await getDatabasePool().execute(
+    "SELECT id, email, full_name, role, status, email_verified_at, preferences FROM users WHERE id = ? LIMIT 1",
+    [challenge.user_id],
+  );
+  const user = users[0];
+  if (!user || user.status !== "active") throw authError("This account is unavailable", 403, "ACCOUNT_DISABLED");
+  if (request.body?.remember_device === true) {
+    await rememberTrustedDevice(request, response, challenge.user_id);
+  }
+  await getDatabasePool().execute(
+    "UPDATE users SET last_login_at = CURRENT_TIMESTAMP(3) WHERE id = ?",
+    [challenge.user_id],
+  );
+  await createSession(request, response, user.id);
+  return response.json({ success: true, user: publicUser(user) });
+}
 
 function normaliseEmail(value) {
   return String(value || "").trim().toLowerCase();
@@ -193,7 +365,13 @@ router.post("/login", authLimiter, async (request, response, next) => {
       [email],
     );
     const user = rows[0];
-    if (!user?.password_hash || !(await bcrypt.compare(password, user.password_hash))) {
+    if (!user) {
+      return response.status(401).json({ error: "Invalid email or password", code: "ACCOUNT_NOT_FOUND" });
+    }
+    if (!user.password_hash) {
+      return response.status(401).json({ error: "This account needs to be linked or have its password reset", code: "NO_LOCAL_PASSWORD" });
+    }
+    if (!(await bcrypt.compare(password, user.password_hash))) {
       return response.status(401).json({ error: "Invalid email or password", code: "INVALID_CREDENTIALS" });
     }
     if (user.status === "pending_verification" || !user.email_verified_at) {
@@ -203,6 +381,21 @@ router.post("/login", authLimiter, async (request, response, next) => {
       return response.status(403).json({ error: "This account is disabled", code: "ACCOUNT_DISABLED" });
     }
 
+    const [factors] = await getDatabasePool().execute(
+      "SELECT id FROM auth_mfa_factors WHERE user_id = ? AND factor_type = 'totp' AND verified_at IS NOT NULL LIMIT 1",
+      [user.id],
+    );
+    if (factors.length && !(await findTrustedDevice(request, response, user.id))) {
+      await issueMfaChallenge(response, user.id);
+      return response.json({
+        mfa_required: true,
+        auth_method: "first_party",
+        next_step: "verify",
+        mfa_methods: ["totp"],
+      });
+    }
+
+    clearCookie(response, MFA_CHALLENGE_COOKIE, "/api/auth/mfa");
     await getDatabasePool().execute("UPDATE users SET last_login_at = CURRENT_TIMESTAMP(3) WHERE id = ?", [user.id]);
     await createSession(request, response, user.id);
     return response.json({ success: true, user: publicUser(user) });
@@ -211,9 +404,194 @@ router.post("/login", authLimiter, async (request, response, next) => {
   }
 });
 
+
+router.get("/mfa/challenge", async (request, response, next) => {
+  try {
+    const challenge = await findMfaChallenge(request);
+    if (!challenge) {
+      clearCookie(response, MFA_CHALLENGE_COOKIE, "/api/auth/mfa");
+      return response.status(401).json({ error: "The sign-in challenge expired. Please sign in again.", code: "MFA_CHALLENGE_EXPIRED" });
+    }
+    return response.json({
+      mfa_required: true,
+      auth_method: "first_party",
+      next_step: "verify",
+      mfa_methods: ["totp"],
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/mfa/verify", codeLimiter, async (request, response, next) => {
+  try {
+    const challenge = await findMfaChallenge(request);
+    if (!challenge) {
+      clearCookie(response, MFA_CHALLENGE_COOKIE, "/api/auth/mfa");
+      return response.status(401).json({ error: "The sign-in challenge expired. Please sign in again.", code: "MFA_CHALLENGE_EXPIRED" });
+    }
+    return await completeMfaSignIn(request, response, challenge);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/mfa/status", requireSessionUser, async (request, response, next) => {
+  try {
+    const [rows] = await getDatabasePool().execute(
+      "SELECT factor_type, phone_number FROM auth_mfa_factors WHERE user_id = ? AND verified_at IS NOT NULL ORDER BY factor_type",
+      [request.user.id],
+    );
+    return response.json({
+      methods: rows.map((row) => row.factor_type),
+      phone_hint: rows.find((row) => row.factor_type === "sms")?.phone_number || null,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/mfa/totp/setup", requireSessionUser, codeLimiter, async (request, response, next) => {
+  try {
+    const secret = generateTotpSecret();
+    const encrypted = encryptTotpSecret(secret);
+    const [existing] = await getDatabasePool().execute(
+      "SELECT id, verified_at FROM auth_mfa_factors WHERE user_id = ? AND factor_type = 'totp' LIMIT 1",
+      [request.user.id],
+    );
+    if (existing[0]?.verified_at) {
+      return response.status(409).json({
+        error: "Authenticator is already enabled. Verify its current code to disable it before setting up a replacement.",
+        code: "MFA_ALREADY_ENABLED",
+      });
+    }
+    if (existing[0]) {
+      await getDatabasePool().execute(
+        "UPDATE auth_mfa_factors SET pending_secret_ciphertext = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?",
+        [encrypted, existing[0].id],
+      );
+    } else {
+      await getDatabasePool().execute(
+        "INSERT INTO auth_mfa_factors (id, user_id, factor_type, pending_secret_ciphertext) VALUES (?, ?, 'totp', ?)",
+        [randomUUID(), request.user.id, encrypted],
+      );
+    }
+
+    const uri = buildTotpUri({ secret, email: request.user.email });
+    const qrCode = await QRCode.toDataURL(uri, { errorCorrectionLevel: "M", margin: 1, width: 256 });
+    return response.json({ secret_formatted: formatTotpSecret(secret), qr_code: qrCode });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/mfa/totp/verify", requireSessionUser, codeLimiter, async (request, response, next) => {
+  try {
+    const [rows] = await getDatabasePool().execute(
+      "SELECT id, pending_secret_ciphertext FROM auth_mfa_factors WHERE user_id = ? AND factor_type = 'totp' LIMIT 1",
+      [request.user.id],
+    );
+    const factor = rows[0];
+    if (!factor?.pending_secret_ciphertext) {
+      return response.status(409).json({ error: "Start authenticator setup again before verifying a code.", code: "MFA_SETUP_NOT_PENDING" });
+    }
+
+    let matchedStep = null;
+    try {
+      matchedStep = matchingTotpStep(decryptTotpSecret(factor.pending_secret_ciphertext), request.body?.code);
+    } catch (error) {
+      if (error.code === "MFA_ENCRYPTION_NOT_CONFIGURED") throw error;
+    }
+    if (matchedStep === null) {
+      return response.status(400).json({ error: "The authenticator code is invalid. Check your device clock and try again.", code: "INVALID_MFA_CODE" });
+    }
+
+    await getDatabasePool().execute(
+      `UPDATE auth_mfa_factors
+       SET secret_ciphertext = pending_secret_ciphertext,
+           pending_secret_ciphertext = NULL,
+           last_used_step = ?,
+           verified_at = CURRENT_TIMESTAMP(3),
+           updated_at = CURRENT_TIMESTAMP(3)
+       WHERE id = ?`,
+      [matchedStep, factor.id],
+    );
+    return response.json({ success: true, methods: ["totp"] });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/mfa/disable", requireSessionUser, codeLimiter, async (request, response, next) => {
+  try {
+    const method = String(request.body?.method || "");
+    if (method !== "totp") {
+      return response.status(400).json({ error: "Unsupported authenticator method", code: "UNSUPPORTED_MFA_METHOD" });
+    }
+    const [rows] = await getDatabasePool().execute(
+      "SELECT id, secret_ciphertext, last_used_step FROM auth_mfa_factors WHERE user_id = ? AND factor_type = 'totp' AND verified_at IS NOT NULL LIMIT 1",
+      [request.user.id],
+    );
+    const factor = rows[0];
+    if (!factor?.secret_ciphertext) {
+      return response.status(404).json({ error: "Authenticator app is not enabled", code: "MFA_METHOD_NOT_FOUND" });
+    }
+    let matchedStep = null;
+    try {
+      matchedStep = matchingTotpStep(decryptTotpSecret(factor.secret_ciphertext), request.body?.code);
+    } catch (error) {
+      if (error.code === "MFA_ENCRYPTION_NOT_CONFIGURED") throw error;
+    }
+    const lastUsedStep = factor.last_used_step === null ? null : Number(factor.last_used_step);
+    if (matchedStep === null || (lastUsedStep !== null && matchedStep <= lastUsedStep)) {
+      return response.status(400).json({ error: "The authenticator code is invalid or already used", code: "INVALID_MFA_CODE" });
+    }
+    await getDatabasePool().execute("DELETE FROM auth_mfa_factors WHERE id = ?", [factor.id]);
+    await getDatabasePool().execute("DELETE FROM auth_trusted_devices WHERE user_id = ?", [request.user.id]);
+    await getDatabasePool().execute("DELETE FROM auth_mfa_challenges WHERE user_id = ?", [request.user.id]);
+    clearCookie(response, TRUSTED_DEVICE_COOKIE, "/api/auth");
+    clearCookie(response, MFA_CHALLENGE_COOKIE, "/api/auth/mfa");
+    return response.json({ success: true, methods: [] });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/mfa/trusted-devices/clear", requireSessionUser, codeLimiter, async (request, response, next) => {
+  try {
+    const [rows] = await getDatabasePool().execute(
+      "SELECT id, secret_ciphertext, last_used_step FROM auth_mfa_factors WHERE user_id = ? AND factor_type = 'totp' AND verified_at IS NOT NULL LIMIT 1",
+      [request.user.id],
+    );
+    if (!rows[0]?.secret_ciphertext) {
+      return response.status(400).json({ error: "The authenticator code is invalid", code: "INVALID_MFA_CODE" });
+    }
+    let matchedStep = null;
+    try {
+      matchedStep = matchingTotpStep(decryptTotpSecret(rows[0].secret_ciphertext), request.body?.code);
+    } catch (error) {
+      if (error.code === "MFA_ENCRYPTION_NOT_CONFIGURED") throw error;
+    }
+    const lastUsedStep = rows[0].last_used_step === null ? null : Number(rows[0].last_used_step);
+    if (matchedStep === null || (lastUsedStep !== null && matchedStep <= lastUsedStep)) {
+      return response.status(400).json({ error: "The authenticator code is invalid or already used", code: "INVALID_MFA_CODE" });
+    }
+    await getDatabasePool().execute(
+      "UPDATE auth_mfa_factors SET last_used_step = ? WHERE id = ? AND (last_used_step IS NULL OR last_used_step < ?)",
+      [matchedStep, rows[0].id, matchedStep],
+    );
+    await getDatabasePool().execute("DELETE FROM auth_trusted_devices WHERE user_id = ?", [request.user.id]);
+    clearCookie(response, TRUSTED_DEVICE_COOKIE, "/api/auth");
+    return response.json({ success: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.post("/logout", async (request, response, next) => {
   try {
     await revokeCurrentSession(request, response);
+    clearCookie(response, MFA_CHALLENGE_COOKIE, "/api/auth/mfa");
     return response.json({ success: true });
   } catch (error) {
     next(error);
@@ -292,6 +670,9 @@ router.post("/reset-password", codeLimiter, async (request, response, next) => {
       "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP(3) WHERE user_id = ? AND revoked_at IS NULL",
       [token.user_id],
     );
+    await getDatabasePool().execute("DELETE FROM auth_trusted_devices WHERE user_id = ?", [token.user_id]);
+    await getDatabasePool().execute("DELETE FROM auth_mfa_challenges WHERE user_id = ?", [token.user_id]);
+    clearCookie(response, TRUSTED_DEVICE_COOKIE, "/api/auth");
     return response.json({ success: true });
   } catch (error) {
     next(error);
@@ -522,7 +903,6 @@ router.get("/google/callback", async (request, response, next) => {
         );
       }
       if (!user || user.status !== "active") throw authError("This account is unavailable", 403, "ACCOUNT_DISABLED");
-      await connection.execute("UPDATE users SET last_login_at = CURRENT_TIMESTAMP(3) WHERE id = ?", [user.id]);
       await connection.commit();
     } catch (error) {
       await connection.rollback().catch(() => {});
@@ -531,6 +911,21 @@ router.get("/google/callback", async (request, response, next) => {
       connection.release();
     }
 
+    const [mfaFactors] = await getDatabasePool().execute(
+      "SELECT id FROM auth_mfa_factors WHERE user_id = ? AND factor_type = 'totp' AND verified_at IS NOT NULL LIMIT 1",
+      [user.id],
+    );
+    if (mfaFactors.length && !(await findTrustedDevice(request, response, user.id))) {
+      await issueMfaChallenge(response, user.id);
+      const params = new URLSearchParams({
+        mfa: "1",
+        returnTo: safeReturnPath(savedState.return_to),
+      });
+      return response.redirect(302, `/login?${params.toString()}`);
+    }
+
+    clearCookie(response, MFA_CHALLENGE_COOKIE, "/api/auth/mfa");
+    await getDatabasePool().execute("UPDATE users SET last_login_at = CURRENT_TIMESTAMP(3) WHERE id = ?", [user.id]);
     await createSession(request, response, user.id);
     return response.redirect(302, safeReturnPath(savedState.return_to));
   } catch (error) {

@@ -1,5 +1,5 @@
-import { Lock, LogIn, Mail } from "lucide-react";
-import { useState } from "react";
+import { Loader2, Lock, LogIn, Mail } from "lucide-react";
+import { useEffect, useState } from "react";
 import { AuthLayout } from "@/components/auth/AuthLayout";
 import { AuthError, AuthLink, GoogleButton, OrDivider, SubmitButton } from "@/components/auth/parts";
 import { Input } from "@/components/ui/input";
@@ -20,7 +20,33 @@ export function LoginPage() {
     ? "Google sign-in is not configured yet. Use email and password for now."
     : "");
   const [busy, setBusy] = useState(false);
+  const hasMfaRedirect = import.meta.env.VITE_DATA_BACKEND === "mysql"
+    && new URLSearchParams(window.location.search).get("mfa") === "1";
   const [mfaChallenge, setMfaChallenge] = useState(null);
+  const [checkingMfa, setCheckingMfa] = useState(hasMfaRedirect);
+
+  useEffect(() => {
+    if (!hasMfaRedirect) return;
+    let active = true;
+    fetch("/api/auth/mfa/challenge", { credentials: "include" })
+      .then(async (response) => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || "The sign-in challenge expired. Please sign in again.");
+        if (active) setMfaChallenge(result);
+      })
+      .catch((reason) => {
+        if (active) setError(reason.message || "The sign-in challenge expired. Please sign in again.");
+      })
+      .finally(() => {
+        if (!active) return;
+        const params = new URLSearchParams(window.location.search);
+        params.delete("mfa");
+        const query = params.toString();
+        window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+        setCheckingMfa(false);
+      });
+    return () => { active = false; };
+  }, [hasMfaRedirect]);
 
   async function submit(e) {
     e.preventDefault();
@@ -41,6 +67,7 @@ export function LoginPage() {
   }
 
   // The second sign-in step (authenticator app or text message) replaces the whole page.
+  if (checkingMfa) return <MfaScreen><div className="flex justify-center py-8"><Loader2 className="h-7 w-7 animate-spin text-muted-foreground" /></div></MfaScreen>;
   if (mfaChallenge) return <MfaScreen><MfaFlow challenge={mfaChallenge} returnTo={returnTo} /></MfaScreen>;
 
   return (

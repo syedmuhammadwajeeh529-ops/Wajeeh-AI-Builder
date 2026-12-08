@@ -17,6 +17,7 @@ const SMS_RESEND_SECONDS = 30;
 // The helper also offers session.forgetDevices(code, method) for a "forget remembered devices" control.
 export function MfaManage({ session, returnTo }) {
   const [status, setStatus] = useState(null);
+  const availableMethods = import.meta.env.VITE_DATA_BACKEND === "mysql" ? METHODS.filter((method) => method.id === "totp") : METHODS;
   const [view, setView] = useState({ name: "list" });
   const [error, setError] = useState(null);
 
@@ -35,14 +36,16 @@ export function MfaManage({ session, returnTo }) {
   return (
     <div className="session-record-block">
       <MfaHeader title="Two-factor authentication"
-        description="Add an extra layer of protection when signing in. You'll be asked for a code each time you sign in." />
+        description={import.meta.env.VITE_DATA_BACKEND === "mysql"
+          ? "Use an authenticator app for a second sign-in step. You can trust a device for 30 days after verification."
+          : "Add an extra layer of protection when signing in. You'll be asked for a code when required."} />
       {view.name === "setup" && <MfaMethodSetup session={session} method={view.method} signInPath="/mfa" onDone={back} onBack={() => setView({ name: "list" })} />}
       {view.name === "disable" && <Disable session={session} method={view.method} onDone={back} onBack={() => setView({ name: "list" })} />}
       {view.name === "list" && (
         <div className="space-y-4">
           <MfaNotice error={error} signInPath="/mfa" />
           {!status && !error && <Loader2 className="mx-auto w-6 h-6 animate-spin text-muted-foreground" />}
-          {status && METHODS.map(({ id, name, icon: Icon, description }) => {
+          {status && availableMethods.map(({ id, name, icon: Icon, description }) => {
             const enrolled = status.methods.includes(id);
             return (
               <div key={id} className="flex flex-wrap items-center gap-3 rounded-lg border border-border p-4">
@@ -55,9 +58,11 @@ export function MfaManage({ session, returnTo }) {
                 </div>
                 {/* On a narrow screen the actions drop below the method instead of squeezing it. */}
                 <div className="flex gap-2 ml-auto">
-                  <Button size="sm" variant="outline" onClick={() => setView({ name: "setup", method: id })}>
-                    {enrolled ? "Replace" : "Enable"}
-                  </Button>
+                  {!enrolled && (
+                    <Button size="sm" variant="outline" onClick={() => setView({ name: "setup", method: id })}>
+                      Enable
+                    </Button>
+                  )}
                   {enrolled && (
                     <Button size="sm" variant="ghost" onClick={() => setView({ name: "disable", method: id })}>
                       Disable

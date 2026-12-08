@@ -4,10 +4,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader2, Lock, Mail } from "lucide-react";
 import { GoogleIcon } from "@/components/auth/GoogleIcon";
+import { base44 } from "@/api/base44Client";
 import { MfaFlow } from "@/components/auth/MfaFlow";
 import { MfaManage } from "@/components/auth/MfaManage";
 import { MfaHeader, MfaNotice, MfaScreen, useAppInfo } from "@/components/auth/MfaParts";
-import { finishSignIn, resumeMfa, signInToManageMfa, signInWithProvider } from "@/lib/authMfaFlow";
+import { finishSignIn, mfaSession, resumeMfa, signInToManageMfa, signInWithProvider } from "@/lib/authMfaFlow";
 import { safeReturnTo } from "@/lib/authReturnTo";
 
 const PROVIDERS = [
@@ -20,6 +21,10 @@ const PROVIDERS = [
 // The /mfa page: finishes a Google, Microsoft, Facebook, Apple or SSO sign-in that needs a second step
 // (?mfa_code=…), and opened directly it is the two-factor authentication settings page.
 export function MfaPage() {
+  return import.meta.env.VITE_DATA_BACKEND === "mysql" ? <FirstPartyMfaPage /> : <LegacyMfaPage />;
+}
+
+function LegacyMfaPage() {
   const returnTo = safeReturnTo();
   const [challenge, setChallenge] = useState(null);
   const [managing, setManaging] = useState(null);
@@ -54,6 +59,43 @@ export function MfaPage() {
 }
 
 // Changing two-factor settings starts with a fresh sign-in, then a code from an enrolled method.
+
+function FirstPartyMfaPage() {
+  const requestedReturnTo = safeReturnTo();
+  const returnTo = requestedReturnTo === "/" || requestedReturnTo === "/mfa" ? "/settings" : requestedReturnTo;
+  const [session, setSession] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    base44.auth.me()
+      .then((user) => {
+        if (!active) return;
+        if (!user) {
+          base44.auth.redirectToLogin(window.location.pathname + window.location.search);
+          return;
+        }
+        setSession(mfaSession({ auth_method: "first_party" }));
+        setLoading(false);
+      })
+      .catch((reason) => {
+        if (!active) return;
+        setError(reason);
+        setLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  return (
+    <MfaScreen>
+      {loading ? <Loader2 className="mx-auto h-7 w-7 animate-spin text-muted-foreground" />
+        : session ? <MfaManage session={session} returnTo={returnTo} />
+          : <MfaNotice error={error} />}
+    </MfaScreen>
+  );
+}
+
 function ConfirmIdentity({ returnTo, onChallenge, initialError }) {
   const info = useAppInfo();
   const options = info ? info.auth_config || {} : null;

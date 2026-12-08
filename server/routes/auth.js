@@ -373,4 +373,173 @@ router.post("/legacy-exchange", requireBase44User, async (request, response, nex
   }
 });
 
+
+function safeReturnPath(raw) {
+  if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) return "/";
+  try {
+    const url = new URL(raw, "https://local.invalid");
+    if (url.origin !== "https://local.invalid") return "/";
+    if (["/login", "/register", "/forgot-password", "/reset-password"].includes(url.pathname)) return "/";
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return "/";
+  }
+}
+
+function googleConfig(request) {
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  if (!clientId || !clientSecret) throw authError("Google sign-in is not configured on this server", 503, "GOOGLE_NOT_CONFIGURED");
+  const appUrl = String(process.env.APP_URL || `${request.protocol}://${request.get("host")}`).replace(/\/$/, "");
+  return {
+    clientId,
+    clientSecret,
+    redirectUri: process.env.GOOGLE_REDIRECT_URI || `${appUrl}/api/auth/google/callback`,
+  };
+}
+
+router.get("/google", async (request, response, next) => {
+  try {
+    const config = googleConfig(request);
+    const state = randomBytes(32).toString("base64url");
+    const returnTo = safeReturnPath(String(request.query.returnTo || "/"));
+    await getDatabasePool().execute(
+      "INSERT INTO auth_oauth_states (state_hash, return_to, expires_at) VALUES (?, ?, DATE_ADD(CURRENT_TIMESTAMP(3), INTERVAL 10 MINUTE))",
+      [hashToken(state), returnTo],
+    );
+    const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    url.search = new URLSearchParams({
+      client_id: config.clientId,
+      redirect_uri: config.redirectUri,
+      response_type: "code",
+      scope: "openid email profile",
+      state,
+      prompt: "select_account",
+    });
+    response.redirect(302, url.toString());
+  } catch (error) {
+    if (error.code === "GOOGLE_NOT_CONFIGURED") {
+      response.redirect(302, "/login?oauthError=google_not_configured");
+      return;
+    }
+    next(error);
+  }
+});
+
+router.get("/google/callback", async (request, response, next) => {
+  try {
+    const config = googleConfig(request);
+    const state = String(request.query.state || "");
+    const code = String(request.query.code || "");
+    if (!state || !code) return response.redirect(302, "/login?oauthError=google_sign_in_failed");
+
+    const [stateRows] = await getDatabasePool().execute(
+      `SELECT state_hash, return_to FROM auth_oauth_states
+       WHERE state_hash = ? AND consumed_at IS NULL AND expires_at > CURRENT_TIMESTAMP(3)
+       LIMIT 1`,
+      [hashToken(state)],
+    );
+    const savedState = stateRows[0];
+    if (!savedState) return response.redirect(302, "/login?oauthError=invalid_oauth_state");
+    await getDatabasePool().execute(
+      "UPDATE auth_oauth_states SET consumed_at = CURRENT_TIMESTAMP(3) WHERE state_hash = ?",
+      [savedState.state_hash],
+    );
+
+    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code,
+        client_id: config.clientId,
+        client_secret: config.clientSecret,
+        redirect_uri: config.redirectUri,
+        grant_type: "authorization_code",
+      }),
+    });
+    const tokenPayload = await tokenResponse.json().catch(() => ({}));
+    if (!tokenResponse.ok || !tokenPayload.id_token) {
+      return response.redirect(302, "/login?oauthError=google_sign_in_failed");
+    }
+
+    const verifyResponse = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(tokenPayload.id_token)}`,
+    );
+    const identity = await verifyResponse.json().catch(() => ({}));
+    const issuerValid = ["accounts.google.com", "https://accounts.google.com"].includes(identity.iss);
+    if (
+      !verifyResponse.ok ||
+      identity.aud !== config.clientId ||
+      !issuerValid ||
+      identity.email_verified !== "true" ||
+      !identity.sub ||
+      !EMAIL_PATTERN.test(normaliseEmail(identity.email))
+    ) {
+      return response.redirect(302, "/login?oauthError=google_identity_invalid");
+    }
+
+    const email = normaliseEmail(identity.email);
+    const connection = await getDatabasePool().getConnection();
+    let user;
+    try {
+      await connection.beginTransaction();
+      const [accountRows] = await connection.execute(
+        "SELECT user_id FROM auth_oauth_accounts WHERE provider = 'google' AND provider_user_id = ? LIMIT 1",
+        [String(identity.sub)],
+      );
+      if (accountRows[0]) {
+        const [users] = await connection.execute(
+          "SELECT id, email, full_name, role, status FROM users WHERE id = ? LIMIT 1",
+          [accountRows[0].user_id],
+        );
+        user = users[0];
+      } else {
+        const [emailRows] = await connection.execute(
+          "SELECT id, email, full_name, role, status FROM users WHERE email_normalized = ? LIMIT 1",
+          [email],
+        );
+        user = emailRows[0];
+        if (!user) {
+          const id = randomUUID();
+          const fullName = String(identity.name || "").slice(0, 160);
+          await connection.execute(
+            `INSERT INTO users (id, email, email_normalized, full_name, status, email_verified_at)
+             VALUES (?, ?, ?, ?, 'active', CURRENT_TIMESTAMP(3))`,
+            [id, identity.email, email, fullName],
+          );
+          user = { id, email: identity.email, full_name: fullName, role: "user", status: "active" };
+        } else if (user.status === "pending_verification") {
+          await connection.execute(
+            "UPDATE users SET status = 'active', email_verified_at = CURRENT_TIMESTAMP(3) WHERE id = ?",
+            [user.id],
+          );
+          user.status = "active";
+        }
+        if (user.status !== "active") throw authError("This account is disabled", 403, "ACCOUNT_DISABLED");
+        await connection.execute(
+          "INSERT INTO auth_oauth_accounts (id, user_id, provider, provider_user_id, provider_email) VALUES (?, ?, 'google', ?, ?)",
+          [randomUUID(), user.id, String(identity.sub), identity.email],
+        );
+      }
+      if (!user || user.status !== "active") throw authError("This account is unavailable", 403, "ACCOUNT_DISABLED");
+      await connection.execute("UPDATE users SET last_login_at = CURRENT_TIMESTAMP(3) WHERE id = ?", [user.id]);
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback().catch(() => {});
+      throw error;
+    } finally {
+      connection.release();
+    }
+
+    await createSession(request, response, user.id);
+    return response.redirect(302, safeReturnPath(savedState.return_to));
+  } catch (error) {
+    if (error.code === "GOOGLE_NOT_CONFIGURED") {
+      response.status(503).json({ error: error.message, code: error.code });
+      return;
+    }
+    next(error);
+  }
+});
+
 export default router;

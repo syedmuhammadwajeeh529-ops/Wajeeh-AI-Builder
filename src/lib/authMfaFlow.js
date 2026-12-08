@@ -107,6 +107,10 @@ export async function loadSignInOptions() {
 // provider: 'google' | 'microsoft' | 'facebook' | 'apple' | 'sso'. With manage, the sign-in opens
 // factor management. Returns to this app's /mfa page when MFA is needed.
 export async function signInWithProvider(provider, returnTo, { manage = false } = {}) {
+  if (import.meta.env.VITE_DATA_BACKEND === "mysql") {
+    if (manage) throw new Error("First-party two-factor settings are being migrated.");
+    return base44.auth.loginWithProvider(provider, returnTo);
+  }
   const info = await loadSignInOptions();
   // Enterprise SSO sign-in is exempt from Base44 MFA; only managing factors asks for it.
   if (!manage && (info.auth_config?.mfa_policy !== 'required' || provider === 'sso')) {

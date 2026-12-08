@@ -8,7 +8,10 @@ function readDatabaseConfig() {
   const database = process.env.MYSQL_DATABASE;
 
   if (!host || !user || !database) {
-    throw new Error("MySQL is not configured. Set MYSQL_HOST, MYSQL_USER, and MYSQL_DATABASE in the server environment.");
+    const error = new Error("MySQL is not configured. Set MYSQL_HOST, MYSQL_USER, and MYSQL_DATABASE in the server environment.");
+    error.status = 503;
+    error.code = "MYSQL_NOT_CONFIGURED";
+    throw error;
   }
 
   return {

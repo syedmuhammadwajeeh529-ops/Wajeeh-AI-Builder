@@ -1,4 +1,4 @@
-import { base44 } from "@/api/base44Client";
+import { legacyBase44 } from "@/api/legacyBase44Client";
 import { dataClient } from "@/api/dataClient";
 
 const MIGRATION_KEY = "base44-records-v1";
@@ -29,13 +29,13 @@ function chunks(items, size) {
  * timestamps and project relationships. It is safe to retry after interruption.
  */
 export async function migrateLegacyData(userId) {
-  if (!userId || !base44.auth.hasToken()) return { migrated: false, reason: "no-session" };
+  if (!userId || !legacyBase44.auth.hasToken()) return { migrated: false, reason: "no-session" };
 
   const status = await dataClient.migrationStatus();
   if (status.completed?.includes(MIGRATION_KEY)) return { migrated: false, reason: "already-complete" };
 
   for (const entityName of ENTITY_ORDER) {
-    const source = base44.entities[entityName];
+    const source = legacyBase44.entities[entityName];
     const target = dataClient.entities[entityName];
     let cursor;
 

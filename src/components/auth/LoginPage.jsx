@@ -4,10 +4,10 @@ import { AuthLayout } from "@/components/auth/AuthLayout";
 import { AuthError, AuthLink, GoogleButton, OrDivider, SubmitButton } from "@/components/auth/parts";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { base44 } from "@/api/base44Client";
+import { authClient } from "@/api/authClient";
 import { safeReturnTo } from "@/lib/authReturnTo";
 
-// The /login page. ?returnTo= (or the platform's ?from_url=) is where the visitor
+// The /login page. ?returnTo= is where the visitor
 // goes after signing in; the login gate sends people here with it.
 export function LoginPage() {
   const returnTo = safeReturnTo();
@@ -24,7 +24,7 @@ export function LoginPage() {
     setError("");
     setBusy(true);
     try {
-      await base44.auth.login({ email, password });
+      await authClient.login({ email, password });
       // A hard redirect: the app re-initializes with the new session.
       window.location.href = returnTo;
     } catch (err) {
@@ -35,7 +35,7 @@ export function LoginPage() {
 
   return (
     <AuthLayout icon={LogIn} title="Welcome back" subtitle="Log in to your account">
-      <GoogleButton returnTo={returnTo} onError={setError} />
+      <GoogleButton returnTo={returnTo} />
       <OrDivider />
       <AuthError>{error}</AuthError>
       <form onSubmit={submit} className="space-y-4">

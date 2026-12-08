@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
-import { base44 } from "@/api/base44Client";
+import { authClient } from "@/api/authClient";
 
 const FIELDS = [
   { key: "language", label: "Preferred language", placeholder: "e.g. Python" },
@@ -23,7 +23,7 @@ export default function SettingsDefaults({ user, onSaved }) {
   const save = async () => {
     setSaving(true);
     try {
-      await base44.auth.updateMe({ defaults: form });
+      await authClient.updateMe({ defaults: form });
       toast.success("Project defaults saved");
       onSaved?.();
     } catch (error) {

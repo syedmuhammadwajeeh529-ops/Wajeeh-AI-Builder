@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Loader2, Moon, Save, Sun } from "lucide-react";
 import { toast } from "sonner";
-import { base44 } from "@/api/base44Client";
+import { authClient } from "@/api/authClient";
 import { cn } from "@/lib/utils";
 
 const FONT_SIZES = [12, 13, 14, 16];
@@ -22,7 +22,7 @@ export default function SettingsGeneral({ user, onSaved }) {
   const save = async () => {
     setSaving(true);
     try {
-      await base44.auth.updateMe({ preferences: { ...preferences, theme, editorFontSize: Number(fontSize) } });
+      await authClient.updateMe({ preferences: { ...preferences, theme, editorFontSize: Number(fontSize) } });
       toast.success("Preferences saved");
       onSaved?.();
     } catch (error) {

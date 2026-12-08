@@ -1,7 +1,7 @@
 import { Lock, Mail, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { base44 } from "@/api/base44Client";
+import { authClient } from "@/api/authClient";
 import { AuthLayout } from "@/components/auth/AuthLayout";
 import { AuthError, AuthLink, GoogleButton, OrDivider, SubmitButton } from "@/components/auth/parts";
 import { Input } from "@/components/ui/input";
@@ -9,12 +9,12 @@ import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp
 import { Label } from "@/components/ui/label";
 import { safeReturnTo } from "@/lib/authReturnTo";
 
-const isAlreadyVerified = (err) => err?.status === 400 && /already verified/i.test(err?.message ?? "");
+const isAlreadyVerified = (err) => err?.code === "ALREADY_VERIFIED";
 
 /**
- * The /register page: register → OTP → verifyOtp → setToken. Registration alone
+ * The /register page: register → OTP → verifyOtp. Registration alone
  * does not sign the user in (the account is unverified), so the code step is never
- * skipped and loginViaEmailPassword is never called right after register.
+ * skipped and login is never called right after register.
  */
 export function RegisterPage() {
   const returnTo = safeReturnTo();
@@ -35,7 +35,7 @@ export function RegisterPage() {
     }
     setBusy(true);
     try {
-      await base44.auth.register({ email, password });
+      await authClient.register({ email, password });
       setStep("otp");
     } catch (err) {
       setError(err.message || "Registration failed");
@@ -49,12 +49,11 @@ export function RegisterPage() {
     setError("");
     setBusy(true);
     try {
-      const result = await base44.auth.verifyOtp({ email, otpCode });
-      if (result?.access_token) base44.auth.setToken(result.access_token);
+      await authClient.verifyOtp({ email, otpCode });
       window.location.href = returnTo;
     } catch (err) {
-      // Verified server-side but the answer never arrived: the code is spent and
-      // there is no token, so the only way forward is a normal sign-in.
+      // Verified server-side but the answer never arrived: the code is spent,
+      // so the only way forward is a normal sign-in.
       if (isAlreadyVerified(err)) setStep("already_verified");
       else setError(err.message || "Invalid verification code");
       setBusy(false);
@@ -64,7 +63,7 @@ export function RegisterPage() {
   async function resend() {
     setError("");
     try {
-      await base44.auth.resendOtp(email);
+      await authClient.resendOtp(email);
       toast("Code sent", { description: "Check your email for the new code." });
     } catch (err) {
       if (isAlreadyVerified(err)) setStep("already_verified");
@@ -118,7 +117,7 @@ export function RegisterPage() {
 
   return (
     <AuthLayout icon={UserPlus} title="Create your account" subtitle="Sign up to get started">
-      <GoogleButton returnTo={returnTo} onError={setError} />
+      <GoogleButton returnTo={returnTo} />
       <OrDivider />
       <AuthError>{error}</AuthError>
       <form onSubmit={register} className="space-y-4">

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Check, Loader2, PlugZap } from "lucide-react";
 import { toast } from "sonner";
-import { base44 } from "@/api/base44Client";
+import { appData } from "@/api/appData";
 import { testProvider } from "@/lib/ai-fns";
 import { CATEGORY_LABELS, getProvider } from "@/lib/ai/providers";
 import { cn } from "@/lib/utils";
@@ -23,7 +23,7 @@ export default function ProviderCard({ config, isDefault, onSetDefault, onSaved 
   const save = async () => {
     setSaving(true);
     try {
-      await base44.entities.AIProviderConfig.update(config.id, {
+      await appData.entities.AIProviderConfig.update(config.id, {
         model,
         base_url: baseUrl,
       });
@@ -44,7 +44,7 @@ export default function ProviderCard({ config, isDefault, onSetDefault, onSaved 
         data: { providerKey: config.provider_key, model, baseUrl },
       });
       setResult(response);
-      await base44.entities.AIProviderConfig.update(config.id, {
+      await appData.entities.AIProviderConfig.update(config.id, {
         latency_ms: response.latencyMs,
         last_checked_at: new Date().toISOString(),
         status: response.ok ? "active" : "inactive",

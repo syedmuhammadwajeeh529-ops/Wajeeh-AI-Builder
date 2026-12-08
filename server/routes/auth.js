@@ -31,6 +31,7 @@ function publicUser(user) {
     email: user.email,
     full_name: user.full_name || "",
     role: user.role || "user",
+    preferences: user.preferences || {},
     defaults: user.preferences || {},
     email_verified: Boolean(user.email_verified_at),
   };
@@ -228,9 +229,12 @@ router.patch("/me", requireSessionUser, async (request, response, next) => {
     const fullName = request.body?.full_name === undefined
       ? request.user.full_name
       : String(request.body.full_name).trim().slice(0, 160);
-    const preferences = request.body?.defaults && typeof request.body.defaults === "object"
-      ? { ...request.user.preferences, ...request.body.defaults }
-      : request.user.preferences;
+    const asObject = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
+    const preferences = {
+      ...request.user.preferences,
+      ...asObject(request.body?.preferences),
+      ...asObject(request.body?.defaults),
+    };
     await getDatabasePool().execute(
       "UPDATE users SET full_name = ?, preferences = CAST(? AS JSON), updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?",
       [fullName, JSON.stringify(preferences || {}), request.user.id],

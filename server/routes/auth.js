@@ -851,7 +851,6 @@ router.get("/google/callback", async (request, response, next) => {
         );
       }
       if (!user || user.status !== "active") throw authError("This account is unavailable", 403, "ACCOUNT_DISABLED");
-      await connection.execute("UPDATE users SET last_login_at = CURRENT_TIMESTAMP(3) WHERE id = ?", [user.id]);
       await connection.commit();
     } catch (error) {
       await connection.rollback().catch(() => {});
@@ -860,6 +859,20 @@ router.get("/google/callback", async (request, response, next) => {
       connection.release();
     }
 
+    const [mfaFactors] = await getDatabasePool().execute(
+      "SELECT id FROM auth_mfa_factors WHERE user_id = ? AND factor_type = 'totp' AND verified_at IS NOT NULL LIMIT 1",
+      [user.id],
+    );
+    if (mfaFactors.length && !(await findTrustedDevice(request, response, user.id))) {
+      await issueMfaChallenge(response, user.id);
+      const params = new URLSearchParams({
+        mfa: "1",
+        returnTo: safeReturnPath(savedState.return_to),
+      });
+      return response.redirect(302, `/login?${params.toString()}`);
+    }
+
+    await getDatabasePool().execute("UPDATE users SET last_login_at = CURRENT_TIMESTAMP(3) WHERE id = ?", [user.id]);
     await createSession(request, response, user.id);
     return response.redirect(302, safeReturnPath(savedState.return_to));
   } catch (error) {

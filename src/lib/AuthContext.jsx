@@ -19,9 +19,6 @@ export const authQuery = queryOptions({
     try {
       return { user: await base44.auth.me(), error: null };
     } catch (err) {
-      if (err?.data?.extra_data?.reason === "user_not_registered") {
-        return { user: null, error: { type: "user_not_registered", message: "Not registered" } };
-      }
       if (err?.status === 401 || err?.status === 403) return { user: null, error: null };
       throw err;
     }

@@ -7,23 +7,7 @@ import { AuthError, AuthLink, GoogleButton, OrDivider, SubmitButton } from "@/co
 import { Input } from "@/components/ui/input";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
-import { getAppParams } from "@/lib/app-params";
 import { safeReturnTo } from "@/lib/authReturnTo";
-
-// On a private app a new address becomes an access request: the proven code confirms it for the owner.
-async function submitAccessRequest(confirmationToken) {
-  const { appId } = getAppParams();
-  if (!/^[a-f0-9]{24}$/i.test(appId)) throw new Error("Invalid app ID");
-  const response = await fetch(`/api/apps/${appId}/access-requests`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ confirmation_token: confirmationToken }),
-  });
-  if (!response.ok) {
-    const { detail } = await response.json().catch(() => ({}));
-    throw new Error(detail || "Could not send your access request. Please try again.");
-  }
-}
 
 const isAlreadyVerified = (err) => err?.status === 400 && /already verified/i.test(err?.message ?? "");
 
@@ -41,8 +25,6 @@ export function RegisterPage() {
   const [step, setStep] = useState("form");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  // Kept once the code is spent, so a failed submit retries only the submit.
-  const [confirmationToken, setConfirmationToken] = useState(null);
 
   async function register(e) {
     e.preventDefault();
@@ -67,20 +49,7 @@ export function RegisterPage() {
     setError("");
     setBusy(true);
     try {
-      if (confirmationToken) {
-        await submitAccessRequest(confirmationToken);
-        setStep("access_requested");
-        setBusy(false);
-        return;
-      }
       const result = await base44.auth.verifyOtp({ email, otpCode });
-      if (result?.pending_approval) {
-        setConfirmationToken(result.confirmation_token);
-        await submitAccessRequest(result.confirmation_token);
-        setStep("access_requested");
-        setBusy(false);
-        return;
-      }
       if (result?.access_token) base44.auth.setToken(result.access_token);
       window.location.href = returnTo;
     } catch (err) {
@@ -94,7 +63,6 @@ export function RegisterPage() {
 
   async function resend() {
     setError("");
-    setConfirmationToken(null);
     try {
       await base44.auth.resendOtp(email);
       toast("Code sent", { description: "Check your email for the new code." });
@@ -102,16 +70,6 @@ export function RegisterPage() {
       if (isAlreadyVerified(err)) setStep("already_verified");
       else setError(err.message || "Failed to resend code");
     }
-  }
-
-  if (step === "access_requested") {
-    return (
-      <AuthLayout icon={UserPlus} title="Access requested" subtitle={`We'll email ${email} when the app owner approves it.`}>
-        <AuthLink to="/login" returnTo={returnTo} className="block text-center text-sm font-medium text-primary hover:underline">
-          Back to sign in
-        </AuthLink>
-      </AuthLayout>
-    );
   }
 
   if (step === "already_verified") {

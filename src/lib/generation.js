@@ -1,4 +1,4 @@
-import { base44 } from "@/api/base44Client";
+import { appData } from "@/api/appData";
 import { generateFileBatch, planProject } from "@/lib/ai-fns";
 import { stackBrief } from "@/lib/stackPreset";
 import { detectLanguage } from "@/lib/languages";
@@ -74,8 +74,8 @@ export async function generateProjectContent({ project, providerKey, model, base
 }
 
 export async function persistGeneration({ project, plan, files, providerKey, model, durationMs, startedAt }) {
-  await base44.entities.ProjectFile.deleteMany({ project_id: project.id });
-  await base44.entities.ProjectFile.bulkCreate(
+  await appData.entities.ProjectFile.deleteMany({ project_id: project.id });
+  await appData.entities.ProjectFile.bulkCreate(
     files.map((file) => ({
       project_id: project.id,
       path: file.path,
@@ -88,7 +88,7 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
   );
 
   const tags = (plan.tech_tags?.length ? plan.tech_tags : project.tech_tags) ?? [];
-  const updated = await base44.entities.Project.update(project.id, {
+  const updated = await appData.entities.Project.update(project.id, {
     name: project.name,
     status: "generated",
     architecture: plan.architecture,
@@ -104,7 +104,7 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
     last_generated_at: new Date().toISOString(),
   });
 
-  await base44.entities.ProjectVersion.create({
+  await appData.entities.ProjectVersion.create({
     project_id: project.id,
     version_number: 1,
     label: "Initial generation",
@@ -114,7 +114,7 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
     source: "generation",
   });
 
-  await base44.entities.GenerationHistory.create({
+  await appData.entities.GenerationHistory.create({
     project_id: project.id,
     project_name: project.name,
     prompt: project.idea,
@@ -130,8 +130,8 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
 }
 
 export async function recordGenerationFailure({ project, providerKey, model, durationMs, error }) {
-  await base44.entities.Project.update(project.id, { status: "failed" });
-  await base44.entities.GenerationHistory.create({
+  await appData.entities.Project.update(project.id, { status: "failed" });
+  await appData.entities.GenerationHistory.create({
     project_id: project.id,
     project_name: project.name,
     prompt: project.idea,

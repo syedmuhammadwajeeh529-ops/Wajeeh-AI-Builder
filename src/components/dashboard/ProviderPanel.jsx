@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Activity, Cpu, Settings2 } from "lucide-react";
-import { base44 } from "@/api/base44Client";
+import { appData } from "@/api/appData";
 import { getProvider } from "@/lib/ai/providers";
 
 const PRESETS = [
@@ -16,7 +16,7 @@ export default function ProviderPanel() {
 
   useEffect(() => {
     let cancelled = false;
-    base44.entities.AIProviderConfig.list({ limit: 20 })
+    appData.entities.AIProviderConfig.list({ limit: 20 })
       .then((page) => {
         if (cancelled) return;
         const items = Array.isArray(page) ? page : (page.items ?? []);

@@ -1,24 +1,36 @@
 # Wajeeh AI Builder
 
-A multi-stack AI software builder built with TanStack Start, React 19, JavaScript, and Cloudflare Workers. The goal is to let users describe software, choose and customize its technology stack, approve an architecture and file plan, then generate, inspect, preview, copy, and export the resulting project.
+A multi-stack AI software builder. The application frontend uses React 19 and Vite, the application API runs on Node.js + Express, and MySQL is the sole application database.
+
+## Architecture
+
+- **Frontend:** React 19, TanStack Router, TanStack Query, Vite.
+- **Backend:** Node.js and Express 5.
+- **Database:** MySQL 8 using the `mysql2` driver.
+- **AI providers:** Calls are made server-side. Provider API keys are read from Node.js environment variables and never exposed to browser code.
+
+No Cloudflare services, Workers, D1, Wrangler, or Base44-hosted database services are part of the target architecture.
 
 ## Current migration status
 
-The repository is being migrated away from Base44 in deliberate stages. The Base44 Vite plugin, injected document scripts, platform-managed error reporting, and Base44-specific deployment naming have been removed in this stage.
-
-**The Base44 SDK is still present temporarily.** Authentication and project persistence still call it. Do not remove the SDK, legacy entity schemas, or remaining Base44 adapter files until their replacements are implemented and wired up. This prevents breaking login and existing project data during the migration.
+The repository is being migrated away from Base44 in deliberate stages. The existing Base44 authentication and entity adapter are retained temporarily while first-party Express authentication and MySQL persistence are implemented. Do not remove the legacy adapter until its replacement has been wired up and existing user/project data can be migrated safely.
 
 ## Requirements
 
-- Node.js compatible with the versions required by the installed Vite and Cloudflare tooling
+- Node.js 22 or later
 - npm
+- MySQL 8.0 or later
 
 ## Local development
+
+Copy `.env.example` to `.env`, configure the MySQL connection, then run:
 
 ```bash
 npm install
 npm run dev
 ```
+
+The frontend runs on Vite and proxies `/api` requests to the Express server on port 3001. The Express server can also be started separately with `npm run dev:backend`.
 
 ## Quality checks
 
@@ -27,12 +39,16 @@ npm run lint
 npm run build
 ```
 
-The application uses TanStack Start file-based routes. The HTML document is rendered by `src/routes/__root.jsx`; there is no standalone `index.html`. Cloudflare's Vite plugin runs the server environment in `workerd`.
+## Environment and secrets
+
+- Keep database credentials and AI provider API keys in the Node.js server environment.
+- Never put secrets in `VITE_*` variables or generated source code.
+- `.env` is ignored by Git. Only the placeholder `.env.example` is committed.
 
 ## Migration principles
 
 - Preserve existing user data and project functionality while replacing platform services.
-- Keep provider credentials server-side. Never put secrets in `VITE_*` variables or generated source code.
-- Keep AI provider calls on the server through the shared completion engine.
+- Keep provider credentials server-side.
+- Use MySQL as the single source of truth for application records.
 - Do not claim a migration step is complete until its replacement is implemented and checked.
 - Generated project files must remain user-owned, viewable, copyable, and exportable without a source-code paywall.

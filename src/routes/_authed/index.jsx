@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Download, FolderCode, Layers, Loader2, Plus, Sparkles, Wand2 } from "lucide-react";
-import { base44 } from "@/api/base44Client";
+import { dataClient } from "@/api/dataClient";
 import { useAuth } from "@/lib/AuthContext";
 import HeroBanner from "@/components/dashboard/HeroBanner";
 import MetricStrip from "@/components/dashboard/MatricStrip";
@@ -26,9 +26,9 @@ function DashboardPage() {
     (async () => {
       try {
         const [page, total, calls] = await Promise.all([
-          base44.entities.Project.list({ sort: "-created_date", limit: 8 }),
-          base44.entities.Project.count({}),
-          base44.entities.GenerationHistory.count({ status: "success" }),
+          dataClient.entities.Project.list({ sort: "-created_date", limit: 8 }),
+          dataClient.entities.Project.count({}),
+          dataClient.entities.GenerationHistory.count({ status: "success" }),
         ]);
         if (cancelled) return;
         const items = Array.isArray(page) ? page : (page.items ?? []);

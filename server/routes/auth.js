@@ -71,7 +71,7 @@ async function findValidToken(token, tokenType) {
     `SELECT id, user_id, token_hash, attempts
      FROM auth_tokens
      WHERE token_hash = ? AND token_type = ? AND consumed_at IS NULL
-       AND expires_at > CURRENT_TIMESTAMP(3)
+       AND expires_at > CURRENT_TIMESTAMP(3) AND attempts < 5
      LIMIT 1`,
     [hashToken(token), tokenType],
   );
@@ -139,8 +139,15 @@ router.post("/verify-email", async (request, response, next) => {
       return response.status(409).json({ error: "Email is already verified", code: "ALREADY_VERIFIED" });
     }
 
-    const token = await findValidToken(code, "verify_email");
-    if (!token || token.user_id !== user.id || !safeEqual(token.token_hash, hashToken(code))) {
+    const [tokenRows] = await getDatabasePool().execute(
+      `SELECT id, token_hash, attempts FROM auth_tokens
+       WHERE user_id = ? AND token_type = 'verify_email' AND consumed_at IS NULL
+         AND expires_at > CURRENT_TIMESTAMP(3) AND attempts < 5
+       ORDER BY created_at DESC LIMIT 1`,
+      [user.id],
+    );
+    const token = tokenRows[0];
+    if (!token || !safeEqual(token.token_hash, hashToken(code))) {
       if (token) await getDatabasePool().execute("UPDATE auth_tokens SET attempts = attempts + 1 WHERE id = ?", [token.id]);
       return response.status(400).json({ error: "Invalid or expired verification code", code: "INVALID_CODE" });
     }
@@ -299,6 +306,11 @@ router.post("/legacy-exchange", requireBase44User, async (request, response, nex
     }
 
     await connection.beginTransaction();
+    const [migrationRows] = await connection.execute(
+      "SELECT migration_key FROM app_migrations WHERE user_id = ? AND migration_key = 'base44-records-v1' LIMIT 1",
+      [legacyId],
+    );
+    if (!migrationRows.length) throw authError("Import the existing account data before completing the account migration", 409, "LEGACY_IMPORT_INCOMPLETE");
     const [legacyRows] = await connection.execute(
       "SELECT id, email, email_normalized, full_name, role, status FROM users WHERE legacy_base44_id = ? LIMIT 1",
       [legacyId],

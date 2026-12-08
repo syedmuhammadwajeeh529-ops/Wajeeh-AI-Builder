@@ -1,5 +1,3 @@
-import { getAccessToken } from "@base44/sdk";
-
 const ENTITY_NAMES = [
   "AIProviderConfig",
   "ChatConversation",
@@ -11,14 +9,10 @@ const ENTITY_NAMES = [
 ];
 
 async function request(payload) {
-  const token = getAccessToken();
   const response = await fetch("/api/data", {
     method: "POST",
     credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
   const result = await response.json().catch(() => ({}));

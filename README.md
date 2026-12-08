@@ -33,6 +33,10 @@ npm run dev
 
 The frontend runs on Vite and proxies `/api` requests to the Express server on port 3001. The Express server can also be started separately with `npm run dev:backend`. Set `VITE_DATA_BACKEND=mysql` only after MySQL is provisioned, `npm run db:migrate` succeeds, and the authenticated legacy import can reach the API.
 
+## Authentication email delivery
+
+Production registration and password recovery require SMTP settings in the Node.js environment. Development can print one-time verification codes to the API terminal when SMTP is not configured. Never commit SMTP credentials.
+
 ## Database migrations
 
 SQL migrations live in `migrations/` and are applied in filename order:

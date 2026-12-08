@@ -21,7 +21,10 @@ const PROVIDERS = [
 // The /mfa page: finishes a Google, Microsoft, Facebook, Apple or SSO sign-in that needs a second step
 // (?mfa_code=…), and opened directly it is the two-factor authentication settings page.
 export function MfaPage() {
-  if (import.meta.env.VITE_DATA_BACKEND === "mysql") return <FirstPartyMfaPage />;
+  return import.meta.env.VITE_DATA_BACKEND === "mysql" ? <FirstPartyMfaPage /> : <LegacyMfaPage />;
+}
+
+function LegacyMfaPage() {
   const returnTo = safeReturnTo();
   const [challenge, setChallenge] = useState(null);
   const [managing, setManaging] = useState(null);

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { GitBranch, Loader2 } from "lucide-react";
-import { base44 } from "@/api/base44Client";
+import { dataClient } from "@/api/dataClient";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { formatDateTime } from "@/lib/format";
 
@@ -12,7 +12,7 @@ export default function VersionHistoryDialog({ project, open, onOpenChange }) {
     if (!open || !project?.id) return;
     let cancelled = false;
     setLoading(true);
-    base44.entities.ProjectVersion.filter({ project_id: project.id }, { sort: "-version_number", limit: 25 })
+    dataClient.entities.ProjectVersion.filter({ project_id: project.id }, { sort: "-version_number", limit: 25 })
       .then((page) => {
         if (!cancelled) setVersions(Array.isArray(page) ? page : (page.items ?? []));
       })

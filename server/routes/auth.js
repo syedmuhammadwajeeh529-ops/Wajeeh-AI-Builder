@@ -447,7 +447,7 @@ router.get("/mfa/status", requireSessionUser, async (request, response, next) =>
   }
 });
 
-router.post("/mfa/totp/setup", requireSessionUser, async (request, response, next) => {
+router.post("/mfa/totp/setup", requireSessionUser, codeLimiter, async (request, response, next) => {
   try {
     const secret = generateTotpSecret();
     const encrypted = encryptTotpSecret(secret);

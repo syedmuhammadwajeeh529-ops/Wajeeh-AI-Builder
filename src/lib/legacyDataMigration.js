@@ -39,13 +39,16 @@ export async function migrateLegacyData(userId) {
     const target = dataClient.entities[entityName];
     let cursor;
 
-    for (let page = 0; page < 100; page += 1) {
+    for (let page = 0; page < 10000; page += 1) {
       const result = await source.filter({}, { limit: PAGE_SIZE, cursor });
       const records = itemsFrom(result);
       for (const batch of chunks(records, BATCH_SIZE)) {
         await target.bulkCreate(batch);
       }
-      if (Array.isArray(result) || !result.has_more || !result.next_cursor) break;
+      if (Array.isArray(result) || !result.has_more) break;
+      if (!result.next_cursor || result.next_cursor === cursor) {
+        throw new Error(`Legacy data migration could not continue while reading ${entityName}.`);
+      }
       cursor = result.next_cursor;
     }
   }

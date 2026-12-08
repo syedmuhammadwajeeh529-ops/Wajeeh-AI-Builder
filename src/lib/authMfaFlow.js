@@ -45,6 +45,37 @@ async function request(suffix, { method = 'POST', body, token, headers } = {}) {
 // One MFA credential (sign-in challenge, then the management grant) and every call made with it.
 // Each success may rotate the grant and revoke older sessions, so both are swapped every time.
 export function mfaSession(challenge) {
+  if (challenge?.auth_method === "first_party") {
+    const call = async (suffix, body, method = "POST") => {
+      const response = await fetch(`/api/auth/mfa/${suffix}`, {
+        method,
+        credentials: "include",
+        headers: body === undefined ? {} : { "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new MfaError(result.error || "The two-factor request failed", response.status, null);
+      }
+      return result;
+    };
+    const unavailableSms = async () => {
+      throw new MfaError("Text-message verification is not configured. Use an authenticator app instead.", 501, null);
+    };
+    return {
+      verify: (code, _method, rememberDevice) => call("verify", { code, remember_device: rememberDevice }),
+      sendSignInCode: unavailableSms,
+      setupAuthenticator: () => call("totp/setup", {}),
+      confirmAuthenticator: (code) => call("totp/verify", { code }),
+      sendPhoneCode: unavailableSms,
+      confirmPhone: unavailableSms,
+      status: () => call("status", undefined, "GET"),
+      sendProofCode: unavailableSms,
+      removeMethod: (method, code) => call("disable", { method, code }),
+      forgetDevices: (code) => call("trusted-devices/clear", { code }),
+    };
+  }
+
   let credential = challenge.mfa_session_token;
   const call = async (suffix, body, method) => {
     const result = await request(`mfa/${suffix}`, { method, body, token: credential });
@@ -53,19 +84,16 @@ export function mfaSession(challenge) {
     return result;
   };
   return {
-    // Sign-in with an enrolled method. method: 'totp' | 'sms'
-    verify: (code, method, rememberDevice) => call('verify', { code, method, remember_device: rememberDevice }),
-    sendSignInCode: () => call('resend'),
-    // Enrollment, and adding or replacing a method during management.
-    setupAuthenticator: () => call('totp/setup', {}),
-    confirmAuthenticator: (code, rememberDevice = false) => call('totp/verify', { code, remember_device: rememberDevice }),
-    sendPhoneCode: phoneNumber => call('sms/send-code', { phone_number: phoneNumber }),
-    confirmPhone: (code, rememberDevice = false) => call('sms/verify', { code, remember_device: rememberDevice }),
-    // Management only.
-    status: () => call('status', undefined, 'GET'),
-    sendProofCode: () => call('sms/send-code', { phone_number: '' }),
-    removeMethod: (method, code, proofMethod) => call('disable', { method, code, verification_method: proofMethod }),
-    forgetDevices: (code, proofMethod) => call('trusted-devices/clear', { code, method: proofMethod }),
+    verify: (code, method, rememberDevice) => call("verify", { code, method, remember_device: rememberDevice }),
+    sendSignInCode: () => call("resend"),
+    setupAuthenticator: () => call("totp/setup", {}),
+    confirmAuthenticator: (code, rememberDevice = false) => call("totp/verify", { code, remember_device: rememberDevice }),
+    sendPhoneCode: (phoneNumber) => call("sms/send-code", { phone_number: phoneNumber }),
+    confirmPhone: (code, rememberDevice = false) => call("sms/verify", { code, remember_device: rememberDevice }),
+    status: () => call("status", undefined, "GET"),
+    sendProofCode: () => call("sms/send-code", { phone_number: "" }),
+    removeMethod: (method, code, proofMethod) => call("disable", { method, code, verification_method: proofMethod }),
+    forgetDevices: (code, proofMethod) => call("trusted-devices/clear", { code, method: proofMethod }),
   };
 }
 
@@ -78,6 +106,7 @@ let resumed;
 
 // Picks up the challenge a social or SSO sign-in sends back to /mfa?mfa_code=…
 export function resumeMfa() {
+  if (import.meta.env.VITE_DATA_BACKEND === "mysql") return Promise.resolve(null);
   // The code works once, so a second call (e.g. React StrictMode) reuses the first exchange.
   resumed ||= (async () => {
     const params = new URLSearchParams(window.location.search);
@@ -99,6 +128,16 @@ const isInAppBrowser = () => /LinkedIn|Twitter/i.test(navigator.userAgent);
 
 // The app's sign-in settings: auth_config holds mfa_policy and the enabled sign-in methods.
 export async function loadSignInOptions() {
+  if (import.meta.env.VITE_DATA_BACKEND === "mysql") {
+    return {
+      name: "Wajeeh AI Builder",
+      auth_config: {
+        mfa_policy: "optional",
+        enable_google_login: true,
+        enable_username_password: true,
+      },
+    };
+  }
   const response = await fetch(`/api/apps/public/login-info/by-id/${appId()}`);
   if (!response.ok) throw new Error('Unable to load sign-in options');
   return response.json();

@@ -59,7 +59,7 @@ if (existsSync(resolve(distDirectory, "index.html"))) {
 app.use((error, _request, response, _next) => {
   const status = Number.isInteger(error.status) ? error.status : 500;
   response.status(status).json({
-    error: error.code === "EMAIL_NOT_CONFIGURED" ? error.message : (status >= 500 ? "Internal server error" : error.message),
+    error: ["EMAIL_NOT_CONFIGURED", "MFA_ENCRYPTION_NOT_CONFIGURED"].includes(error.code) ? error.message : (status >= 500 ? "Internal server error" : error.message),
     ...(error.code ? { code: error.code } : {}),
   });
 });

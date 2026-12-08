@@ -1,6 +1,7 @@
 import { randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { Router } from "express";
+import rateLimit from "express-rate-limit";
 import { getDatabasePool } from "../db.js";
 import { sendAuthEmail } from "../auth/email.js";
 import { createSession, hashToken, requireSessionUser, revokeCurrentSession } from "../auth/session.js";
@@ -12,6 +13,8 @@ const PASSWORD_MIN_LENGTH = 8;
 const PASSWORD_MAX_LENGTH = 128;
 const VERIFICATION_TTL_MINUTES = 10;
 const RESET_TTL_MINUTES = 30;
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
+const codeLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
 
 function normaliseEmail(value) {
   return String(value || "").trim().toLowerCase();
@@ -78,7 +81,7 @@ async function findValidToken(token, tokenType) {
   return rows[0] || null;
 }
 
-router.post("/register", async (request, response, next) => {
+router.post("/register", codeLimiter, async (request, response, next) => {
   try {
     const email = normaliseEmail(request.body?.email);
     const password = String(request.body?.password || "");
@@ -122,7 +125,7 @@ router.post("/register", async (request, response, next) => {
   }
 });
 
-router.post("/verify-email", async (request, response, next) => {
+router.post("/verify-email", codeLimiter, async (request, response, next) => {
   try {
     const email = normaliseEmail(request.body?.email);
     const code = String(request.body?.otpCode || request.body?.code || "").trim();
@@ -167,7 +170,7 @@ router.post("/verify-email", async (request, response, next) => {
   }
 });
 
-router.post("/resend-verification", async (request, response, next) => {
+router.post("/resend-verification", codeLimiter, async (request, response, next) => {
   try {
     const email = normaliseEmail(request.body?.email);
     const [users] = await getDatabasePool().execute(
@@ -181,7 +184,7 @@ router.post("/resend-verification", async (request, response, next) => {
   }
 });
 
-router.post("/login", async (request, response, next) => {
+router.post("/login", authLimiter, async (request, response, next) => {
   try {
     const email = normaliseEmail(request.body?.email);
     const password = String(request.body?.password || "");
@@ -239,7 +242,7 @@ router.patch("/me", requireSessionUser, async (request, response, next) => {
   }
 });
 
-router.post("/forgot-password", async (request, response, next) => {
+router.post("/forgot-password", codeLimiter, async (request, response, next) => {
   try {
     const email = normaliseEmail(request.body?.email);
     const [users] = await getDatabasePool().execute(
@@ -264,7 +267,7 @@ router.post("/forgot-password", async (request, response, next) => {
   }
 });
 
-router.post("/reset-password", async (request, response, next) => {
+router.post("/reset-password", codeLimiter, async (request, response, next) => {
   try {
     const tokenValue = String(request.body?.resetToken || request.body?.token || "");
     const password = String(request.body?.newPassword || request.body?.password || "");

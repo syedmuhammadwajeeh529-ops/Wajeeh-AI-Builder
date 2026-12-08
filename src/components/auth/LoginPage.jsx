@@ -15,7 +15,10 @@ export function LoginPage() {
   const returnTo = safeReturnTo();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const oauthError = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("oauthError") : null;
+  const [error, setError] = useState(oauthError === "google_not_configured"
+    ? "Google sign-in is not configured yet. Use email and password for now."
+    : "");
   const [busy, setBusy] = useState(false);
   const [mfaChallenge, setMfaChallenge] = useState(null);
 

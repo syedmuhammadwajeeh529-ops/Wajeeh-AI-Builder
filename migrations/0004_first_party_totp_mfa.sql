@@ -1,5 +1,6 @@
 ALTER TABLE auth_mfa_factors
-  ADD COLUMN pending_secret_ciphertext TEXT NULL AFTER secret_ciphertext;
+  ADD COLUMN pending_secret_ciphertext TEXT NULL AFTER secret_ciphertext,
+  ADD COLUMN last_used_step BIGINT UNSIGNED NULL AFTER pending_secret_ciphertext;
 
 CREATE TABLE auth_mfa_challenges (
   id CHAR(36) NOT NULL,

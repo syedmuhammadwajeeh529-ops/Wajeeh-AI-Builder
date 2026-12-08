@@ -358,6 +358,20 @@ router.post("/login", authLimiter, async (request, response, next) => {
       return response.status(403).json({ error: "This account is disabled", code: "ACCOUNT_DISABLED" });
     }
 
+    const [factors] = await getDatabasePool().execute(
+      "SELECT id FROM auth_mfa_factors WHERE user_id = ? AND factor_type = 'totp' AND verified_at IS NOT NULL LIMIT 1",
+      [user.id],
+    );
+    if (factors.length && !(await findTrustedDevice(request, response, user.id))) {
+      await issueMfaChallenge(response, user.id);
+      return response.json({
+        mfa_required: true,
+        auth_method: "first_party",
+        next_step: "verify",
+        mfa_methods: ["totp"],
+      });
+    }
+
     await getDatabasePool().execute("UPDATE users SET last_login_at = CURRENT_TIMESTAMP(3) WHERE id = ?", [user.id]);
     await createSession(request, response, user.id);
     return response.json({ success: true, user: publicUser(user) });

@@ -301,7 +301,6 @@ router.post("/legacy-exchange", requireBase44User, async (request, response, nex
     const legacyId = String(request.user.id);
     const email = normaliseEmail(request.user.email);
     if (!legacyId || !EMAIL_PATTERN.test(email)) {
-      connection.release();
       return response.status(400).json({ error: "The legacy account does not contain a valid email address" });
     }
 

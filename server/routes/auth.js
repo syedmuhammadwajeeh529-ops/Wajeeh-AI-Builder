@@ -375,7 +375,7 @@ router.post("/legacy-exchange", requireBase44User, async (request, response, nex
 
 
 function safeReturnPath(raw) {
-  if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\\\")) return "/";
+  if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\") return "/";
   try {
     const url = new URL(raw, "https://local.invalid");
     if (url.origin !== "https://local.invalid") return "/";
@@ -390,7 +390,7 @@ function googleConfig(request) {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
   if (!clientId || !clientSecret) throw authError("Google sign-in is not configured on this server", 503, "GOOGLE_NOT_CONFIGURED");
-  const appUrl = String(process.env.APP_URL || `${request.protocol}://${request.get("host")}`).replace(/\\/$/, "");
+  const appUrl = String(process.env.APP_URL || `${request.protocol}://${request.get("host")}`).replace(/\/$/, "");
   return {
     clientId,
     clientSecret,

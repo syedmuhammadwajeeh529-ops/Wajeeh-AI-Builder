@@ -1,6 +1,7 @@
 import "dotenv/config";
 import express from "express";
 import helmet from "helmet";
+import rateLimit from "express-rate-limit";
 import { checkDatabaseConnection, closeDatabasePool } from "./db.js";
 import { requireAppUser } from "./middleware/requireAppUser.js";
 import authRouter from "./routes/auth.js";
@@ -9,6 +10,7 @@ import aiRouter from "./routes/ai.js";
 
 const app = express();
 const port = Number.parseInt(process.env.API_PORT || process.env.PORT || "3001", 10);
+const aiLimiter = rateLimit({ windowMs: 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false });
 
 app.disable("x-powered-by");
 app.use(helmet());
@@ -38,7 +40,7 @@ app.get("/api/health/database", async (_request, response) => {
 
 app.use("/api/auth", authRouter);
 app.use("/api/data", requireAppUser, dataRouter);
-app.use("/api/ai", requireAppUser, aiRouter);
+app.use("/api/ai", requireAppUser, aiLimiter, aiRouter);
 
 app.use("/api", (_request, response) => {
   response.status(404).json({ error: "API route not found" });

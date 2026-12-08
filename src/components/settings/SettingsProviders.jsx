@@ -44,7 +44,7 @@ export default function SettingsProviders() {
           Gemini and OpenRouter connect directly through your own provider API keys.
         </p>
         <p className="mt-1.5 rounded border border-border bg-background/50 px-2 py-1.5 font-mono text-[10px] leading-4 text-muted-foreground">
-          Provider keys are stored as encrypted Cloudflare Worker secrets and are never sent to the browser.
+          Provider API keys are configured as environment variables on the Node.js server. They are never stored in MySQL or sent to the browser.
         </p>
       </div>
 

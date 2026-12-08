@@ -77,16 +77,31 @@ async function persist(db, entity, ownerId, record) {
     updated_date: timestamp,
   };
   await db.prepare(
-    "INSERT INTO app_records (id, entity, owner_id, project_id, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    "INSERT OR IGNORE INTO app_records (id, entity, owner_id, project_id, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
   ).bind(data.id, entity, ownerId, data.project_id ?? null, JSON.stringify(data), data.created_date, timestamp).run();
   return data;
 }
 
 async function handleOperation(db, user, input) {
   const { entity, action, args = [] } = input;
-  if (!ENTITY_NAMES.has(entity)) throw new Error("Unsupported data collection.");
   if (!Array.isArray(args)) throw new Error("Invalid operation arguments.");
   const ownerId = String(user.id);
+
+  if (action === "migrationStatus") {
+    const row = await db.prepare(
+      "SELECT completed_at FROM app_migrations WHERE owner_id = ? AND migration_key = ?",
+    ).bind(ownerId, "base44-records-v1").first();
+    return { complete: Boolean(row), completed_at: row?.completed_at ?? null };
+  }
+  if (action === "markMigrationComplete") {
+    const completedAt = now();
+    await db.prepare(
+      "INSERT OR REPLACE INTO app_migrations (owner_id, migration_key, completed_at) VALUES (?, ?, ?)",
+    ).bind(ownerId, "base44-records-v1", completedAt).run();
+    return { complete: true, completed_at: completedAt };
+  }
+
+  if (!ENTITY_NAMES.has(entity)) throw new Error("Unsupported data collection.");
   const [first, second] = args;
 
   if (action === "create") {
@@ -104,7 +119,7 @@ async function handleOperation(db, user, input) {
       if (entity !== "Project" && values.project_id && !(await verifyProjectOwner(db, values.project_id, ownerId))) {
         throw new Error("Project not found.");
       }
-      created.push(await persist(db, entity, ownerId, { ...values, id: makeId() }));
+      created.push(await persist(db, entity, ownerId, { ...values, id: values.id ?? makeId() }));
     }
     return created;
   }

@@ -186,7 +186,7 @@ router.post("/modify", async (request, response, next) => {
     });
     const changes = (Array.isArray(raw?.changes) ? raw.changes : [])
       .map((change) => ({
-        path: String(change?.path ?? "").replace(/^\\/+/, "").replace(/\\\\/g, "/").trim(),
+        path: String(change?.path ?? "").replace(/^\/+/, "").replace(/\\/g, "/").trim(),
         action: ["create", "update", "delete"].includes(change?.action) ? change.action : "update",
         content: typeof change?.content === "string" ? change.content : "",
       }))

@@ -1,8 +1,14 @@
+import { getAccessToken } from "@base44/sdk";
+
 const call = async (entity, action, args = []) => {
+  const token = getAccessToken();
   const response = await fetch("/api/data", {
     method: "POST",
     credentials: "same-origin",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
     body: JSON.stringify({ entity, action, args }),
   });
   const payload = await response.json().catch(() => ({}));

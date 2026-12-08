@@ -1,0 +1,64 @@
+import "dotenv/config";
+import express from "express";
+import { checkDatabaseConnection, closeDatabasePool } from "./db.js";
+
+const app = express();
+const port = Number.parseInt(process.env.API_PORT || process.env.PORT || "3001", 10);
+
+app.disable("x-powered-by");
+app.use(express.json({ limit: "2mb" }));
+
+app.get("/api/health", (_request, response) => {
+  response.json({
+    status: "ok",
+    service: "wajeeh-ai-builder-api",
+    runtime: "node",
+    timestamp: new Date().toISOString(),
+  });
+});
+
+app.get("/api/health/database", async (_request, response) => {
+  try {
+    await checkDatabaseConnection();
+    response.json({ status: "ok", database: "mysql" });
+  } catch (error) {
+    response.status(503).json({
+      status: "error",
+      database: "mysql",
+      message: process.env.NODE_ENV === "production" ? "Database unavailable" : error.message,
+    });
+  }
+});
+
+app.use("/api", (_request, response) => {
+  response.status(404).json({ error: "API route not found" });
+});
+
+app.use((error, _request, response, _next) => {
+  const status = Number.isInteger(error.status) ? error.status : 500;
+  response.status(status).json({
+    error: status >= 500 ? "Internal server error" : error.message,
+  });
+});
+
+const server = app.listen(port, () => {
+  process.stdout.write(`Wajeeh AI Builder API listening on http://localhost:${port}\n`);
+});
+
+async function shutdown(signal) {
+  process.stdout.write(`\nReceived ${signal}. Closing API server...\n`);
+  server.close(async () => {
+    try {
+      await closeDatabasePool();
+      process.exit(0);
+    } catch (error) {
+      process.stderr.write(`Shutdown error: ${error.message}\n`);
+      process.exit(1);
+    }
+  });
+}
+
+process.on("SIGINT", () => void shutdown("SIGINT"));
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+
+export { app };

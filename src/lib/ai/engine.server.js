@@ -1,10 +1,9 @@
-import { env } from "cloudflare:workers";
 import { getProvider } from "@/lib/ai/providers";
 import { RESPONSE_FORMATS, finalizeResponse, resolveResponseFormat } from "@/lib/ai/response";
 import { shouldRetryWithoutResponseFormat } from "@/lib/ai/transport";
 
-// All model requests stay on the server. Provider keys are Cloudflare Worker
-// secrets and are never accepted from, stored in, or returned to the browser.
+// Provider credentials are read only by the Node.js server and are never
+// accepted from or returned to the browser.
 
 function assertBaseUrl(provider, url) {
   if (!url) {
@@ -25,14 +24,14 @@ function assertBaseUrl(provider, url) {
   return parsed.toString().replace(/\/$/, "");
 }
 
-/** Reads a provider-specific Cloudflare Worker secret without exposing its value. */
+/** Reads a provider-specific Node.js environment variable without exposing its value. */
 function readApiKey(provider) {
   if (!provider.requiresKey) return undefined;
   const secretName = provider.apiKeyEnv;
-  const apiKey = secretName ? env[secretName] : undefined;
+  const apiKey = secretName ? process.env[secretName] : undefined;
   if (!apiKey) {
     throw new Error(
-      provider.name + " needs an API key. Add the " + (secretName || "provider API key") + " secret to the Cloudflare Worker.",
+      provider.name + " needs an API key. Add the " + (secretName || "provider API key") + " environment variable to the Node.js server.",
     );
   }
   return apiKey;

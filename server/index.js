@@ -40,6 +40,10 @@ app.get("/api/health/database", async (_request, response) => {
   }
 });
 
+app.use("/api/auth", (_request, response, next) => {
+  response.set("Cache-Control", "no-store");
+  next();
+});
 app.use("/api/auth", authRouter);
 app.use("/api/data", requireAppUser, dataRouter);
 app.use("/api/ai", requireAppUser, aiLimiter, aiRouter);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { closeDatabasePool, getDatabasePool } from "../db.js";
 
-test("MySQL migrations create the application and authentication schema", async (t) => {
+test("MySQL migrations create the first-party application and authentication schema", async (t) => {
   const pool = getDatabasePool();
   t.after(async () => closeDatabasePool());
 
@@ -24,4 +24,9 @@ test("MySQL migrations create the application and authentication schema", async 
   ]) {
     assert.ok(tables.has(table), `Expected MySQL table ${table} to exist`);
   }
+
+  const [legacyColumns] = await pool.query(
+    "SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'legacy_base44_id'",
+  );
+  assert.equal(legacyColumns.length, 0, "The first-party users table must not retain a Base44-specific identifier");
 });

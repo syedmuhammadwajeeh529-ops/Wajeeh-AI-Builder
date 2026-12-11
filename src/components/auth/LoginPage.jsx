@@ -1,9 +1,10 @@
 import { ArrowLeft, Eye, EyeOff, Lock } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { GoogleIcon } from "@/components/auth/GoogleIcon";
 import { AuthError } from "@/components/auth/parts";
 import { authClient } from "@/api/authClient";
+import { useAuth } from "@/lib/AuthContext";
 import { safeReturnTo } from "@/lib/authReturnTo";
 
 const LAST_PROVIDER_KEY = "wajeeh:last-login-provider";
@@ -24,6 +25,7 @@ function ProviderButton({ label, icon: Icon, lastUsed, onClick }) {
 
 export function LoginPage() {
   const returnTo = safeReturnTo();
+  const { isAuthenticated, isLoadingAuth } = useAuth();
   const [step, setStep] = useState("email");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -34,6 +36,10 @@ export function LoginPage() {
     try { return window.localStorage.getItem(LAST_PROVIDER_KEY) || ""; } catch { return ""; }
   });
   const validEmail = useMemo(() => validEmailPattern.test(email.trim()), [email]);
+
+  useEffect(() => {
+    if (!isLoadingAuth && isAuthenticated) window.location.replace(returnTo);
+  }, [isAuthenticated, isLoadingAuth, returnTo]);
   const oauthError = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("oauthError") : null;
 
   function rememberProvider(provider) {

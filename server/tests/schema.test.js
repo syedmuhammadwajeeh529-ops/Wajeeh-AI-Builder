@@ -29,4 +29,12 @@ test("MySQL migrations create the first-party application and authentication sch
     "SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'legacy_base44_id'",
   );
   assert.equal(legacyColumns.length, 0, "The first-party users table must not retain a Base44-specific identifier");
+  const [freePlans] = await pool.query(
+    "SELECT monthly_message_credits, daily_message_limit, monthly_integration_credits FROM subscription_plans WHERE code = 'free' LIMIT 1",
+  );
+  assert.equal(freePlans.length, 1, "The Free plan must exist");
+  assert.equal(Number(freePlans[0].monthly_message_credits), 625);
+  assert.equal(Number(freePlans[0].daily_message_limit), 25);
+  assert.equal(Number(freePlans[0].monthly_integration_credits), 400);
+
 });

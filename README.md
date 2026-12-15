@@ -7,11 +7,13 @@ A multi-stack AI software builder. The application frontend uses React 19 and Vi
 - **Frontend:** React 19, TanStack Router, TanStack Query, Vite (client-rendered SPA).
 - **Backend:** Node.js and Express 5.
 - **Database:** MySQL 8 using the `mysql2` driver.
-- **AI providers:** Calls are made server-side. Provider API keys are read from Node.js environment variables and never exposed to browser code.
+- **Initial AI provider:** Google Gemini 3.8 Flash. Provider calls run server-side and the API key is read from the Node.js environment, never exposed to browser code.
 
 No Cloudflare services, Workers, D1, or Wrangler are part of the architecture.
 
 Express provides email/password authentication, email verification, password recovery, Google OAuth, the MySQL data API for projects, files, versions, providers, chat and generation history, and authenticated AI generation endpoints. The React UI is a client-rendered SPA. Vite handles frontend development and builds, while Express serves the production build and all application APIs.
+
+The initial release intentionally exposes one AI provider, Google Gemini. Additional providers can be added after the core generation flow is stable.
 
 Two-factor authentication is not currently available.
 
@@ -20,10 +22,11 @@ Two-factor authentication is not currently available.
 - Node.js 22 or later
 - npm
 - MySQL 8.0 or later
+- A Google Gemini API key for AI generation
 
 ## Local development
 
-Copy `.env.example` to `.env`, configure the MySQL connection, then run:
+Copy `.env.example` to `.env`, configure the MySQL connection and set `GEMINI_API_KEY`, then run:
 
 ```bash
 npm install
@@ -65,7 +68,7 @@ npm run build
 
 ## Environment and secrets
 
-- Keep database credentials and AI provider API keys in the Node.js server environment.
+- Keep database credentials and the Gemini API key in the Node.js server environment.
 - Never put secrets in `VITE_*` variables or generated source code.
 - `.env` is ignored by Git. Only the placeholder `.env.example` is committed.
 

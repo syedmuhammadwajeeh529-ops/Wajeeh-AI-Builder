@@ -45,7 +45,7 @@ export function splitSqlStatements(source) {
       continue;
     }
 
-    if ((char === "-" && next === "-" && (index + 2 === source.length || /[\s\x00-\x1f]/.test(source[index + 2]))) || char === "#") {
+    if ((char === "-" && next === "-" && (index + 2 === source.length || /\s/.test(source[index + 2]))) || char === "#") {
       current += char;
       if (char === "-") {
         current += next;

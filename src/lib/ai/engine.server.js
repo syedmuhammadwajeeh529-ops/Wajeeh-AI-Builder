@@ -120,7 +120,7 @@ async function readChatContent(response, provider) {
 async function invokeOpenAiCompatible({ provider, baseUrl, model, prompt, system, schema, responseFormat }) {
   const apiKey = readApiKey(provider);
   const body = buildChatBody({ provider, model, prompt, system, schema, responseFormat });
-  const response = await postChat({ provider, baseUrl, apiKey, body });
+  const response = await postChat({ provider, baseUrl: provider.defaultBaseUrl, apiKey, body });
   return readChatContent(response, provider);
 }
 
@@ -139,7 +139,7 @@ export async function runCompletion({
   const raw = await invokeOpenAiCompatible({
     provider,
     baseUrl,
-    model,
+    model: provider.defaultModel,
     prompt,
     system,
     schema,

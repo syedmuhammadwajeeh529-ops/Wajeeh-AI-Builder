@@ -4,6 +4,7 @@ import { readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getDatabasePool, closeDatabasePool } from "./db.js";
+import { splitSqlStatements } from "./sql.js";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const migrationsDirectory = join(root, "..", "migrations");
@@ -27,10 +28,7 @@ async function runMigrations() {
     }
 
     const source = await readFile(join(migrationsDirectory, filename), "utf8");
-    const statements = source
-      .split(";")
-      .map((statement) => statement.trim())
-      .filter(Boolean);
+    const statements = splitSqlStatements(source);
 
     process.stdout.write(`Applying ${filename}\n`);
     for (const statement of statements) await pool.query(statement);

@@ -1,32 +1,44 @@
 # Repository Guidance
 
-## Project
+## Project architecture
 
-Wajeeh AI Builder is a TanStack Start application using React 19 and plain JavaScript. It uses file-based routes, server functions, server routes, server-side rendering, and the Cloudflare Vite plugin.
+Wajeeh AI Builder is a Vite-powered React 19 single-page application with TanStack Router and a Node.js + Express 5 backend. MySQL 8 is the application's only database. The frontend is client-rendered; Express owns the HTTP API and serves the production frontend build.
 
 Read `README.md` before making architectural changes.
 
-## Platform
+## Platform boundaries
 
-Authentication, persistence, and authorization are first-party (Express and MySQL). See `README.md`.
-
-## Key conventions
-
+- Frontend pages and components live in `src/`; file-based route components live in `src/routes/`.
+- Express routes and middleware live in `server/`.
+- MySQL migrations live in `migrations/`.
+- The AI engine is server-only and lives in `src/lib/ai/*.server.js`.
+- Do not introduce TanStack Start server functions, Cloudflare Workers, D1, Wrangler, or a second database.
 - Use JavaScript and JSX. Do not introduce TypeScript except generated files owned by framework tooling.
-- Routes live in `src/routes/`; server functions live in `src/lib/`; server-only modules use the `.server.js` suffix.
-- Keep secrets server-side. Never expose API keys through `VITE_*` variables, browser responses, logs, or generated application files.
-- Validate every server-function input with Zod. Server endpoints are public HTTP entry points: authenticate callers and verify record ownership before accessing private data.
-- AI project planning, file generation, modification, and text completion must use the shared server-side `runCompletion()` engine.
-- Preserve user-selected technology stacks. Explain incompatibilities rather than silently substituting technologies.
-- Generation must remain staged and resumable; never report success when planned files are missing.
+
+## Security and data
+
+- Keep secrets in the Node.js server environment. Never expose API keys through `VITE_*` variables, browser responses, logs, or generated application files.
+- Validate every Express request body with Zod. Authenticate private API routes and verify record ownership before accessing private data.
+- Use MySQL through the existing database layer and migrations. Never add Base44 SDK/runtime dependencies.
 - Project source code must remain viewable, copyable, and exportable on every plan.
+
+## AI and generation
+
+- The initial release supports exactly one AI provider: Google Gemini, using the server-side `GEMINI_API_KEY` environment variable and the model configured in `src/lib/ai/providers.js`.
+- All AI calls must use the shared server-side `runCompletion()` engine.
+- The workflow is plan, user review and approval, then file generation.
+- Preserve the user's selected language, framework, database, and application type. Explain genuine incompatibilities rather than silently substituting technologies.
+- Generate files in bounded batches, retry missing files, and fail visibly if any planned file is still missing. Never mark a partial project as generated.
+- Do not introduce an arbitrary project file-count limit.
 - Keep generated application preview execution isolated from the builder origin.
-- Do not introduce a fixed project file-count limit.
 
 ## Commands
 
 ```bash
+npm install
+npm run db:migrate
 npm run dev
+npm test
 npm run lint
 npm run build
 ```

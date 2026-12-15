@@ -91,7 +91,7 @@ RULES
 - NEVER swap the requested language or framework for another one (never turn a Python, Java, PHP, C#, Flutter or plain HTML project into React).
 - If two requested technologies genuinely cannot work together, keep the primary language/framework and describe the conflict plus the smallest workable adjustment in "incompatibilities". Leave it empty when everything is compatible.
 - If the brief is silent on something important, decide sensibly and list the decision in "assumptions".
-- Plan 8 to 20 files. Include the entry point, source modules, dependency manifest (requirements.txt, package.json, pom.xml, *.csproj, composer.json, pubspec.yaml…), configuration, and README.md.
+- Plan every file required for a complete, runnable implementation. There is no fixed minimum or maximum file count. Include the entry point, source modules, dependency manifest (requirements.txt, package.json, pom.xml, *.csproj, composer.json, pubspec.yaml…), configuration, README.md, and any required tests, database schema/migrations, assets metadata, or deployment files. Keep the project appropriately scoped: do not omit necessary files to hit a target count, and do not create filler files.
 - Use real relative paths with forward slashes and correct extensions (e.g. src/main.py, app/routes.py, templates/index.html, styles/main.css).
 - Include frontend and backend files when the project has both, and schema/migration files when it uses a database.
 - Never include lockfiles, node_modules, .git files or binary assets.

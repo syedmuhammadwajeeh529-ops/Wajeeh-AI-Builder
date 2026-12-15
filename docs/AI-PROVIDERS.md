@@ -1,37 +1,26 @@
 # AI provider setup
 
-AI generation runs through the application's server-side provider engine. Provider API keys are read from Cloudflare Worker secrets and are never sent to the browser.
+The initial release uses exactly one AI provider: Google Gemini. All provider requests are made by the Node.js + Express server. The API key is read from the server environment and is never sent to the browser.
 
 ## Google Gemini
 
 1. Create a Gemini API key in Google AI Studio.
-2. Add it to the Worker as the secret `GEMINI_API_KEY`.
-3. Use the `gemini` provider in Workspace settings. The default model is `gemini-3.8-flash`.
+2. Add the key to the Node.js server environment as `GEMINI_API_KEY`.
+3. Keep the configured model in `src/lib/ai/providers.js`; the server enforces that model and does not trust a model name supplied by the browser.
 
-## OpenRouter
-
-1. Create an OpenRouter API key.
-2. Add it to the Worker as the secret `OPENROUTER_API_KEY`.
-3. Use the `openrouter` provider in Workspace settings. The default model is `openrouter/free`, which selects an eligible free model when one is available.
-
-## Add secrets
-
-For a deployed Cloudflare Worker, add each key as an encrypted Worker secret:
-
-```bash
-npx wrangler secret put GEMINI_API_KEY
-npx wrangler secret put OPENROUTER_API_KEY
-```
-
-For local development, create a `.dev.vars` file in the repository root:
+For local development, copy `.env.example` to `.env` and set:
 
 ```dotenv
-GEMINI_API_KEY="your-gemini-key"
-OPENROUTER_API_KEY="your-openrouter-key"
+GEMINI_API_KEY=your-gemini-key
 ```
 
-The repository ignores `.dev.vars*`. Never commit real API keys, place them in `VITE_*` variables, or send them from the browser.
+For a deployed Node.js service, add `GEMINI_API_KEY` using the hosting provider's encrypted environment-variable or secret settings, then restart/redeploy the service.
 
-## Quota and availability
+## Security
 
-Gemini and OpenRouter have separate account-level rate limits and usage policies. OpenRouter's free-model route can select among eligible free models, but it does not guarantee uninterrupted service or unlimited requests. The next migration stage will evaluate a self-hosted routing layer with provider fallback.
+- Never commit a real API key.
+- Never place the key in a `VITE_*` variable, browser storage, frontend code, generated project files, or client requests.
+- Do not log the key or return it from an API endpoint.
+- The browser must not select arbitrary provider endpoints or override the configured model.
+
+Additional providers are intentionally disabled until the single-provider generation workflow is stable and tested.

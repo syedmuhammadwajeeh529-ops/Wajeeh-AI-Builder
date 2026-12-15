@@ -177,8 +177,12 @@ function NewProjectPage() {
         onProgress: setProgress,
       });
 
+      const finalProject = {
+        ...project,
+        name: form.name.trim() ? project.name : plan.project_name || project.name,
+      };
       await persistGeneration({
-        project,
+        project: finalProject,
         plan,
         files,
         providerKey: "gemini",

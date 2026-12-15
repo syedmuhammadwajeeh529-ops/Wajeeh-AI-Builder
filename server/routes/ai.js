@@ -73,7 +73,7 @@ export function normaliseFiles(rawFiles) {
   for (const file of Array.isArray(rawFiles) ? rawFiles : []) {
     const path = String(file?.path ?? "")
       .split("\\").join("/")
-      .replace(/\/+/, "/")
+      .replace(/\/+ /g, "/")
       .replace(/^\.?\//, "")
       .replace(/^\/+/, "")
       .trim();
@@ -82,7 +82,7 @@ export function normaliseFiles(rawFiles) {
       !path ||
       seen.has(path) ||
       /^[a-z]:/i.test(path) ||
-      path.includes("\\0") ||
+      path.includes(String.fromCharCode(0)) ||
       segments.some((segment) => !segment || segment === "." || segment === ".." || segment === ".git" || segment === "node_modules")
     ) continue;
     seen.add(path);

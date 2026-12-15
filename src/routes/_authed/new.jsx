@@ -10,7 +10,8 @@ import GenerationProgress from "@/components/new/GenerationProgress";
 import StackBadge from "@/components/Projects/StackBedge";
 import { APP_TYPES, DEPLOYMENT_OPTIONS, PRESET_BY_KEY } from "@/lib/stackPreset";
 import { generateProjectContent, persistGeneration, recordGenerationFailure } from "@/lib/generation";
-import { ensureProviderConfigs } from "@/lib/projectData";
+import { planProject } from "@/lib/ai-fns";
+import { stackBrief } from "@/lib/stackPreset";
 import { getProvider } from "@/lib/ai/providers";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -51,29 +52,12 @@ function NewProjectPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [form, setForm] = useState(INITIAL);
-  const [provider, setProvider] = useState({ key: "gemini", model: "gemini-3.8-flash", baseUrl: "" });
+  const [provider] = useState({ key: "gemini", model: "gemini-3.8-flash", baseUrl: "" });
+  const [plan, setPlan] = useState(null);
   const [generating, setGenerating] = useState(false);
   const [progress, setProgress] = useState(null);
   const [error, setError] = useState("");
   const [createdId, setCreatedId] = useState(null);
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const configs = await ensureProviderConfigs();
-        const chosen = configs.find((config) => config.is_default) ?? configs.find((config) => config.provider_key === "gemini");
-        if (chosen) {
-          setProvider({
-            key: chosen.provider_key,
-            model: chosen.model || "automatic",
-            baseUrl: chosen.base_url || "",
-          });
-        }
-      } catch {
-        /* the built-in engine remains the fallback */
-      }
-    })();
-  }, []);
 
   useEffect(() => {
     const defaults = user?.defaults;
@@ -87,7 +71,11 @@ function NewProjectPage() {
     }));
   }, [user?.defaults]);
 
-  const patch = (values) => setForm((previous) => ({ ...previous, ...values }));
+  const patch = (values) => {
+    setPlan(null);
+    setError("");
+    setForm((previous) => ({ ...previous, ...values }));
+  };
 
   const tags = useMemo(() => {
     if (form.mode === "preset") return PRESET_BY_KEY[form.presetKey]?.tags ?? [];
@@ -106,6 +94,7 @@ function NewProjectPage() {
 
   const handleGenerate = async () => {
     setError("");
+    setPlan(null);
     if (form.idea.trim().length < 20) {
       setError("Describe the project in at least a couple of sentences so the engine has something to build.");
       return;
@@ -115,6 +104,39 @@ function NewProjectPage() {
       return;
     }
 
+    setGenerating(true);
+    setProgress({ phase: "planning", message: "Designing your architecture and file plan…", percent: 6 });
+    try {
+      const stack = stackBrief({ ...form, stack_label: stackLabel });
+      const result = await planProject({
+        data: {
+          idea: form.idea.trim(),
+          name: form.name.trim() || deriveName(form.idea),
+          stack,
+          providerKey: "gemini",
+          model: "gemini-3.8-flash",
+        },
+      });
+      if (!result?.plan?.files?.length) {
+        throw new Error("The AI did not return a usable file plan. Please refine your description and try again.");
+      }
+      setPlan(result.plan);
+      setProgress({
+        phase: "planned",
+        message: `Plan ready: ${result.plan.files.length} files to review`,
+        percent: 18,
+        plan: result.plan,
+      });
+    } catch (planningError) {
+      setError(planningError?.message ?? "Planning failed. Please try again.");
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handleApprove = async () => {
+    if (!plan || generating) return;
+    setError("");
     const payload = {
       name: form.name.trim() || deriveName(form.idea),
       description: form.description.trim() || form.idea.trim().slice(0, 200),
@@ -133,12 +155,12 @@ function NewProjectPage() {
       deployment: form.deployment,
       custom_stack: form.custom_stack,
       status: "generating",
-      ai_provider: provider.key,
-      ai_model: provider.model,
+      ai_provider: "gemini",
+      ai_model: "gemini-3.8-flash",
     };
 
     setGenerating(true);
-    setProgress({ phase: "starting", message: "Creating the project…", percent: 2 });
+    setProgress({ phase: "starting", message: "Creating your approved project…", percent: 2, plan });
     const startedAt = Date.now();
     let project;
 
@@ -146,23 +168,21 @@ function NewProjectPage() {
       project = await appData.entities.Project.create(payload);
       setCreatedId(project.id);
 
-      const { plan, files } = await generateProjectContent({
+      const { files } = await generateProjectContent({
         project,
-        providerKey: provider.key,
-        model: provider.model,
-        baseUrl: provider.baseUrl,
+        plan,
+        providerKey: "gemini",
+        model: "gemini-3.8-flash",
+        baseUrl: "",
         onProgress: setProgress,
       });
 
-      if (!files.length) throw new Error("The engine returned no files. Try again or choose another provider.");
-
-      const finalProject = { ...project, name: form.name.trim() ? project.name : plan.project_name || project.name };
       await persistGeneration({
-        project: finalProject,
+        project,
         plan,
         files,
-        providerKey: provider.key,
-        model: provider.model,
+        providerKey: "gemini",
+        model: "gemini-3.8-flash",
         durationMs: Date.now() - startedAt,
         startedAt,
       });
@@ -173,8 +193,8 @@ function NewProjectPage() {
       if (project) {
         await recordGenerationFailure({
           project,
-          providerKey: provider.key,
-          model: provider.model,
+          providerKey: "gemini",
+          model: "gemini-3.8-flash",
           durationMs: Date.now() - startedAt,
           error: generationError,
         }).catch(() => {});
@@ -275,6 +295,21 @@ function NewProjectPage() {
               ))}
             </div>
 
+            {plan && !generating && (
+              <div className="mt-3 rounded-md border border-primary/30 bg-primary/5 p-3">
+                <p className="text-[12px] font-semibold text-foreground">Review your implementation plan</p>
+                <p className="mt-1 max-h-24 overflow-y-auto text-[11px] leading-5 text-muted-foreground">{plan.architecture}</p>
+                <p className="mt-2 font-mono text-[10.5px] text-foreground">{plan.files.length} planned files</p>
+                <ul className="mt-1 max-h-36 space-y-1 overflow-y-auto font-mono text-[10px] text-muted-foreground">
+                  {plan.files.slice(0, 12).map((file) => <li key={file.path}>{file.path}</li>)}
+                  {plan.files.length > 12 && <li>…and {plan.files.length - 12} more</li>}
+                </ul>
+                <button type="button" onClick={() => { setPlan(null); setProgress(null); }} className="mt-2 text-[10.5px] text-muted-foreground underline">
+                  Edit project brief
+                </button>
+              </div>
+            )}
+
             <div className="mt-3 flex items-center gap-2 rounded border border-border bg-background/50 px-2 py-1.5 font-mono text-[10.5px] text-muted-foreground">
               <Cpu className="h-3.5 w-3.5 text-success" />
               <span className="truncate">
@@ -284,12 +319,12 @@ function NewProjectPage() {
 
             <button
               type="button"
-              onClick={handleGenerate}
+              onClick={plan ? handleApprove : handleGenerate}
               disabled={generating}
               className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-primary text-[13px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
             >
               {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-              {generating ? "Generating project…" : "Generate Project"}
+              {generating ? "Working…" : plan ? "Approve plan & generate" : "Create plan"}
             </button>
 
             {error && !generating && (
@@ -308,7 +343,7 @@ function NewProjectPage() {
             )}
 
             <p className="mt-2.5 font-mono text-[10px] leading-4 text-muted-foreground">
-              generates 8–20 files · your stack is never replaced
+              review the plan before generation · your chosen stack is preserved
             </p>
           </div>
 

@@ -73,10 +73,18 @@ export function normaliseFiles(rawFiles) {
   for (const file of Array.isArray(rawFiles) ? rawFiles : []) {
     const path = String(file?.path ?? "")
       .split("\\").join("/")
+      .replace(/\/+/, "/")
       .replace(/^\.?\//, "")
       .replace(/^\/+/, "")
       .trim();
-    if (!path || seen.has(path) || path.includes("..")) continue;
+    const segments = path.split("/");
+    if (
+      !path ||
+      seen.has(path) ||
+      /^[a-z]:/i.test(path) ||
+      path.includes("\\0") ||
+      segments.some((segment) => !segment || segment === "." || segment === ".." || segment === ".git" || segment === "node_modules")
+    ) continue;
     seen.add(path);
     files.push({
       path,
@@ -99,7 +107,8 @@ export function resolvePlannedPath(returned, batch) {
   const suffix = batch.find((file) => clean.endsWith(`/${file.path}`));
   if (suffix) return suffix.path;
   const name = clean.split("/").pop();
-  return batch.find((file) => file.path.split("/").pop() === name)?.path ?? null;
+  const basenameMatches = batch.filter((file) => file.path.split("/").pop() === name);
+  return basenameMatches.length === 1 ? basenameMatches[0].path : null;
 }
 
 function parseBody(schema, request) {

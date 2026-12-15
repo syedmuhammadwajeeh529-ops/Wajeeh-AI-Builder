@@ -139,7 +139,7 @@ export async function runCompletion({
   const raw = await invokeOpenAiCompatible({
     provider,
     baseUrl,
-    model,
+    model: provider.defaultModel,
     prompt,
     system,
     schema,

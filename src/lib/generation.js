@@ -1,5 +1,5 @@
 import { appData } from "@/api/appData";
-import { generateFileBatch, planProject } from "@/lib/ai-fns";
+import { generateFileBatch } from "@/lib/ai-fns";
 import { stackBrief } from "@/lib/stackPreset";
 import { detectLanguage } from "@/lib/languages";
 import { baseName } from "@/lib/tree";
@@ -17,13 +17,9 @@ export function chunk(items, size) {
  * Runs the generation workflow: plan the architecture, then write the files in
  * batches so a large project never depends on one huge model response.
  */
-export async function generateProjectContent({ project, providerKey, model, baseUrl, onProgress = () => {} }) {
+export async function generateProjectContent({ project, plan, providerKey, model, baseUrl, onProgress = () => {} }) {
   const stack = stackBrief(project);
-
-  onProgress({ phase: "planning", message: "Analysing the brief and designing the architecture", percent: 6 });
-  const { plan } = await planProject({
-    data: { idea: project.idea, name: project.name, stack, providerKey, model, baseUrl },
-  });
+  if (!plan?.files?.length) throw new Error("An approved file plan is required before generation.");
 
   onProgress({
     phase: "planned",
@@ -44,19 +40,45 @@ export async function generateProjectContent({ project, providerKey, model, base
       percent: 18 + Math.round(((index + 0.4) / batches.length) * 68),
       plan,
     });
-    const result = await generateFileBatch({
-      data: {
-        projectName: plan.project_name || project.name,
-        stack,
-        architecture: plan.architecture,
-        allPaths,
-        batch,
-        providerKey,
-        model,
-        baseUrl,
-      },
-    });
-    generated.push(...result.files);
+    const completed = new Map();
+    let remaining = batch;
+
+    for (let attempt = 1; attempt <= 3 && remaining.length; attempt += 1) {
+      const result = await generateFileBatch({
+        data: {
+          projectName: plan.project_name || project.name,
+          stack,
+          architecture: plan.architecture,
+          allPaths,
+          batch: remaining,
+          providerKey,
+          model,
+          baseUrl,
+        },
+      });
+
+      for (const file of result.files ?? []) {
+        if (remaining.some((planned) => planned.path === file.path) && typeof file.content === "string" && file.content.trim()) {
+          completed.set(file.path, file.content);
+        }
+      }
+
+      remaining = remaining.filter((planned) => !completed.has(planned.path));
+      if (remaining.length && attempt < 3) {
+        onProgress({
+          phase: "files",
+          message: `Retrying ${remaining.length} incomplete file(s): ${remaining.map((file) => file.path).join(", ")}`,
+          percent: 18 + Math.round(((index + 0.7) / batches.length) * 68),
+          plan,
+        });
+      }
+    }
+
+    if (remaining.length) {
+      throw new Error(`Generation was incomplete. The AI did not produce: ${remaining.map((file) => file.path).join(", ")}. Nothing will be marked complete. Please retry generation.`);
+    }
+
+    generated.push(...batch.map((file) => ({ path: file.path, content: completed.get(file.path) })));
     onProgress({
       phase: "files",
       message: `${generated.length} of ${plan.files.length} files written`,
@@ -66,9 +88,15 @@ export async function generateProjectContent({ project, providerKey, model, base
   }
 
   const byPath = new Map(generated.map((file) => [file.path, file.content]));
-  const files = plan.files
-    .filter((file) => byPath.has(file.path) && byPath.get(file.path).trim().length > 0)
-    .map((file) => ({ path: file.path, content: byPath.get(file.path), language: detectLanguage(file.path) }));
+  const missing = plan.files.filter((file) => !byPath.has(file.path) || !byPath.get(file.path)?.trim());
+  if (missing.length) {
+    throw new Error(`Generation stopped because ${missing.length} planned file(s) are missing: ${missing.map((file) => file.path).join(", ")}.`);
+  }
+  const files = plan.files.map((file) => ({
+    path: file.path,
+    content: byPath.get(file.path),
+    language: detectLanguage(file.path),
+  }));
 
   return { plan, files };
 }

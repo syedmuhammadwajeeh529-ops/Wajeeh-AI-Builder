@@ -23,6 +23,7 @@ test("routes AI completions through the single Gemini model with server-side cre
     const result = await runCompletion({
       providerKey: "gemini",
       model: "browser-supplied-invalid-model",
+      baseUrl: "https://attacker.example/v1",
       prompt: "Return a JSON health check.",
       responseFormat: "json",
       schema: {

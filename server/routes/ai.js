@@ -104,8 +104,10 @@ export function resolvePlannedPath(returned, batch) {
   if (!clean) return null;
   const exact = batch.find((file) => file.path === clean);
   if (exact) return exact.path;
-  const suffix = batch.find((file) => clean.endsWith(`/${file.path}`));
-  if (suffix) return suffix.path;
+  const suffixMatches = batch
+    .filter((file) => clean.endsWith(`/${file.path}`))
+    .sort((left, right) => right.path.length - left.path.length);
+  if (suffixMatches.length) return suffixMatches[0].path;
   const name = clean.split("/").pop();
   const basenameMatches = batch.filter((file) => file.path.split("/").pop() === name);
   return basenameMatches.length === 1 ? basenameMatches[0].path : null;

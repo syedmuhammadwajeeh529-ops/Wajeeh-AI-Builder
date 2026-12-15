@@ -73,7 +73,7 @@ export function normaliseFiles(rawFiles) {
   for (const file of Array.isArray(rawFiles) ? rawFiles : []) {
     const path = String(file?.path ?? "")
       .split("\\").join("/")
-      .replace(/\/+ /g, "/")
+      .replace(/\/+/g, "/")
       .replace(/^\.?\//, "")
       .replace(/^\/+/, "")
       .trim();

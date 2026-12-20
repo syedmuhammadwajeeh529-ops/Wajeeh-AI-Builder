@@ -12,7 +12,7 @@ import { APP_TYPES, DEPLOYMENT_OPTIONS, PRESET_BY_KEY } from "@/lib/stackPreset"
 import { generateProjectContent, persistGeneration, recordGenerationFailure } from "@/lib/generation";
 import { completeText, planProject, reserveMessageCredit } from "@/lib/ai-fns";
 import { stackBrief } from "@/lib/stackPreset";
-import { hasNoMessageCredits, useCredits } from "@/lib/useCredits";
+import { formatResetCountdown, hasNoMessageCredits, useCredits } from "@/lib/useCredits";
 import { validateGeneratedProject } from "@/lib/validateProject";
 import { getProvider } from "@/lib/ai/providers";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";

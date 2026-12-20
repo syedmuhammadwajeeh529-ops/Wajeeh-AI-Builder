@@ -26,6 +26,17 @@ test("MySQL migrations create the application and authentication schema", async 
   }
 });
 
+test("ProjectFile paths have a database-enforced per-owner, per-project unique key", async (t) => {
+  const pool = getDatabasePool();
+  t.after(async () => closeDatabasePool());
+
+  const [rows] = await pool.execute(
+    "SELECT INDEX_NAME, NON_UNIQUE FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'app_records' AND INDEX_NAME = 'uq_project_file_owner_path'",
+  );
+  assert.equal(rows.length, 3, "Expected the unique key to contain owner, project, and normalized path columns");
+  assert.ok(rows.every((row) => Number(row.NON_UNIQUE) === 0), "Expected a unique database index");
+});
+
 test("Free plan limits match the confirmed product allowances", async (t) => {
   const pool = getDatabasePool();
   t.after(async () => closeDatabasePool());

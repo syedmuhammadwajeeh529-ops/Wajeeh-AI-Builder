@@ -113,6 +113,13 @@ export function resolvePlannedPath(returned, batch) {
   return basenameMatches.length === 1 ? basenameMatches[0].path : null;
 }
 
+export function normaliseResolvedStack(raw) {
+  const fields = ["stack_label", "app_type", "language", "framework", "frontend", "backend", "database", "auth_system", "styling", "deployment"];
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const resolved = Object.fromEntries(fields.map((key) => [key, String(raw[key] ?? "").trim().slice(0, 500)]));
+  return fields.every((key) => resolved[key].length > 0) ? resolved : null;
+}
+
 function parseBody(schema, request) {
   try {
     return schema.parse(request.body ?? {});
@@ -150,13 +157,14 @@ router.post("/plan", async (request, response, next) => {
     if (!files.length) {
       return response.status(502).json({ error: "The AI provider did not return a file plan. Try again.", code: "EMPTY_FILE_PLAN" });
     }
+    const resolvedStack = normaliseResolvedStack(raw?.resolved_stack);
+    if (!resolvedStack) {
+      return response.status(502).json({ error: "The AI provider did not return a complete, structured technology stack. Review the brief and try planning again.", code: "INCOMPLETE_RESOLVED_STACK" });
+    }
     return response.json({
       plan: {
         project_name: String(raw?.project_name ?? data.name ?? "").slice(0, 120),
-        resolved_stack: Object.fromEntries(
-          ["stack_label", "app_type", "language", "framework", "frontend", "backend", "database", "auth_system", "styling", "deployment"]
-            .map((key) => [key, String(raw?.resolved_stack?.[key] ?? "").slice(0, 500)]),
-        ),
+        resolved_stack: resolvedStack,
         architecture: String(raw?.architecture ?? "").slice(0, 8000),
         assumptions: String(raw?.assumptions ?? "").slice(0, 4000),
         incompatibilities: String(raw?.incompatibilities ?? "").slice(0, 2000),

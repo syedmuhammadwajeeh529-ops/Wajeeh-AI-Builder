@@ -153,6 +153,10 @@ router.post("/plan", async (request, response, next) => {
     return response.json({
       plan: {
         project_name: String(raw?.project_name ?? data.name ?? "").slice(0, 120),
+        resolved_stack: Object.fromEntries(
+          ["stack_label", "app_type", "language", "framework", "frontend", "backend", "database", "auth_system", "styling", "deployment"]
+            .map((key) => [key, String(raw?.resolved_stack?.[key] ?? "").slice(0, 500)]),
+        ),
         architecture: String(raw?.architecture ?? "").slice(0, 8000),
         assumptions: String(raw?.assumptions ?? "").slice(0, 4000),
         incompatibilities: String(raw?.incompatibilities ?? "").slice(0, 2000),

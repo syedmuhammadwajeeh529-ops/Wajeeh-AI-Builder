@@ -13,6 +13,7 @@ import { generateProjectContent, persistGeneration, recordGenerationFailure } fr
 import { completeText, planProject, reserveMessageCredit } from "@/lib/ai-fns";
 import { stackBrief } from "@/lib/stackPreset";
 import { hasNoMessageCredits, useCredits } from "@/lib/useCredits";
+import { validateGeneratedProject } from "@/lib/validateProject";
 import { getProvider } from "@/lib/ai/providers";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -216,6 +217,14 @@ function NewProjectPage() {
         onProgress: setProgress,
       });
 
+      const validationReport = validateGeneratedProject({ plan, files });
+      setProgress({
+        phase: "validation",
+        message: validationReport.summary,
+        percent: 94,
+        plan,
+        validation: validationReport,
+      });
       const finalProject = {
         ...project,
         name: form.name.trim() ? project.name : plan.project_name || project.name,
@@ -228,9 +237,14 @@ function NewProjectPage() {
         model: "gemini-3.8-flash",
         durationMs: Date.now() - startedAt,
         startedAt,
+        validationReport,
       });
 
-      toast.success(`Generated ${files.length} files in ${Math.round((Date.now() - startedAt) / 1000)}s`);
+      if (validationReport.passed) {
+        toast.success(`Generated ${files.length} files · structural checks passed`);
+      } else {
+        toast.warning(`Generated ${files.length} files · some structural checks need attention`);
+      }
       navigate({ to: "/workspace/$projectId", params: { projectId: project.id } });
     } catch (generationError) {
       if (project) {

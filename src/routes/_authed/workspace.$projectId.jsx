@@ -21,7 +21,7 @@ import { baseName } from "@/lib/tree";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/workspace/$projectId")({
-  head: () => ({ meta: [{ title: "Project workspace · builder.wajeehcode.com" }] }),
+  head: () => ({ meta: [{ title: "Project workspace · aibuilder.wajeeh-codes.com" }] }),
   component: WorkspacePage,
 });
 

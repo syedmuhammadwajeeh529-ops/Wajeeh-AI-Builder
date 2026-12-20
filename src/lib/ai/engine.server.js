@@ -75,7 +75,7 @@ async function postChat({ provider, baseUrl, apiKey, body }) {
         ...(apiKey ? { Authorization: "Bearer " + apiKey } : {}),
         ...(provider.key === "openrouter"
           ? {
-              "HTTP-Referer": "https://builder.wajeehcode.com",
+              "HTTP-Referer": "https://aibuilder.wajeeh-codes.com",
               "X-Title": "Wajeeh AI Builder",
             }
           : {}),

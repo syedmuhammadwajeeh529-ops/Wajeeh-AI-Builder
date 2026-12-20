@@ -26,3 +26,28 @@ export const generateFileBatch = ({ data }) => request("/api/ai/files", data);
 export const modifyProjectFiles = ({ data }) => request("/api/ai/modify", data);
 export const testProvider = ({ data }) => request("/api/ai/test-provider", data);
 export const completeText = ({ data }) => request("/api/ai/complete-text", data);
+
+async function creditRequest(path, idempotencyKey) {
+  const response = await fetch(path, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey,
+    },
+    body: "{}",
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(result.error || "The credit request failed");
+    error.status = response.status;
+    error.code = result.code;
+    error.details = result.details;
+    throw error;
+  }
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("wajeeh:credits-updated"));
+  return result;
+}
+
+export const reserveMessageCredit = (idempotencyKey) => creditRequest("/api/credits/message", idempotencyKey);
+export const refundMessageCredit = (idempotencyKey) => creditRequest("/api/credits/message/refund", idempotencyKey);

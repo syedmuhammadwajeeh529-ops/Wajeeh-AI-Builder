@@ -1,4 +1,4 @@
-import { Check, Layers, PencilRuler } from "lucide-react";
+import { Check, Layers, PencilRuler, Sparkles } from "lucide-react";
 import { CUSTOM_STACK_FIELDS, STACK_PRESETS } from "@/lib/stackPreset";
 import { cn } from "@/lib/utils";
 
@@ -8,6 +8,16 @@ export default function StackSelector({ form, onChange }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-[14px] font-medium text-foreground">Technology stack</h2>
         <div className="flex rounded-md border border-border bg-background/60 p-0.5">
+          <button
+            type="button"
+            onClick={() => onChange({ mode: "auto" })}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded px-2 py-1 font-mono text-[10.5px]",
+              form.mode === "auto" ? "bg-secondary text-foreground" : "text-muted-foreground",
+            )}
+          >
+            <Sparkles className="h-3 w-3" /> Auto
+          </button>
           <button
             type="button"
             onClick={() => onChange({ mode: "preset" })}
@@ -32,10 +42,19 @@ export default function StackSelector({ form, onChange }) {
       </div>
 
       <p className="mt-1 text-[12px] text-muted-foreground">
-        {form.mode === "preset"
-          ? "Pick a starting template — you can still adjust every detail below."
-          : "Describe any stack you want. Leave a field blank if it doesn't apply."}
+        {form.mode === "auto"
+          ? "Let the planner choose a compatible stack from your project brief. You will review its decision before generation."
+          : form.mode === "preset"
+            ? "Pick a starting template — you can still adjust every detail below."
+            : "Describe any stack you want. Leave a field blank if it doesn't apply."}
       </p>
+
+      {form.mode === "auto" && (
+        <div className="mt-3 rounded-md border border-primary/20 bg-primary/5 p-3">
+          <p className="text-[12px] font-medium text-foreground">Automatic stack selection</p>
+          <p className="mt-1 text-[11px] leading-5 text-muted-foreground">The architecture planner will choose the language, framework, frontend, backend, database and supporting tools that best fit your idea.</p>
+        </div>
+      )}
 
       {form.mode === "preset" && (
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -74,7 +93,7 @@ export default function StackSelector({ form, onChange }) {
         </div>
       )}
 
-      <div className="mt-4 border-t border-border pt-3">
+      {form.mode !== "auto" && <div className="mt-4 border-t border-border pt-3">
         <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">stack details</p>
         <div className="mt-2 grid gap-2 sm:grid-cols-2">
           {CUSTOM_STACK_FIELDS.map((field) => (
@@ -102,7 +121,7 @@ export default function StackSelector({ form, onChange }) {
             className="mt-1 w-full resize-y rounded-md border border-border bg-background/60 px-2.5 py-2 text-[12.5px] leading-5 text-foreground placeholder:text-muted-foreground/60 focus:border-primary/50 focus:outline-none"
           />
         </label>
-      </div>
+      </div>}
     </section>
   );
 }

@@ -12,6 +12,7 @@ import { APP_TYPES, DEPLOYMENT_OPTIONS, PRESET_BY_KEY } from "@/lib/stackPreset"
 import { generateProjectContent, persistGeneration, recordGenerationFailure } from "@/lib/generation";
 import { completeText, planProject, reserveMessageCredit } from "@/lib/ai-fns";
 import { stackBrief } from "@/lib/stackPreset";
+import { hasNoMessageCredits, useCredits } from "@/lib/useCredits";
 import { getProvider } from "@/lib/ai/providers";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -51,6 +52,8 @@ const deriveName = (idea) => {
 function NewProjectPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { credits } = useCredits();
+  const noMessageCredits = hasNoMessageCredits(credits);
   const [form, setForm] = useState(INITIAL);
   const [creationMode, setCreationMode] = useState("plan");
   const [discussionMessages, setDiscussionMessages] = useState([]);
@@ -277,6 +280,14 @@ function NewProjectPage() {
         ))}
       </div>
 
+      {noMessageCredits && (
+        <div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-[11.5px] leading-5 text-foreground">
+          Your message balance is exhausted. You can keep editing your draft, but sending, planning and building are paused until the relevant balance resets.
+          {credits?.daily.remaining <= 0 && credits?.daily.resets_at && <span className="ml-1 text-muted-foreground">Daily reset: {new Date(credits.daily.resets_at).toLocaleString()}.</span>}
+          {credits?.monthly.remaining <= 0 && credits?.monthly.resets_at && <span className="ml-1 text-muted-foreground">Monthly reset: {new Date(credits.monthly.resets_at).toLocaleString()}.</span>}
+        </div>
+      )}
+
       {creationMode === "discuss" && (
         <section className="flex min-h-[65vh] flex-col rounded-lg border border-border bg-card">
           <div className="border-b border-border px-4 py-3">
@@ -323,7 +334,7 @@ function NewProjectPage() {
               <button
                 type="button"
                 onClick={() => void handleDiscuss()}
-                disabled={discussing || !discussionInput.trim()}
+                disabled={discussing || !discussionInput.trim() || noMessageCredits}
                 className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground disabled:opacity-50"
               >
                 {discussing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
@@ -356,7 +367,7 @@ function NewProjectPage() {
               <button
                 type="button"
                 onClick={handleApprove}
-                disabled={generating}
+                disabled={generating || noMessageCredits}
                 className="mt-5 inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[13px] font-medium text-primary-foreground disabled:opacity-50"
               >
                 {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
@@ -491,7 +502,7 @@ function NewProjectPage() {
             <button
               type="button"
               onClick={() => plan ? setCreationMode("build") : handleGenerate()}
-              disabled={generating}
+              disabled={generating || noMessageCredits}
               className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-primary text-[13px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
             >
               {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}

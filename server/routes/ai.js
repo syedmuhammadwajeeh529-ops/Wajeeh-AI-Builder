@@ -38,7 +38,7 @@ const filesSchema = z.object({
   projectName: z.string().max(120).optional(),
   stack: z.string().min(2).max(2500),
   architecture: z.string().max(8000).optional(),
-  allPaths: z.array(z.string().max(240)),
+  allPaths: z.array(z.string().max(240)).max(250),
   batch: z.array(plannedFile).min(1).max(6),
   ...providerFields,
 });
@@ -51,7 +51,7 @@ const modifySchema = z.object({
     path: z.string().max(240),
     language: z.string().max(40).optional(),
     content: z.string().max(24000).optional(),
-  })),
+  })).max(250),
   request: z.string().min(2).max(4000),
   ...providerFields,
 });
@@ -73,6 +73,7 @@ export function normaliseFiles(rawFiles) {
   const seen = new Set();
   const files = [];
   for (const file of Array.isArray(rawFiles) ? rawFiles : []) {
+    if (files.length >= 250) break;
     const path = String(file?.path ?? "")
       .split("\\").join("/")
       .replace(/\/+/g, "/")

@@ -140,6 +140,7 @@ RULES
 - For native mobile and desktop projects, generate the real platform project files and configuration, not a web page that merely imitates an app.
 - Keep everything internally consistent: imports point at files in the planned list, function and route names match across files, the frontend calls the backend routes that actually exist.
 - Include the validation, error handling and configuration a real project needs.
+- Never generate a real .env, .env.local or other secret-bearing file. Use .env.example with placeholder values and read real credentials from runtime environment variables.
 - If a value must be supplied by the developer (a secret, a connection string), read it from an environment variable and document it in the file.
 - Return only the JSON object described by the schema.`;
 }

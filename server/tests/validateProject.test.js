@@ -15,7 +15,7 @@ test("validates a static browser project and records non-blocking documentation 
       { path: "src/app.js", content: "console.log('ready')" },
     ],
   });
-  assert.equal(report.passed, true);
+  assert.equal(report.passed, true, JSON.stringify(report.checks));
   assert.equal(report.checks.find((check) => check.id === "static-preview-entry").status, "passed");
   assert.equal(report.checks.find((check) => check.id === "readme").status, "warning");
 });

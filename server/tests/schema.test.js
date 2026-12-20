@@ -25,3 +25,17 @@ test("MySQL migrations create the application and authentication schema", async 
     assert.ok(tables.has(table), `Expected MySQL table ${table} to exist`);
   }
 });
+
+test("Free plan limits match the confirmed product allowances", async (t) => {
+  const pool = getDatabasePool();
+  t.after(async () => closeDatabasePool());
+
+  const [rows] = await pool.execute(
+    "SELECT daily_message_limit, monthly_message_credits, monthly_integration_credits, monthly_zip_downloads FROM subscription_plans WHERE code = 'free' LIMIT 1",
+  );
+  assert.equal(rows.length, 1, "Expected the Free subscription plan to exist");
+  assert.equal(Number(rows[0].daily_message_limit), 25);
+  assert.equal(Number(rows[0].monthly_message_credits), 625);
+  assert.equal(Number(rows[0].monthly_integration_credits), 400);
+  assert.equal(Number(rows[0].monthly_zip_downloads), 50);
+});

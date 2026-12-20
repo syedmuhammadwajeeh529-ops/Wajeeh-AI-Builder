@@ -206,6 +206,7 @@ function NewProjectPage() {
     try {
       await reserveMessageCredit(buildCreditKey);
       project = await appData.entities.Project.create(payload);
+      window.dispatchEvent(new Event("wajeeh:credits-updated"));
       setCreatedId(project.id);
 
       const { files } = await generateProjectContent({

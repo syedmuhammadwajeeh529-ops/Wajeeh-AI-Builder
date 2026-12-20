@@ -25,6 +25,7 @@ export const PLAN_SCHEMA = {
     tech_tags: { type: "array", items: { type: "string" } },
     files: {
       type: "array",
+      maxItems: 250,
       items: {
         type: "object",
         properties: {

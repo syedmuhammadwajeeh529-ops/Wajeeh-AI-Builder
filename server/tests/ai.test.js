@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normaliseFiles, resolvePlannedPath } from "../routes/ai.js";
+import { normaliseFiles, normaliseResolvedStack, resolvePlannedPath } from "../routes/ai.js";
 
 test("normaliseFiles cleans paths, removes duplicates and blocks traversal", () => {
   const files = normaliseFiles([
@@ -31,4 +31,34 @@ test("resolvePlannedPath accepts only a path in the planned batch", () => {
   const ambiguous = [{ path: "src/index.js" }, { path: "test/index.js" }];
   assert.equal(resolvePlannedPath("index.js", ambiguous), null);
   assert.equal(resolvePlannedPath("test/index.js", ambiguous), "test/index.js");
+});
+
+test("normaliseResolvedStack requires every structured stack decision", () => {
+  const stack = {
+    stack_label: "React + Node.js",
+    app_type: "Full-stack web app",
+    language: "TypeScript",
+    framework: "React, Express",
+    frontend: "React",
+    backend: "Node.js + Express",
+    database: "MySQL",
+    auth_system: "Sessions",
+    styling: "Tailwind CSS",
+    deployment: "Docker",
+    ignored_field: "not persisted",
+  };
+  assert.deepEqual(normaliseResolvedStack(stack), {
+    stack_label: "React + Node.js",
+    app_type: "Full-stack web app",
+    language: "TypeScript",
+    framework: "React, Express",
+    frontend: "React",
+    backend: "Node.js + Express",
+    database: "MySQL",
+    auth_system: "Sessions",
+    styling: "Tailwind CSS",
+    deployment: "Docker",
+  });
+  assert.equal(normaliseResolvedStack({ ...stack, database: "" }), null);
+  assert.equal(normaliseResolvedStack(null), null);
 });

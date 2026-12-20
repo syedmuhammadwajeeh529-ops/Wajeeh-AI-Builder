@@ -148,14 +148,14 @@ export async function consumeMessageCredit(userId, idempotencyKey = randomUUID()
     const dailyUsed = await ensureDailyUsage(connection, ownerId, period.today);
     if (existing.length) {
       await connection.commit();
-      return { ...snapshot(plan, monthly, dailyUsed), already_consumed: true };
+      return { ...snapshot(plan, monthly, dailyUsed, period), already_consumed: true };
     }
 
     if (dailyUsed >= Number(plan.daily_message_limit)) {
-      throw creditError("Your daily message limit has been reached. You can send more messages after the daily reset.", "DAILY_MESSAGE_LIMIT_REACHED", snapshot(plan, monthly, dailyUsed));
+      throw creditError("Your daily message limit has been reached. You can send more messages after the daily reset.", "DAILY_MESSAGE_LIMIT_REACHED", snapshot(plan, monthly, dailyUsed, period));
     }
     if (Number(monthly.used_credits) >= Number(monthly.granted_credits)) {
-      throw creditError("Your monthly message credits have been used. Your balance resets at the start of the next billing month.", "MONTHLY_MESSAGE_CREDITS_EXHAUSTED", snapshot(plan, monthly, dailyUsed));
+      throw creditError("Your monthly message credits have been used. Your balance resets at the start of the next billing month.", "MONTHLY_MESSAGE_CREDITS_EXHAUSTED", snapshot(plan, monthly, dailyUsed, period));
     }
 
     await connection.execute(

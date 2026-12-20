@@ -343,6 +343,11 @@ router.post("/", async (request, response, next) => {
           return response.status(404).json({ error: "Record not found" });
         }
         const nextData = mergeRecordData(normalisePayload(current), data);
+        if (entity === "ProjectFile" && !nextData.project_id) {
+          const error = new Error("A project file must belong to a project.");
+          error.status = 400;
+          throw error;
+        }
         if (entity === "ProjectFile") nextData.path = normaliseProjectFilePath(nextData.path);
         await assertProjectAccess(connection, entity, nextData, ownerId);
         if (entity === "ProjectFile") await assertUniqueProjectFilePath(connection, nextData, ownerId, String(id));
@@ -398,6 +403,11 @@ router.post("/", async (request, response, next) => {
         await connection.beginTransaction();
         for (const row of rows) {
           const nextData = mergeRecordData(parseData(row.data), data);
+          if (entity === "ProjectFile" && !nextData.project_id) {
+            const error = new Error("A project file must belong to a project.");
+            error.status = 400;
+            throw error;
+          }
           if (entity === "ProjectFile") nextData.path = normaliseProjectFilePath(nextData.path);
           await assertProjectAccess(connection, entity, nextData, ownerId);
           if (entity === "ProjectFile") await assertUniqueProjectFilePath(connection, nextData, ownerId, String(row.id));

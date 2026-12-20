@@ -24,7 +24,7 @@ function creditError(message, code, details = {}) {
 
 async function getPlan(connection, userId) {
   const [subscriptions] = await connection.execute(
-    `SELECT p.id, p.code, p.name, p.daily_message_limit, p.monthly_message_credits, p.monthly_integration_credits
+    `SELECT p.id, p.code, p.name, p.daily_message_limit, p.monthly_message_credits, p.monthly_integration_credits, p.monthly_zip_downloads
      FROM user_subscriptions s
      INNER JOIN subscription_plans p ON p.id = s.plan_id
      WHERE s.user_id = ? AND s.status = 'active'
@@ -38,7 +38,7 @@ async function getPlan(connection, userId) {
   // New accounts may have been created after the plan migration. Assign Free
   // lazily, inside the same transaction, instead of leaving them unmetered.
   const [freePlans] = await connection.execute(
-    "SELECT id, code, name, daily_message_limit, monthly_message_credits, monthly_integration_credits FROM subscription_plans WHERE code = 'free' AND is_active = TRUE LIMIT 1",
+    "SELECT id, code, name, daily_message_limit, monthly_message_credits, monthly_integration_credits, monthly_zip_downloads FROM subscription_plans WHERE code = 'free' AND is_active = TRUE LIMIT 1",
   );
   if (!freePlans[0]) {
     const error = new Error("The Free subscription plan is not configured.");
@@ -111,8 +111,17 @@ export async function getMessageCreditSummary(userId) {
     const period = getUtcCreditPeriods();
     const monthly = await ensureCreditPeriod(connection, String(userId), "message", period, Number(plan.monthly_message_credits));
     const dailyUsed = await ensureDailyUsage(connection, String(userId), period.today);
+    const zip = await ensureZipPeriod(connection, String(userId), period, Number(plan.monthly_zip_downloads ?? 50));
     await connection.commit();
-    return snapshot(plan, monthly, dailyUsed, period);
+    return {
+      ...snapshot(plan, monthly, dailyUsed, period),
+      zip_downloads: {
+        limit: Number(zip.granted_downloads),
+        used: Number(zip.used_downloads),
+        remaining: Math.max(0, Number(zip.granted_downloads) - Number(zip.used_downloads)),
+        resets_at: period.monthResetAt,
+      },
+    };
   } catch (error) {
     await connection.rollback();
     throw error;

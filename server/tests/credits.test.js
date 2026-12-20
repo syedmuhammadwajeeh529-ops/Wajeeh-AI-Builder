@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { closeDatabasePool, getDatabasePool } from "../db.js";
-import { consumeMessageCredit, consumeZipDownload, getMessageCreditSummary, refundMessageCredit } from "../credits.js";
+import { consumeMessageCredit, consumeZipDownload, consumeIntegrationCredits, getMessageCreditSummary, refundIntegrationCredits, refundMessageCredit } from "../credits.js";
 import { getUtcCreditPeriods } from "../credits.js";
 
 test("message credit periods use UTC calendar days and months", () => {
@@ -88,4 +88,21 @@ test("message credits enforce the Free daily cap, idempotency and refunds", asyn
     consumeZipDownload(userId, "zip-credit-test-over-limit"),
     (error) => error.code === "MONTHLY_ZIP_DOWNLOAD_LIMIT_REACHED" && error.status === 429,
   );
+
+  const integrationCharge = await consumeIntegrationCredits(userId, 390, "integration-credit-test-first", { type: "image_generation", id: "test-image" });
+  assert.equal(integrationCharge.remaining, 10);
+  const duplicateIntegration = await consumeIntegrationCredits(userId, 390, "integration-credit-test-first");
+  assert.equal(duplicateIntegration.already_consumed, true);
+  await assert.rejects(
+    consumeIntegrationCredits(userId, 11, "integration-credit-test-over-limit"),
+    (error) => error.code === "MONTHLY_INTEGRATION_CREDITS_EXHAUSTED" && error.details.remaining === 10,
+  );
+  const integrationRefund = await refundIntegrationCredits(userId, "integration-credit-test-first");
+  assert.equal(integrationRefund.refunded, true);
+  const duplicateIntegrationRefund = await refundIntegrationCredits(userId, "integration-credit-test-first");
+  assert.equal(duplicateIntegrationRefund.already_refunded, true);
+  summary = await getMessageCreditSummary(userId);
+  assert.equal(summary.integration.limit, 400);
+  assert.equal(summary.integration.used, 0);
+  assert.equal(summary.integration.remaining, 400);
 });

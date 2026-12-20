@@ -118,6 +118,24 @@ function WorkspacePage() {
     });
   };
 
+  const refreshValidation = async (nextFiles) => {
+    if (!project) return null;
+    const report = validateGeneratedProject({
+      plan: {
+        files: nextFiles.map((file) => ({ path: file.path })),
+        resolved_stack: project,
+        previewable: project.previewable,
+        run_instructions: project.run_instructions,
+      },
+      files: nextFiles,
+    });
+    const status = report.passed ? "generated" : "needs_attention";
+    const fileCount = nextFiles.filter((file) => file.kind !== "folder").length;
+    await appData.entities.Project.update(project.id, { status, validation_report: report, file_count: fileCount });
+    setProject((previous) => previous ? { ...previous, status, validation_report: report, file_count: fileCount } : previous);
+    return report;
+  };
+
   const saveActive = async () => {
     const file = files.find((item) => item.path === activePath);
     const content = drafts[activePath];
@@ -145,24 +163,6 @@ function WorkspacePage() {
     const list = await loadProjectFiles(projectId);
     setFiles(list);
     return list;
-  };
-
-  const refreshValidation = async (nextFiles) => {
-    if (!project) return null;
-    const report = validateGeneratedProject({
-      plan: {
-        files: nextFiles.map((file) => ({ path: file.path })),
-        resolved_stack: project,
-        previewable: project.previewable,
-        run_instructions: project.run_instructions,
-      },
-      files: nextFiles,
-    });
-    const status = report.passed ? "generated" : "needs_attention";
-    const fileCount = nextFiles.filter((file) => file.kind !== "folder").length;
-    await appData.entities.Project.update(project.id, { status, validation_report: report, file_count: fileCount });
-    setProject((previous) => previous ? { ...previous, status, validation_report: report, file_count: fileCount } : previous);
-    return report;
   };
 
   const submitDialog = async (rawValue) => {

@@ -9,6 +9,7 @@ import { requireSessionUser } from "./auth/session.js";
 import authRouter from "./routes/auth.js";
 import dataRouter from "./routes/data.js";
 import aiRouter from "./routes/ai.js";
+import creditsRouter from "./routes/credits.js";
 
 const app = express();
 const port = Number.parseInt(process.env.API_PORT || process.env.PORT || "3001", 10);
@@ -42,6 +43,7 @@ app.get("/api/health/database", async (_request, response) => {
 
 app.use("/api/auth", authRouter);
 app.use("/api/data", requireSessionUser, dataRouter);
+app.use("/api/credits", requireSessionUser, creditsRouter);
 app.use("/api/ai", requireSessionUser, aiLimiter, aiRouter);
 
 app.use("/api", (_request, response) => {
@@ -61,6 +63,7 @@ app.use((error, _request, response, _next) => {
   response.status(status).json({
     error: error.code === "EMAIL_NOT_CONFIGURED" ? error.message : (status >= 500 ? "Internal server error" : error.message),
     ...(error.code ? { code: error.code } : {}),
+    ...(error.details ? { details: error.details } : {}),
   });
 });
 

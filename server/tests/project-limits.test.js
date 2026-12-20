@@ -53,4 +53,28 @@ test("Free plan allows 25 active projects and deleting one frees a slot", async 
   } finally {
     allowed.release();
   }
+
+  const [projectRows] = await pool.execute(
+    "SELECT id FROM app_records WHERE entity = 'Project' AND owner_id = ? LIMIT 1",
+    [userId],
+  );
+  await pool.execute(
+    "UPDATE app_records SET data = JSON_SET(data, '$.status', 'generating') WHERE entity = 'Project' AND id = ? AND owner_id = ?",
+    [projectRows[0].id, userId],
+  );
+  const generation = await pool.getConnection();
+  try {
+    await generation.beginTransaction();
+    await assert.rejects(
+      assertActiveProjectQuota(generation, userId),
+      (error) => error.code === "GENERATION_ALREADY_RUNNING" && error.details.limit === 1,
+    );
+    await generation.rollback();
+  } finally {
+    generation.release();
+  }
+  await pool.execute(
+    "UPDATE app_records SET data = JSON_SET(data, '$.status', 'generated') WHERE entity = 'Project' AND id = ? AND owner_id = ?",
+    [projectRows[0].id, userId],
+  );
 });

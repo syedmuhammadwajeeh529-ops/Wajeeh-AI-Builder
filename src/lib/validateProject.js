@@ -44,7 +44,7 @@ export function validateGeneratedProject({ plan, files }) {
   const appType = String(stack.app_type || "").toLowerCase();
   let manifests = [];
   if (language.includes("python")) manifests = ["requirements.txt", "pyproject.toml", "pipfile"];
-  else if (language.includes("java")) manifests = ["pom.xml", "build.gradle", "build.gradle.kts"];
+  else if (language.includes("java") && !language.includes("javascript")) manifests = ["pom.xml", "build.gradle", "build.gradle.kts"];
   else if (language.includes("c#") || language.includes("csharp")) manifests = [".csproj", ".sln"];
   else if (language.includes("dart")) manifests = ["pubspec.yaml"];
   else if (language.includes("go")) manifests = ["go.mod"];

@@ -149,6 +149,7 @@ export async function duplicateProject(project) {
       source: "generation",
     });
   }
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("wajeeh:credits-updated"));
   return copy;
 }
 
@@ -161,6 +162,7 @@ export async function deleteProject(project) {
     appData.entities.GenerationHistory.deleteMany({ project_id: project.id }),
   ]);
   await appData.entities.Project.delete(project.id);
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("wajeeh:credits-updated"));
 }
 
 export async function exportProjectZip(project, files) {

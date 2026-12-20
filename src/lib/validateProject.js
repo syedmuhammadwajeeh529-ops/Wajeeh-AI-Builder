@@ -50,6 +50,10 @@ export function validateGeneratedProject({ plan, files }) {
   else if (language.includes("go")) manifests = ["go.mod"];
   else if (language.includes("rust")) manifests = ["cargo.toml"];
   else if (language.includes("php")) manifests = ["composer.json"];
+  else if (language.includes("kotlin")) manifests = ["build.gradle.kts", "build.gradle", "settings.gradle.kts", "settings.gradle"];
+  else if (language.includes("swift")) manifests = ["package.swift", ".pbxproj"];
+  else if (language.includes("ruby")) manifests = ["gemfile"];
+  else if (language.includes("c++") || language.includes("cpp")) manifests = ["cmakelists.txt", "makefile"];
   else if (
     (language.includes("javascript") || language.includes("typescript")) &&
     !appType.includes("static website") &&

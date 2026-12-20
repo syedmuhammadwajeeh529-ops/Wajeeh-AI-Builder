@@ -141,6 +141,13 @@ export default function AppShell({ children }) {
                   <span className="text-border">·</span>
                   <span className="text-foreground">{credits.monthly.remaining}/{credits.monthly.limit}</span>
                   <span>monthly</span>
+                  {credits.integration && (
+                    <>
+                      <span className="text-border">·</span>
+                      <span className="text-foreground">{credits.integration.remaining}/{credits.integration.limit}</span>
+                      <span>integrations</span>
+                    </>
+                  )}
                   {credits.zip_downloads && (
                     <>
                       <span className="text-border">·</span>

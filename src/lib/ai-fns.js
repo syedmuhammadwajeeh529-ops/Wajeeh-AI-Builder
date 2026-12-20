@@ -1,12 +1,15 @@
 async function request(path, data) {
+  const idempotencyKey = data?.idempotencyKey || globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const payload = { ...(data ?? {}) };
+  delete payload.idempotencyKey;
   const response = await fetch(path, {
     method: "POST",
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
-      "Idempotency-Key": globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      "Idempotency-Key": idempotencyKey,
     },
-    body: JSON.stringify(data ?? {}),
+    body: JSON.stringify(payload),
   });
   const result = await response.json().catch(() => ({}));
   if (response.ok && typeof window !== "undefined") window.dispatchEvent(new Event("wajeeh:credits-updated"));

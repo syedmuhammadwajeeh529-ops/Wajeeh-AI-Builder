@@ -211,6 +211,7 @@ function NewProjectPage() {
         providerKey: "gemini",
         model: "gemini-3.8-flash",
         baseUrl: "",
+        creditKey: buildCreditKey,
         onProgress: setProgress,
       });
 

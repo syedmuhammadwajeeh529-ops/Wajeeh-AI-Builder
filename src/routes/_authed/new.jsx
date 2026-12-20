@@ -55,6 +55,7 @@ function NewProjectPage() {
   const { user } = useAuth();
   const { credits } = useCredits();
   const noMessageCredits = hasNoMessageCredits(credits);
+  const noProjectSlots = Boolean(credits && credits.projects.remaining <= 0);
   const [form, setForm] = useState(INITIAL);
   const [creationMode, setCreationMode] = useState("plan");
   const [discussionMessages, setDiscussionMessages] = useState([]);
@@ -294,6 +295,11 @@ function NewProjectPage() {
         ))}
       </div>
 
+      {noProjectSlots && (
+        <div className="rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-[11.5px] leading-5 text-foreground">
+          You have reached the {credits.projects.limit}-project limit. Delete an existing project to free a slot before building another one.
+        </div>
+      )}
       {noMessageCredits && (
         <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-[11.5px] leading-5 text-foreground">
           Your message balance is exhausted. You can keep editing your draft, but sending, planning and building are paused until the relevant balance resets.
@@ -381,7 +387,7 @@ function NewProjectPage() {
               <button
                 type="button"
                 onClick={handleApprove}
-                disabled={generating || noMessageCredits}
+                disabled={generating || noMessageCredits || noProjectSlots}
                 className="mt-5 inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[13px] font-medium text-primary-foreground disabled:opacity-50"
               >
                 {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}

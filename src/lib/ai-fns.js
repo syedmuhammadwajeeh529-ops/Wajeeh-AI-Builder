@@ -2,7 +2,10 @@ async function request(path, data) {
   const response = await fetch(path, {
     method: "POST",
     credentials: "include",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "Idempotency-Key": globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    },
     body: JSON.stringify(data ?? {}),
   });
   const result = await response.json().catch(() => ({}));

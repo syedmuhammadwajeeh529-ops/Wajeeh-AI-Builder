@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Cpu, FolderCode, LayoutDashboard, LogOut, Plus, Settings } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { cn } from "@/lib/utils";
+import { useCredits } from "@/lib/useCredits";
 
 const NAV = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -29,22 +30,8 @@ function Brand() {
 export default function AppShell({ children }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { user, logout } = useAuth();
-  const [credits, setCredits] = useState(null);
-  const loadCredits = useCallback(async () => {
-    try {
-      const response = await fetch("/api/credits/me", { credentials: "include" });
-      if (response.ok) setCredits(await response.json());
-    } catch {
-      // Credit display is informative; backend enforcement remains authoritative.
-    }
-  }, []);
+  const { credits } = useCredits();
   const isActive = (to) => (to === "/" ? pathname === "/" : pathname.startsWith(to));
-
-  useEffect(() => {
-    void loadCredits();
-    window.addEventListener("wajeeh:credits-updated", loadCredits);
-    return () => window.removeEventListener("wajeeh:credits-updated", loadCredits);
-  }, [loadCredits, pathname]);
 
   // Theme lives on the user profile; apply it as soon as the session resolves.
   useEffect(() => {

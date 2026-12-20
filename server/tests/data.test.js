@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assertUniqueProjectFilePath, normaliseProjectFilePath } from "../routes/data.js";
+import { assertUniqueProjectFilePath, normaliseProjectFilePath, validateProjectFileData } from "../routes/data.js";
 import { randomUUID } from "node:crypto";
 import { closeDatabasePool, getDatabasePool } from "../db.js";
 
@@ -68,4 +68,12 @@ test("project file path uniqueness is case-insensitive within one project", asyn
   } finally {
     connection.release();
   }
+});
+
+test("project source files are limited to 512 KB", () => {
+  assert.equal(validateProjectFileData({ path: "src/main.js", content: "ok" }).path, "src/main.js");
+  assert.throws(
+    () => validateProjectFileData({ path: "src/large.js", content: "x".repeat(512_001) }),
+    { code: "PROJECT_FILE_TOO_LARGE" },
+  );
 });

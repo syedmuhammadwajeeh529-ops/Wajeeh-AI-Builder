@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Cpu, Loader2, MessageCircle, Send, Sparkles } from "lucide-react";
+import { Cpu, Layers, Loader2, MessageCircle, Send, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { appData } from "@/api/appData";
 import { useAuth } from "@/lib/AuthContext";
 import IdeaInput from "@/components/new/IdeaInput";
-import StackSelector, { presetSelection } from "@/components/new/StackSelector";
+import StackSelector from "@/components/new/StackSelector";
 import GenerationProgress from "@/components/new/GenerationProgress";
 import StackBadge from "@/components/Projects/StackBedge";
 import { APP_TYPES, DEPLOYMENT_OPTIONS, PRESET_BY_KEY } from "@/lib/stackPreset";
@@ -149,13 +149,13 @@ function NewProjectPage() {
     setDiscussionInput("");
     setDiscussing(true);
     try {
-      const transcript = nextMessages.slice(-16).map((item) => `${item.role === "user" ? "Developer" : "Assistant"}: ${item.content}`).join("\\n\\n");
+      const transcript = nextMessages.slice(-16).map((item) => `${item.role === "user" ? "Developer" : "Assistant"}: ${item.content}`).join("\n\n");
       const result = await completeText({
         data: {
           providerKey: "gemini",
           model: "gemini-3.8-flash",
           system: "You are the Discuss mode assistant inside Wajeeh AI Builder. Help the developer explore, clarify and improve a software idea. Ask useful questions, explain trade-offs and identify missing requirements. This mode is discussion only: do not generate source files, code patches, project scaffolds or claim that anything has been built. Keep the conversation practical and concise.",
-          prompt: `PROJECT IDEA SO FAR:\\n${form.idea.trim() || "The developer has not written a project brief yet."}\\n\\nDISCUSSION\\n${transcript}\\n\\nRespond to the developer's latest message.`,
+          prompt: `PROJECT IDEA SO FAR:\n${form.idea.trim() || "The developer has not written a project brief yet."}\n\nDISCUSSION\n${transcript}\n\nRespond to the developer's latest message.`,
           maxChars: 7000,
         },
       });
@@ -308,8 +308,8 @@ function NewProjectPage() {
                 type="button"
                 disabled={!discussionMessages.length}
                 onClick={() => {
-                  const brief = discussionMessages.map((item) => `${item.role === "user" ? "Developer" : "Assistant"}: ${item.content}`).join("\\n\\n");
-                  setForm((previous) => ({ ...previous, idea: [previous.idea.trim(), brief].filter(Boolean).join("\\n\\n") }));
+                  const brief = discussionMessages.map((item) => `${item.role === "user" ? "Developer" : "Assistant"}: ${item.content}`).join("\n\n");
+                  setForm((previous) => ({ ...previous, idea: [previous.idea.trim(), brief].filter(Boolean).join("\n\n") }));
                   setPlan(null);
                   setCreationMode("plan");
                 }}

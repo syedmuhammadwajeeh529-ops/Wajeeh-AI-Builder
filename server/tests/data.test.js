@@ -4,7 +4,7 @@ import { normaliseProjectFilePath } from "../routes/data.js";
 
 test("normaliseProjectFilePath accepts safe relative project paths", () => {
   assert.equal(normaliseProjectFilePath("src/main.js"), "src/main.js");
-  assert.equal(normaliseProjectFilePath("src\\\\components\\\\App.jsx"), "src/components/App.jsx");
+  assert.equal(normaliseProjectFilePath(["src", "components", "App.jsx"].join(String.fromCharCode(92))), "src/components/App.jsx");
   assert.equal(normaliseProjectFilePath(".env.example"), ".env.example");
 });
 
@@ -13,7 +13,7 @@ test("normaliseProjectFilePath rejects traversal, absolute paths and protected f
     "../outside.js",
     "src/../../outside.js",
     "/etc/passwd",
-    "C:\\\\secret.txt",
+    ["C:", "secret.txt"].join(String.fromCharCode(92)),
     ".git/config",
     "src/node_modules/pkg/index.js",
     ".env",

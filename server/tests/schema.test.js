@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { randomUUID } from "node:crypto";
 import { closeDatabasePool, getDatabasePool } from "../db.js";
 
 test("MySQL migrations create the application and authentication schema", async (t) => {
@@ -35,6 +36,35 @@ test("ProjectFile paths have a database-enforced per-owner, per-project unique k
   );
   assert.equal(rows.length, 3, "Expected the unique key to contain owner, project, and normalized path columns");
   assert.ok(rows.every((row) => Number(row.NON_UNIQUE) === 0), "Expected a unique database index");
+});
+
+test("MySQL rejects case-insensitive duplicate ProjectFile paths", async (t) => {
+  const pool = getDatabasePool();
+  const ownerId = randomUUID();
+  const projectId = randomUUID();
+  const firstFileId = randomUUID();
+  const secondFileId = randomUUID();
+
+  t.after(async () => {
+    await pool.execute(
+      "DELETE FROM app_records WHERE owner_id = ? AND id IN (?, ?)",
+      [ownerId, firstFileId, secondFileId],
+    );
+    await closeDatabasePool();
+  });
+
+  await pool.execute(
+    "INSERT INTO app_records (id, entity, owner_id, project_id, data) VALUES (?, 'ProjectFile', ?, ?, CAST(? AS JSON))",
+    [firstFileId, ownerId, projectId, JSON.stringify({ path: "src/Main.js", content: "" })],
+  );
+
+  await assert.rejects(
+    pool.execute(
+      "INSERT INTO app_records (id, entity, owner_id, project_id, data) VALUES (?, 'ProjectFile', ?, ?, CAST(? AS JSON))",
+      [secondFileId, ownerId, projectId, JSON.stringify({ path: "SRC/main.JS", content: "" })],
+    ),
+    (error) => error.code === "ER_DUP_ENTRY",
+  );
 });
 
 test("Free plan limits match the confirmed product allowances", async (t) => {

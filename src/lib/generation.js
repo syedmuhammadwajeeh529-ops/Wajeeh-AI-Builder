@@ -102,7 +102,7 @@ export async function generateProjectContent({ project, plan, providerKey, model
   return { plan, files };
 }
 
-export async function persistGeneration({ project, plan, files, providerKey, model, durationMs, startedAt }) {
+export async function persistGeneration({ project, plan, files, providerKey, model, durationMs, startedAt, validationReport }) {
   await appData.entities.ProjectFile.deleteMany({ project_id: project.id });
   await appData.entities.ProjectFile.bulkCreate(
     files.map((file) => ({
@@ -119,7 +119,8 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
   const tags = (plan.tech_tags?.length ? plan.tech_tags : project.tech_tags) ?? [];
   const updated = await appData.entities.Project.update(project.id, {
     name: project.name,
-    status: "generated",
+    status: validationReport?.passed === false ? "needs_attention" : "generated",
+    validation_report: validationReport ?? null,
     architecture: plan.architecture,
     stack_label: plan.resolved_stack?.stack_label || project.stack_label,
     app_type: plan.resolved_stack?.app_type || project.app_type,
@@ -160,7 +161,8 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
     stack_label: project.stack_label || project.language || "",
     provider: providerKey || "gemini",
     model: model || "gemini-3.8-flash",
-    status: "success",
+    status: validationReport?.passed === false ? "needs_attention" : "success",
+    validation_report: validationReport ?? null,
     duration_ms: durationMs,
     files_count: files.length,
   });

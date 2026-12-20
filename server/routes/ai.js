@@ -82,6 +82,7 @@ export function normaliseFiles(rawFiles) {
     const segments = path.split("/");
     if (
       !path ||
+      path.length > 240 ||
       seen.has(path) ||
       /^[a-z]:/i.test(path) ||
       path.includes(String.fromCharCode(0)) ||
@@ -120,6 +121,21 @@ export function normaliseResolvedStack(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const resolved = Object.fromEntries(fields.map((key) => [key, String(raw[key] ?? "").trim().slice(0, 500)]));
   return fields.every((key) => resolved[key].length > 0) ? resolved : null;
+}
+
+export function normaliseChanges(rawChanges) {
+  const seen = new Set();
+  const changes = [];
+  for (const change of Array.isArray(rawChanges) ? rawChanges : []) {
+    const path = normaliseFiles([{ path: change?.path }])[0]?.path;
+    if (!path || seen.has(path)) continue;
+    const action = ["create", "update", "delete"].includes(change?.action) ? change.action : "update";
+    const content = typeof change?.content === "string" ? change.content : "";
+    if (action !== "delete" && !content.trim()) continue;
+    seen.add(path);
+    changes.push({ path, action, content });
+  }
+  return changes;
 }
 
 function parseBody(schema, request) {
@@ -223,13 +239,7 @@ router.post("/modify", async (request, response, next) => {
       responseFormat: "json",
       schema: MODIFY_SCHEMA,
     });
-    const changes = (Array.isArray(raw?.changes) ? raw.changes : [])
-      .map((change) => ({
-        path: String(change?.path ?? "").replace(/^\/+/, "").split("\\").join("/").trim(),
-        action: ["create", "update", "delete"].includes(change?.action) ? change.action : "update",
-        content: typeof change?.content === "string" ? change.content : "",
-      }))
-      .filter((change) => change.path && !change.path.split("/").includes(".."));
+    const changes = normaliseChanges(raw?.changes);
     return response.json({
       reply: String(raw?.reply ?? "No changes were proposed.").slice(0, 4000),
       changes,

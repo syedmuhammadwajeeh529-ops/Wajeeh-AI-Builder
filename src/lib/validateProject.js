@@ -61,7 +61,7 @@ export function validateGeneratedProject({ plan, files }) {
   ) manifests = ["package.json"];
 
   if (manifests.length) {
-    const manifestFound = [...pathSet].some((path) => manifests.some((name) => path.toLowerCase() === name || path.toLowerCase().endsWith(`/${name}`)));
+    const manifestFound = [...pathSet].some((path) => manifests.some((name) => path.toLowerCase() === name || path.toLowerCase().endsWith(`/${name}`) || (name.startsWith(".") && path.toLowerCase().endsWith(name))));
     add(
       "dependency-manifest",
       "Dependency manifest",

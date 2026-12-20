@@ -170,7 +170,7 @@ async function assertUniqueProjectFilePath(connection, data, ownerId, recordId =
   const [rows] = await connection.execute(
     `SELECT id FROM app_records
      WHERE entity = 'ProjectFile' AND owner_id = ? AND project_id = ?
-       AND JSON_UNQUOTE(JSON_EXTRACT(data, '$.path')) = ? AND id <> ?
+       AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(data, '$.path'))) = LOWER(?) AND id <> ?
      LIMIT 1`,
     [ownerId, String(data.project_id), String(data.path), String(recordId)],
   );

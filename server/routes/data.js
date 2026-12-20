@@ -398,7 +398,9 @@ router.post("/", async (request, response, next) => {
         await connection.beginTransaction();
         for (const row of rows) {
           const nextData = mergeRecordData(parseData(row.data), data);
+          if (entity === "ProjectFile") nextData.path = normaliseProjectFilePath(nextData.path);
           await assertProjectAccess(connection, entity, nextData, ownerId);
+          if (entity === "ProjectFile") await assertUniqueProjectFilePath(connection, nextData, ownerId, String(row.id));
           const projectId = entity === "Project" ? row.id : (nextData.project_id ? String(nextData.project_id) : null);
           await connection.execute(
             "UPDATE app_records SET project_id = ?, data = CAST(? AS JSON), updated_at = CURRENT_TIMESTAMP(3) WHERE entity = ? AND id = ? AND owner_id = ?",

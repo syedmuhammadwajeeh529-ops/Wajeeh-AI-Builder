@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { Router } from "express";
+import { consumeMessageCredit, refundMessageCredit } from "../credits.js";
 import { z, ZodError } from "zod";
 import { runCompletion } from "../../src/lib/ai/engine.server.js";
 import {
@@ -135,6 +137,20 @@ function parseBody(schema, request) {
   }
 }
 
+async function meteredCompletion(request, data, options) {
+  const suppliedKey = String(request.get("Idempotency-Key") || "").trim();
+  const idempotencyKey = suppliedKey && suppliedKey.length <= 128 ? suppliedKey : randomUUID();
+  await consumeMessageCredit(request.user.id, idempotencyKey);
+  try {
+    return await completion(data, options);
+  } catch (error) {
+    await refundMessageCredit(request.user.id, idempotencyKey).catch((refundError) => {
+      process.stderr.write(`Credit refund failed for user ${request.user.id}: ${refundError.message}\n`);
+    });
+    throw error;
+  }
+}
+
 async function completion(data, options) {
   return runCompletion({
     providerKey: data.providerKey,
@@ -147,7 +163,7 @@ async function completion(data, options) {
 router.post("/plan", async (request, response, next) => {
   try {
     const data = parseBody(planSchema, request);
-    const raw = await completion(data, {
+    const raw = await meteredCompletion(request, data, {
       system: PLANNER_SYSTEM,
       prompt: buildPlanPrompt(data),
       responseFormat: "json",
@@ -202,7 +218,7 @@ router.post("/files", async (request, response, next) => {
 router.post("/modify", async (request, response, next) => {
   try {
     const data = parseBody(modifySchema, request);
-    const raw = await completion(data, {
+    const raw = await meteredCompletion(request, data, {
       prompt: buildModifyPrompt(data),
       responseFormat: "json",
       schema: MODIFY_SCHEMA,
@@ -245,7 +261,7 @@ router.post("/test-provider", async (request, response) => {
 router.post("/complete-text", async (request, response, next) => {
   try {
     const data = parseBody(textSchema, request);
-    const result = await completion(data, {
+    const result = await meteredCompletion(request, data, {
       system: data.system,
       prompt: data.prompt,
       responseFormat: "text",

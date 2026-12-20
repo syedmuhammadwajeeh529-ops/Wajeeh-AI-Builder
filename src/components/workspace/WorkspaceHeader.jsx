@@ -4,6 +4,7 @@ import { ArrowLeft, Download, FileCode2, GitBranch, Loader2 } from "lucide-react
 import StackBadge from "@/components/Projects/StackBedge";
 import VersionHistoryDialog from "@/components/workspace/VersionHistoryDialog";
 import { formatDate } from "@/lib/format";
+import { useCredits } from "@/lib/useCredits";
 
 const STATUS = {
   generated: { label: "generated", cls: "border-success/30 bg-success/10 text-success" },
@@ -15,6 +16,8 @@ const STATUS = {
 
 export default function WorkspaceHeader({ project, onExport, exporting, fileCount }) {
   const status = STATUS[project?.status] ?? STATUS.draft;
+  const { credits } = useCredits();
+  const noZipDownloads = Boolean(credits && credits.zip_downloads.remaining <= 0);
   const [versionsOpen, setVersionsOpen] = useState(false);
 
   return (
@@ -59,7 +62,8 @@ export default function WorkspaceHeader({ project, onExport, exporting, fileCoun
         <button
           type="button"
           onClick={onExport}
-          disabled={exporting || !fileCount}
+          disabled={exporting || !fileCount || noZipDownloads}
+          title={noZipDownloads ? "Monthly ZIP download allowance exhausted" : "Export project as ZIP"}
           className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-2.5 text-[12px] font-medium text-primary-foreground disabled:opacity-50"
         >
           {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}

@@ -281,7 +281,7 @@ function NewProjectPage() {
       </div>
 
       {noMessageCredits && (
-        <div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-[11.5px] leading-5 text-foreground">
+        <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-[11.5px] leading-5 text-foreground">
           Your message balance is exhausted. You can keep editing your draft, but sending, planning and building are paused until the relevant balance resets.
           {credits?.daily.remaining <= 0 && credits?.daily.resets_at && <span className="ml-1 text-muted-foreground">Daily reset: {new Date(credits.daily.resets_at).toLocaleString()}.</span>}
           {credits?.monthly.remaining <= 0 && credits?.monthly.resets_at && <span className="ml-1 text-muted-foreground">Monthly reset: {new Date(credits.monthly.resets_at).toLocaleString()}.</span>}

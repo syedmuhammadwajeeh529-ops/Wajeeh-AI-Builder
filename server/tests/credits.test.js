@@ -49,7 +49,11 @@ test("message credits enforce the Free daily cap, idempotency and refunds", asyn
   assert.equal(summary.daily.used, 1);
   assert.equal(summary.monthly.used, 1);
 
-  for (let index = 1; index < 25; index += 1) {
+  await Promise.all(Array.from({ length: 5 }, () => consumeMessageCredit(userId, "credit-test-concurrent")));
+  summary = await getMessageCreditSummary(userId);
+  assert.equal(summary.daily.used, 2, "Concurrent retries with one key must charge once");
+
+  for (let index = 2; index < 25; index += 1) {
     await consumeMessageCredit(userId, `credit-test-${index}`);
   }
   summary = await getMessageCreditSummary(userId);

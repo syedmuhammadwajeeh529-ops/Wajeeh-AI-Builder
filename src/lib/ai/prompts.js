@@ -2,7 +2,7 @@
 // provider adapters so a different engine can reuse the exact same contracts.
 
 export const PLANNER_SYSTEM =
-  "You are the architecture engine of a multi-stack software generator. You design complete, runnable software projects. The user's requested technology stack is a hard constraint: you never substitute another language, framework or database for it, and you never default to React.";
+  "You are the architecture engine of a universal software generator. You design complete, runnable websites, applications, APIs, mobile and desktop software, and playable games. The user's requested technology stack is a hard constraint: you never substitute another language, framework or database for it, and you never default to React. Games must be real playable games, never marketing pages or static mockups.";
 
 export const PLAN_SCHEMA = {
   type: "object",
@@ -105,6 +105,9 @@ RULES
 - Plan every file required for a complete, runnable implementation. There is no fixed minimum or maximum file count. Include the entry point, source modules, dependency manifest (requirements.txt, package.json, pom.xml, *.csproj, composer.json, pubspec.yaml…), configuration, README.md, and any required tests, database schema/migrations, assets metadata, or deployment files. Keep the project appropriately scoped: do not omit necessary files to hit a target count, and do not create filler files.
 - Use real relative paths with forward slashes and correct extensions (e.g. src/main.py, app/routes.py, templates/index.html, styles/main.css).
 - Include frontend and backend files when the project has both, and schema/migration files when it uses a database.
+- For games, design a real playable core loop with controls, rules, game state, feedback, scoring/progression and clear win/lose or session-end conditions as appropriate. Never replace requested gameplay with a promotional landing page or a non-interactive mockup. Choose a suitable 2D/3D engine based on the genre and explicit constraints.
+- For native mobile and desktop apps, include the correct native project structure, manifests, entry point and exact SDK-based run/build instructions. Do not claim a browser iframe is a native preview.
+- For server-backed apps and APIs, include the server entry point, environment configuration, database schema/migrations and instructions to start the backend.
 - Never include lockfiles, node_modules, .git files or binary assets.
 - previewable must be true ONLY for a static web project whose index.html runs in a browser with no server or build step.
 - run_instructions: exact numbered shell commands to install dependencies and start the project on this stack.
@@ -132,6 +135,8 @@ ${list}
 RULES
 - Return complete, working file contents for every file listed above. No placeholders, no "// rest of the code", no "...", no omitted sections.
 - Follow the requested stack exactly: correct language syntax, framework conventions and file extensions.
+- For a game, implement the actual playable mechanics and interaction loop described by the plan. Do not produce a landing page in place of gameplay, and do not leave core controls or game state as placeholders.
+- For native mobile and desktop projects, generate the real platform project files and configuration, not a web page that merely imitates an app.
 - Keep everything internally consistent: imports point at files in the planned list, function and route names match across files, the frontend calls the backend routes that actually exist.
 - Include the validation, error handling and configuration a real project needs.
 - If a value must be supplied by the developer (a secret, a connection string), read it from an environment variable and document it in the file.

@@ -129,6 +129,13 @@ export default function AppShell({ children }) {
             <div className="flex items-center gap-2">
               {credits && (
                 <div className="hidden items-center gap-2 rounded-md border border-border bg-card px-2.5 py-1 font-mono text-[10px] text-muted-foreground sm:flex" title="Remaining AI message credits">
+                  {credits.projects && (
+                    <>
+                      <span className="text-foreground">{credits.projects.remaining}/{credits.projects.limit}</span>
+                      <span>projects</span>
+                      <span className="text-border">·</span>
+                    </>
+                  )}
                   <span className="text-foreground">{credits.daily.remaining}/{credits.daily.limit}</span>
                   <span>daily</span>
                   <span className="text-border">·</span>

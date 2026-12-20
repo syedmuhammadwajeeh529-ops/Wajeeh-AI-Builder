@@ -80,6 +80,7 @@ test("normaliseChanges rejects unsafe paths and empty writes", () => {
     { path: "README.md", action: "delete", content: "" },
   ]), [
     { path: "src/main.js", action: "update", content: "export const ready = true;" },
+    { path: ".env.example", action: "create", content: "API_KEY=replace-me" },
     { path: "README.md", action: "delete", content: "" },
   ]);
 });

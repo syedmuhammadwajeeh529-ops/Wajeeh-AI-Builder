@@ -30,7 +30,7 @@ export default function PreviewPane({ project, files }) {
   const [nonce, setNonce] = useState(0);
   const [loading, setLoading] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
-  const html = useMemo(() => buildPreviewHtml(files), [files]);
+  const html = useMemo(() => (project?.previewable ? buildPreviewHtml(files) : null), [files, project?.previewable]);
 
   const refresh = () => {
     setLoading(true);
@@ -51,8 +51,7 @@ export default function PreviewPane({ project, files }) {
       <div className="flex items-start gap-2 rounded-md border border-violet/30 bg-violet/5 px-3 py-2.5">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-violet" />
         <p className="text-[12px] leading-5 text-muted-foreground">
-          This project runs outside the browser, so it can't be previewed here. Download it or follow the steps below
-          on your machine — everything needed is in the generated files.
+          This project needs a server, build tool, native SDK or desktop runtime that is not available in the static browser preview. Follow the run instructions below to launch it in the correct environment.
         </p>
       </div>
 

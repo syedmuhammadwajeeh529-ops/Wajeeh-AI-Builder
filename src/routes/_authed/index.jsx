@@ -7,6 +7,7 @@ import HeroBanner from "@/components/dashboard/HeroBanner";
 import MetricStrip from "@/components/dashboard/MatricStrip";
 import ProviderPanel from "@/components/dashboard/ProviderPanel";
 import ProjectCard from "@/components/Projects/ProjectCard";
+import { useCredits } from "@/lib/useCredits";
 
 export const Route = createFileRoute("/_authed/")({
   head: () => ({ meta: [{ title: "Dashboard · builder.wajeehcode.com" }] }),
@@ -15,9 +16,10 @@ export const Route = createFileRoute("/_authed/")({
 
 function DashboardPage() {
   const { user } = useAuth();
+  const { credits } = useCredits();
   const navigate = useNavigate();
   const [projects, setProjects] = useState([]);
-  const [stats, setStats] = useState({ total: 0, stacks: 0, calls: 0, exports: 0 });
+  const [stats, setStats] = useState({ total: 0, stacks: 0, calls: 0 });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -36,7 +38,6 @@ function DashboardPage() {
           total,
           stacks: new Set(items.flatMap((project) => project.tech_tags ?? [])).size,
           calls,
-          exports: Number(window.localStorage.getItem("wajeei:exports") || 0),
         });
       } catch {
         /* the dashboard still renders with zeroed metrics */
@@ -54,7 +55,7 @@ function DashboardPage() {
     { label: "Total projects", value: stats.total, hint: "in your workspace", icon: FolderCode },
     { label: "Active stacks", value: stats.stacks, hint: "technologies in use", icon: Layers },
     { label: "AI generation calls", value: stats.calls, hint: "completed generations", icon: Wand2 },
-    { label: "Exported ZIPs", value: stats.exports, hint: "downloads on this device", icon: Download },
+    { label: "Exported ZIPs", value: credits?.zip_downloads?.used ?? 0, hint: "this month", icon: Download },
   ];
 
   return (

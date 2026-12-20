@@ -86,7 +86,7 @@ export default function PreviewPane({ project, files }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center justify-between border-b border-border bg-card/30 px-3 py-1.5">
         <p className="font-mono text-[10.5px] text-muted-foreground">
-          {html ? "live browser preview" : "preview unavailable for this stack"}
+          {html ? "sandboxed static browser preview" : "preview unavailable for this runtime"}
         </p>
         <div className="flex items-center gap-1">
           <button

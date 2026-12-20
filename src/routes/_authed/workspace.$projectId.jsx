@@ -14,6 +14,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { applyFileChanges, exportProjectZip, loadProjectFiles, recordVersion } from "@/lib/projectData";
 import { selectFileContext } from "@/lib/ai/context";
 import { modifyProjectFiles } from "@/lib/ai-fns";
+import { validateGeneratedProject } from "@/lib/validateProject";
 import { stackBrief } from "@/lib/stackPreset";
 import { detectLanguage } from "@/lib/languages";
 import { baseName } from "@/lib/tree";
@@ -124,7 +125,9 @@ function WorkspacePage() {
     setSaving(true);
     try {
       await appData.entities.ProjectFile.update(file.id, { content, size: content.length });
-      setFiles((previous) => previous.map((item) => (item.id === file.id ? { ...item, content, size: content.length } : item)));
+      const nextFiles = files.map((item) => (item.id === file.id ? { ...item, content, size: content.length } : item));
+      setFiles(nextFiles);
+      await refreshValidation(nextFiles);
       setDrafts((previous) => {
         const next = { ...previous };
         delete next[activePath];
@@ -142,6 +145,23 @@ function WorkspacePage() {
     const list = await loadProjectFiles(projectId);
     setFiles(list);
     return list;
+  };
+
+  const refreshValidation = async (nextFiles) => {
+    if (!project) return null;
+    const report = validateGeneratedProject({
+      plan: {
+        files: nextFiles.map((file) => ({ path: file.path })),
+        resolved_stack: project,
+        previewable: project.previewable,
+        run_instructions: project.run_instructions,
+      },
+      files: nextFiles,
+    });
+    const status = report.passed ? "generated" : "needs_attention";
+    await appData.entities.Project.update(project.id, { status, validation_report: report });
+    setProject((previous) => previous ? { ...previous, status, validation_report: report } : previous);
+    return report;
   };
 
   const submitDialog = async (rawValue) => {
@@ -324,6 +344,7 @@ function WorkspacePage() {
         previous.map((message) => (message.id === pending.messageId ? { ...message, status: "applied" } : message)),
       );
       const refreshed = await refreshFiles();
+      await refreshValidation(refreshed);
       setDrafts({});
       setTabs((previous) => previous.filter((path) => refreshed.some((file) => file.path === path)));
       setActivePath((previous) =>

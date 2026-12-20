@@ -72,7 +72,11 @@ test("normaliseChanges rejects unsafe paths and empty writes", () => {
     { path: "C:/outside.js", action: "create", content: "unsafe" },
     { path: ".git/config", action: "create", content: "unsafe" },
     { path: "node_modules/pkg/index.js", action: "create", content: "unsafe" },
+    { path: ".env", action: "create", content: "SECRET=bad" },
+    { path: ".env.production", action: "create", content: "SECRET=bad" },
+    { path: ".env.example", action: "create", content: "API_KEY=replace-me" },
     { path: "src/empty.js", action: "create", content: "   " },
+    { path: ".env.example", action: "create", content: "API_KEY=replace-me" },
     { path: "README.md", action: "delete", content: "" },
   ]), [
     { path: "src/main.js", action: "update", content: "export const ready = true;" },

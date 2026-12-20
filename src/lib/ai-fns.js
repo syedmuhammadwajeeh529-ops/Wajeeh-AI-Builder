@@ -12,11 +12,12 @@ async function request(path, data) {
     body: JSON.stringify(payload),
   });
   const result = await response.json().catch(() => ({}));
-  if (response.ok && typeof window !== "undefined") window.dispatchEvent(new Event("wajeeh:credits-updated"));
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("wajeeh:credits-updated"));
   if (!response.ok) {
     const error = new Error(result.error || "The AI request failed");
     error.status = response.status;
     error.code = result.code;
+    error.details = result.details;
     throw error;
   }
   return result;

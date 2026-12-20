@@ -21,18 +21,18 @@ export const Route = createFileRoute("/_authed/new")({
 });
 
 const INITIAL = {
-  mode: "preset",
-  presetKey: "fastapi",
+  mode: "auto",
+  presetKey: "",
   idea: "",
   name: "",
   description: "",
-  app_type: "REST API",
+  app_type: "",
   deployment: "No preference",
-  language: "Python",
-  framework: "FastAPI",
-  frontend: "None (API)",
-  backend: "FastAPI",
-  database: "PostgreSQL",
+  language: "",
+  framework: "",
+  frontend: "",
+  backend: "",
+  database: "",
   auth_system: "",
   styling: "",
   custom_stack: "",
@@ -78,6 +78,7 @@ function NewProjectPage() {
   };
 
   const tags = useMemo(() => {
+    if (form.mode === "auto") return [];
     if (form.mode === "preset") return PRESET_BY_KEY[form.presetKey]?.tags ?? [];
     return [form.language, form.framework, form.frontend, form.backend, form.database]
       .filter((value) => value && value.trim())
@@ -85,6 +86,7 @@ function NewProjectPage() {
   }, [form]);
 
   const stackLabel = useMemo(() => {
+    if (form.mode === "auto") return "Automatic stack selection";
     if (form.mode === "preset") return PRESET_BY_KEY[form.presetKey]?.label ?? "Custom stack";
     const parts = [form.language, form.framework, form.frontend, form.backend, form.database].filter(
       (value) => value && value.trim(),
@@ -107,7 +109,7 @@ function NewProjectPage() {
     setGenerating(true);
     setProgress({ phase: "planning", message: "Designing your architecture and file plan…", percent: 6 });
     try {
-      const stack = stackBrief({ ...form, stack_label: stackLabel });
+      const stack = stackBrief({ ...form, stack_label: form.mode === "auto" ? "" : stackLabel });
       const result = await planProject({
         data: {
           idea: form.idea.trim(),
@@ -142,17 +144,17 @@ function NewProjectPage() {
       description: form.description.trim() || form.idea.trim().slice(0, 200),
       idea: form.idea.trim(),
       stack_mode: form.mode,
-      stack_label: stackLabel,
-      tech_tags: tags,
-      app_type: form.app_type,
-      language: form.language,
-      framework: form.framework,
-      frontend: form.frontend,
-      backend: form.backend,
-      database: form.database,
-      auth_system: form.auth_system,
-      styling: form.styling,
-      deployment: form.deployment,
+      stack_label: plan.resolved_stack?.stack_label || stackLabel,
+      tech_tags: plan.tech_tags?.length ? plan.tech_tags : tags,
+      app_type: plan.resolved_stack?.app_type || form.app_type,
+      language: plan.resolved_stack?.language || form.language,
+      framework: plan.resolved_stack?.framework || form.framework,
+      frontend: plan.resolved_stack?.frontend || form.frontend,
+      backend: plan.resolved_stack?.backend || form.backend,
+      database: plan.resolved_stack?.database || form.database,
+      auth_system: plan.resolved_stack?.auth_system || form.auth_system,
+      styling: plan.resolved_stack?.styling || form.styling,
+      deployment: plan.resolved_stack?.deployment || form.deployment,
       custom_stack: form.custom_stack,
       status: "generating",
       ai_provider: "gemini",

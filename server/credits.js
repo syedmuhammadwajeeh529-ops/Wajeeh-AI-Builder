@@ -26,7 +26,7 @@ async function getPlan(connection, userId) {
   // Serialise lazy subscription creation and all per-user credit operations.
   await connection.execute("SELECT id FROM users WHERE id = ? FOR UPDATE", [userId]);
   const [subscriptions] = await connection.execute(
-    `SELECT p.id, p.code, p.name, p.daily_message_limit, p.monthly_message_credits, p.monthly_integration_credits, p.monthly_zip_downloads
+    `SELECT p.id, p.code, p.name, p.daily_message_limit, p.monthly_message_credits, p.monthly_integration_credits, p.monthly_zip_downloads, p.active_project_limit
      FROM user_subscriptions s
      INNER JOIN subscription_plans p ON p.id = s.plan_id
      WHERE s.user_id = ? AND s.status = 'active'
@@ -40,7 +40,7 @@ async function getPlan(connection, userId) {
   // New accounts may have been created after the plan migration. Assign Free
   // lazily, inside the same transaction, instead of leaving them unmetered.
   const [freePlans] = await connection.execute(
-    "SELECT id, code, name, daily_message_limit, monthly_message_credits, monthly_integration_credits, monthly_zip_downloads FROM subscription_plans WHERE code = 'free' AND is_active = TRUE LIMIT 1",
+    "SELECT id, code, name, daily_message_limit, monthly_message_credits, monthly_integration_credits, monthly_zip_downloads, active_project_limit FROM subscription_plans WHERE code = 'free' AND is_active = TRUE LIMIT 1",
   );
   if (!freePlans[0]) {
     const error = new Error("The Free subscription plan is not configured.");
@@ -114,9 +114,19 @@ export async function getMessageCreditSummary(userId) {
     const monthly = await ensureCreditPeriod(connection, String(userId), "message", period, Number(plan.monthly_message_credits));
     const dailyUsed = await ensureDailyUsage(connection, String(userId), period.today);
     const zip = await ensureZipPeriod(connection, String(userId), period, Number(plan.monthly_zip_downloads ?? 50));
+    const [projectCounts] = await connection.execute(
+      "SELECT COUNT(*) AS total FROM app_records WHERE entity = 'Project' AND owner_id = ?",
+      [String(userId)],
+    );
+    const activeProjects = Number(projectCounts[0]?.total ?? 0);
     await connection.commit();
     return {
       ...snapshot(plan, monthly, dailyUsed, period),
+      projects: {
+        limit: Number(plan.active_project_limit ?? 25),
+        active: activeProjects,
+        remaining: Math.max(0, Number(plan.active_project_limit ?? 25) - activeProjects),
+      },
       zip_downloads: {
         limit: Number(zip.granted_downloads),
         used: Number(zip.used_downloads),

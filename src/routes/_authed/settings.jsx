@@ -6,7 +6,7 @@ import SettingsDefaults from "@/components/settings/SettingsDefaults";
 import SettingsAccount from "@/components/settings/SettingsAccount";
 
 export const Route = createFileRoute("/_authed/settings")({
-  head: () => ({ meta: [{ title: "Settings · builder.wajeehcode.com" }] }),
+  head: () => ({ meta: [{ title: "Settings · aibuilder.wajeeh-codes.com" }] }),
   component: SettingsPage,
 });
 

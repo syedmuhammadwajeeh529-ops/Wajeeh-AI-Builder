@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Cpu, Loader2, Sparkles } from "lucide-react";
+import { Cpu, Loader2, MessageCircle, Send, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { appData } from "@/api/appData";
 import { useAuth } from "@/lib/AuthContext";
@@ -10,7 +10,7 @@ import GenerationProgress from "@/components/new/GenerationProgress";
 import StackBadge from "@/components/Projects/StackBedge";
 import { APP_TYPES, DEPLOYMENT_OPTIONS, PRESET_BY_KEY } from "@/lib/stackPreset";
 import { generateProjectContent, persistGeneration, recordGenerationFailure } from "@/lib/generation";
-import { planProject } from "@/lib/ai-fns";
+import { completeText, planProject } from "@/lib/ai-fns";
 import { stackBrief } from "@/lib/stackPreset";
 import { getProvider } from "@/lib/ai/providers";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -52,6 +52,10 @@ function NewProjectPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [form, setForm] = useState(INITIAL);
+  const [creationMode, setCreationMode] = useState("plan");
+  const [discussionMessages, setDiscussionMessages] = useState([]);
+  const [discussionInput, setDiscussionInput] = useState("");
+  const [discussing, setDiscussing] = useState(false);
   const [provider] = useState({ key: "gemini", model: "gemini-3.8-flash", baseUrl: "" });
   const [plan, setPlan] = useState(null);
   const [generating, setGenerating] = useState(false);
@@ -123,6 +127,7 @@ function NewProjectPage() {
         throw new Error("The AI did not return a usable file plan. Please refine your description and try again.");
       }
       setPlan(result.plan);
+      setCreationMode("build");
       setProgress({
         phase: "planned",
         message: `Plan ready: ${result.plan.files.length} files to review`,
@@ -133,6 +138,32 @@ function NewProjectPage() {
       setError(planningError?.message ?? "Planning failed. Please try again.");
     } finally {
       setGenerating(false);
+    }
+  };
+
+  const handleDiscuss = async () => {
+    const message = discussionInput.trim();
+    if (!message || discussing) return;
+    const nextMessages = [...discussionMessages, { role: "user", content: message }];
+    setDiscussionMessages(nextMessages);
+    setDiscussionInput("");
+    setDiscussing(true);
+    try {
+      const transcript = nextMessages.slice(-16).map((item) => `${item.role === "user" ? "Developer" : "Assistant"}: ${item.content}`).join("\\n\\n");
+      const result = await completeText({
+        data: {
+          providerKey: "gemini",
+          model: "gemini-3.8-flash",
+          system: "You are the Discuss mode assistant inside Wajeeh AI Builder. Help the developer explore, clarify and improve a software idea. Ask useful questions, explain trade-offs and identify missing requirements. This mode is discussion only: do not generate source files, code patches, project scaffolds or claim that anything has been built. Keep the conversation practical and concise.",
+          prompt: `PROJECT IDEA SO FAR:\\n${form.idea.trim() || "The developer has not written a project brief yet."}\\n\\nDISCUSSION\\n${transcript}\\n\\nRespond to the developer's latest message.`,
+          maxChars: 7000,
+        },
+      });
+      setDiscussionMessages([...nextMessages, { role: "assistant", content: result.text || "I could not produce a response. Please try again." }]);
+    } catch (discussionError) {
+      setDiscussionMessages([...nextMessages, { role: "assistant", content: `I couldn't complete that response: ${discussionError?.message ?? "Unknown error"}` }]);
+    } finally {
+      setDiscussing(false);
     }
   };
 
@@ -222,6 +253,126 @@ function NewProjectPage() {
         </p>
       </div>
 
+      <div className="flex flex-wrap gap-1 rounded-lg border border-border bg-card p-1">
+        {[
+          { id: "discuss", label: "Discuss", detail: "Explore the idea", icon: MessageCircle },
+          { id: "plan", label: "Plan", detail: "Design the architecture", icon: Layers },
+          { id: "build", label: "Build", detail: "Generate approved files", icon: Sparkles },
+        ].map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setCreationMode(item.id)}
+            className={`flex min-w-0 flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-left transition-colors ${creationMode === item.id ? "bg-secondary text-foreground" : "text-muted-foreground hover:bg-secondary/60"}`}
+          >
+            <item.icon className="h-4 w-4 shrink-0" />
+            <span className="min-w-0">
+              <span className="block text-[12px] font-medium">{item.label}</span>
+              <span className="hidden text-[10px] sm:block">{item.detail}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {creationMode === "discuss" && (
+        <section className="flex min-h-[65vh] flex-col rounded-lg border border-border bg-card">
+          <div className="border-b border-border px-4 py-3">
+            <h2 className="flex items-center gap-2 text-[14px] font-medium text-foreground"><MessageCircle className="h-4 w-4 text-primary" /> Discuss your idea</h2>
+            <p className="mt-1 text-[11.5px] text-muted-foreground">Explore requirements and decisions. Discuss mode does not create or modify project files.</p>
+          </div>
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+            {discussionMessages.length === 0 ? (
+              <div className="mx-auto mt-10 max-w-lg rounded-lg border border-dashed border-border p-6 text-center">
+                <p className="text-[13px] font-medium text-foreground">Start with a question or rough idea</p>
+                <p className="mt-1 text-[12px] leading-5 text-muted-foreground">Ask about features, architecture, users, data, platforms or trade-offs before planning anything.</p>
+              </div>
+            ) : discussionMessages.map((item, index) => (
+              <div key={index} className={`max-w-[85%] rounded-lg px-3 py-2.5 text-[12.5px] leading-6 whitespace-pre-wrap ${item.role === "user" ? "ml-auto bg-primary/10 text-foreground" : "mr-auto border border-border bg-background text-foreground"}`}>
+                <p className="mb-1 font-mono text-[9px] uppercase tracking-wider text-muted-foreground">{item.role === "user" ? "You" : "Builder assistant"}</p>
+                {item.content}
+              </div>
+            ))}
+            {discussing && <p className="text-[11px] text-muted-foreground">Thinking through your idea…</p>}
+          </div>
+          <div className="border-t border-border p-3">
+            <textarea
+              value={discussionInput}
+              onChange={(event) => setDiscussionInput(event.target.value)}
+              onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void handleDiscuss(); } }}
+              rows={3}
+              placeholder="Ask a question or add more detail…"
+              className="w-full resize-y rounded-md border border-border bg-background px-3 py-2 text-[12.5px] leading-5 text-foreground placeholder:text-muted-foreground focus:border-primary/50 focus:outline-none"
+            />
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                disabled={!discussionMessages.length}
+                onClick={() => {
+                  const brief = discussionMessages.map((item) => `${item.role === "user" ? "Developer" : "Assistant"}: ${item.content}`).join("\\n\\n");
+                  setForm((previous) => ({ ...previous, idea: [previous.idea.trim(), brief].filter(Boolean).join("\\n\\n") }));
+                  setPlan(null);
+                  setCreationMode("plan");
+                }}
+                className="text-[11px] text-muted-foreground underline disabled:opacity-40"
+              >
+                Use discussion as project brief
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDiscuss()}
+                disabled={discussing || !discussionInput.trim()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground disabled:opacity-50"
+              >
+                {discussing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                Send
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {creationMode === "build" && (
+        <section className="rounded-lg border border-border bg-card p-5">
+          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Build approval</p>
+          {plan ? (
+            <>
+              <h2 className="mt-1 text-[17px] font-semibold text-foreground">Review the approved architecture</h2>
+              <p className="mt-2 text-[12px] leading-6 text-muted-foreground">{plan.architecture}</p>
+              <div className="mt-4 rounded-md border border-border bg-background/60 p-3">
+                <p className="font-mono text-[10px] uppercase text-muted-foreground">Resolved stack</p>
+                <p className="mt-1 text-[13px] font-medium text-foreground">{plan.resolved_stack?.stack_label}</p>
+                <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {["app_type", "language", "framework", "frontend", "backend", "database", "auth_system", "styling", "deployment"].map((key) => (
+                    <p key={key} className="text-[11px] text-muted-foreground"><span className="capitalize">{key.replaceAll("_", " ")}:</span> <span className="text-foreground">{plan.resolved_stack?.[key]}</span></p>
+                  ))}
+                </div>
+              </div>
+              <p className="mt-3 text-[12px] text-muted-foreground">{plan.files.length} files are planned. No files are generated until you approve this step.</p>
+              {plan.assumptions && <p className="mt-2 whitespace-pre-wrap text-[11.5px] leading-5 text-muted-foreground">Assumptions: {plan.assumptions}</p>}
+              {plan.incompatibilities && <p className="mt-2 whitespace-pre-wrap text-[11.5px] leading-5 text-destructive">Compatibility notes: {plan.incompatibilities}</p>}
+              <button
+                type="button"
+                onClick={handleApprove}
+                disabled={generating}
+                className="mt-5 inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-[13px] font-medium text-primary-foreground disabled:opacity-50"
+              >
+                {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                {generating ? "Building…" : "Approve plan & build project"}
+              </button>
+              {error && <p className="mt-3 text-[12px] text-destructive">{error}</p>}
+              {generating && <div className="mt-4"><GenerationProgress progress={progress} error={error} /></div>}
+            </>
+          ) : (
+            <>
+              <h2 className="mt-1 text-[17px] font-semibold text-foreground">A plan is needed before building</h2>
+              <p className="mt-2 text-[12px] leading-5 text-muted-foreground">Switch to Plan, describe your project and review the architecture. Build becomes available after the planner returns a complete plan.</p>
+              <button type="button" onClick={() => setCreationMode("plan")} className="mt-4 h-9 rounded-md bg-primary px-3 text-[12px] font-medium text-primary-foreground">Go to Plan</button>
+            </>
+          )}
+        </section>
+      )}
+
+      {creationMode === "plan" && (
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-5">
           <IdeaInput value={form.idea} onChange={(idea) => patch({ idea })} />
@@ -336,12 +487,12 @@ function NewProjectPage() {
 
             <button
               type="button"
-              onClick={plan ? handleApprove : handleGenerate}
+              onClick={() => plan ? setCreationMode("build") : handleGenerate()}
               disabled={generating}
               className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-primary text-[13px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
             >
               {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-              {generating ? "Working…" : plan ? "Approve plan & generate" : "Create plan"}
+              {generating ? "Planning…" : plan ? "Continue to Build" : "Create plan"}
             </button>
 
             {error && !generating && (
@@ -380,6 +531,7 @@ function NewProjectPage() {
           )}
         </aside>
       </div>
+      )}
     </div>
   );
 }

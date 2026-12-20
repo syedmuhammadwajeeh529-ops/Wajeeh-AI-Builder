@@ -1,0 +1,235 @@
+import { randomUUID } from "node:crypto";
+import { getDatabasePool } from "./db.js";
+
+const utcDate = (date) => date.toISOString().slice(0, 10);
+
+export function getUtcCreditPeriods(now = new Date()) {
+  const today = utcDate(now);
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
+  const nextMonth = new Date(Date.UTC(year, month, 1));
+  const monthEnd = utcDate(new Date(nextMonth.getTime() - 24 * 60 * 60 * 1000));
+  return { today, monthStart, monthEnd };
+}
+
+function creditError(message, code, details = {}) {
+  const error = new Error(message);
+  error.status = 429;
+  error.code = code;
+  error.details = details;
+  return error;
+}
+
+async function getPlan(connection, userId) {
+  const [subscriptions] = await connection.execute(
+    `SELECT p.id, p.code, p.name, p.daily_message_limit, p.monthly_message_credits, p.monthly_integration_credits
+     FROM user_subscriptions s
+     INNER JOIN subscription_plans p ON p.id = s.plan_id
+     WHERE s.user_id = ? AND s.status = 'active'
+       AND s.starts_at <= CURRENT_TIMESTAMP(3)
+       AND (s.ends_at IS NULL OR s.ends_at > CURRENT_TIMESTAMP(3))
+     ORDER BY s.starts_at DESC LIMIT 1 FOR UPDATE`,
+    [userId],
+  );
+  if (subscriptions[0]) return subscriptions[0];
+
+  // New accounts may have been created after the plan migration. Assign Free
+  // lazily, inside the same transaction, instead of leaving them unmetered.
+  const [freePlans] = await connection.execute(
+    "SELECT id, code, name, daily_message_limit, monthly_message_credits, monthly_integration_credits FROM subscription_plans WHERE code = 'free' AND is_active = TRUE LIMIT 1",
+  );
+  if (!freePlans[0]) {
+    const error = new Error("The Free subscription plan is not configured.");
+    error.status = 503;
+    error.code = "SUBSCRIPTION_PLAN_MISSING";
+    throw error;
+  }
+  await connection.execute(
+    "INSERT INTO user_subscriptions (id, user_id, plan_id, status) VALUES (?, ?, ?, 'active')",
+    [randomUUID(), userId, freePlans[0].id],
+  );
+  return freePlans[0];
+}
+
+async function ensureCreditPeriod(connection, userId, creditType, period, grantedCredits) {
+  await connection.execute(
+    `INSERT IGNORE INTO user_credit_periods
+      (user_id, credit_type, period_start, period_end, granted_credits, used_credits)
+     VALUES (?, ?, ?, ?, ?, 0)`,
+    [userId, creditType, period.monthStart, period.monthEnd, grantedCredits],
+  );
+  const [rows] = await connection.execute(
+    `SELECT period_start, period_end, granted_credits, used_credits
+     FROM user_credit_periods
+     WHERE user_id = ? AND credit_type = ? AND period_start = ?
+     FOR UPDATE`,
+    [userId, creditType, period.monthStart],
+  );
+  return rows[0];
+}
+
+async function ensureDailyUsage(connection, userId, today) {
+  await connection.execute(
+    "INSERT IGNORE INTO daily_message_usage (user_id, usage_date, messages_used) VALUES (?, ?, 0)",
+    [userId, today],
+  );
+  const [rows] = await connection.execute(
+    "SELECT messages_used FROM daily_message_usage WHERE user_id = ? AND usage_date = ? FOR UPDATE",
+    [userId, today],
+  );
+  return Number(rows[0]?.messages_used ?? 0);
+}
+
+function snapshot(plan, monthly, dailyUsed) {
+  const monthlyUsed = Number(monthly.used_credits);
+  const monthlyGranted = Number(monthly.granted_credits);
+  return {
+    plan: plan.code,
+    daily: {
+      limit: Number(plan.daily_message_limit),
+      used: dailyUsed,
+      remaining: Math.max(0, Number(plan.daily_message_limit) - dailyUsed),
+      resets_at: "00:00 UTC",
+    },
+    monthly: {
+      limit: monthlyGranted,
+      used: monthlyUsed,
+      remaining: Math.max(0, monthlyGranted - monthlyUsed),
+      resets_at: monthly.period_end,
+    },
+  };
+}
+
+export async function getMessageCreditSummary(userId) {
+  const pool = getDatabasePool();
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const plan = await getPlan(connection, String(userId));
+    const period = getUtcCreditPeriods();
+    const monthly = await ensureCreditPeriod(connection, String(userId), "message", period, Number(plan.monthly_message_credits));
+    const dailyUsed = await ensureDailyUsage(connection, String(userId), period.today);
+    await connection.commit();
+    return snapshot(plan, monthly, dailyUsed);
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
+export async function consumeMessageCredit(userId, idempotencyKey = randomUUID()) {
+  const ownerId = String(userId);
+  const key = String(idempotencyKey).slice(0, 128);
+  if (!key) throw new Error("A credit idempotency key is required.");
+  const pool = getDatabasePool();
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [existing] = await connection.execute(
+      "SELECT id FROM credit_ledger WHERE user_id = ? AND idempotency_key = ? AND entry_type = 'consume' LIMIT 1",
+      [ownerId, key],
+    );
+    const plan = await getPlan(connection, ownerId);
+    const period = getUtcCreditPeriods();
+    const monthly = await ensureCreditPeriod(connection, ownerId, "message", period, Number(plan.monthly_message_credits));
+    const dailyUsed = await ensureDailyUsage(connection, ownerId, period.today);
+    if (existing.length) {
+      await connection.commit();
+      return { ...snapshot(plan, monthly, dailyUsed), already_consumed: true };
+    }
+
+    if (dailyUsed >= Number(plan.daily_message_limit)) {
+      throw creditError("Your daily message limit has been reached. You can send more messages after the daily reset.", "DAILY_MESSAGE_LIMIT_REACHED", snapshot(plan, monthly, dailyUsed));
+    }
+    if (Number(monthly.used_credits) >= Number(monthly.granted_credits)) {
+      throw creditError("Your monthly message credits have been used. Your balance resets at the start of the next billing month.", "MONTHLY_MESSAGE_CREDITS_EXHAUSTED", snapshot(plan, monthly, dailyUsed));
+    }
+
+    await connection.execute(
+      "UPDATE user_credit_periods SET used_credits = used_credits + 1 WHERE user_id = ? AND credit_type = 'message' AND period_start = ?",
+      [ownerId, period.monthStart],
+    );
+    await connection.execute(
+      "UPDATE daily_message_usage SET messages_used = messages_used + 1 WHERE user_id = ? AND usage_date = ?",
+      [ownerId, period.today],
+    );
+    const balanceAfter = Number(monthly.granted_credits) - Number(monthly.used_credits) - 1;
+    await connection.execute(
+      `INSERT INTO credit_ledger
+        (id, user_id, credit_type, period_start, entry_type, amount, balance_after, idempotency_key, reference_type, reference_id, metadata)
+       VALUES (?, ?, 'message', ?, 'consume', -1, ?, ?, 'ai_message', ?, CAST(? AS JSON))`,
+      [randomUUID(), ownerId, period.monthStart, balanceAfter, key, key, JSON.stringify({ usage_date: period.today })],
+    );
+    await connection.commit();
+    return {
+      ...snapshot(plan, { ...monthly, used_credits: Number(monthly.used_credits) + 1 }, dailyUsed + 1),
+      already_consumed: false,
+    };
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
+export async function refundMessageCredit(userId, idempotencyKey) {
+  const ownerId = String(userId);
+  const key = String(idempotencyKey).slice(0, 128);
+  const refundKey = `refund:${key}`.slice(0, 128);
+  const pool = getDatabasePool();
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [refunds] = await connection.execute(
+      "SELECT id FROM credit_ledger WHERE user_id = ? AND idempotency_key = ? LIMIT 1",
+      [ownerId, refundKey],
+    );
+    if (refunds.length) {
+      await connection.commit();
+      return { refunded: false, already_refunded: true };
+    }
+    const [charges] = await connection.execute(
+      "SELECT period_start, metadata FROM credit_ledger WHERE user_id = ? AND idempotency_key = ? AND entry_type = 'consume' LIMIT 1 FOR UPDATE",
+      [ownerId, key],
+    );
+    if (!charges.length) {
+      await connection.commit();
+      return { refunded: false, reason: "charge_not_found" };
+    }
+    const metadata = typeof charges[0].metadata === "string" ? JSON.parse(charges[0].metadata) : charges[0].metadata;
+    const usageDate = metadata?.usage_date;
+    const periodStart = charges[0].period_start;
+    await connection.execute(
+      "UPDATE user_credit_periods SET used_credits = GREATEST(used_credits - 1, 0) WHERE user_id = ? AND credit_type = 'message' AND period_start = ?",
+      [ownerId, periodStart],
+    );
+    if (usageDate) {
+      await connection.execute(
+        "UPDATE daily_message_usage SET messages_used = GREATEST(messages_used - 1, 0) WHERE user_id = ? AND usage_date = ?",
+        [ownerId, usageDate],
+      );
+    }
+    const [periods] = await connection.execute(
+      "SELECT granted_credits, used_credits FROM user_credit_periods WHERE user_id = ? AND credit_type = 'message' AND period_start = ?",
+      [ownerId, periodStart],
+    );
+    const balanceAfter = Number(periods[0]?.granted_credits ?? 0) - Number(periods[0]?.used_credits ?? 0);
+    await connection.execute(
+      `INSERT INTO credit_ledger
+        (id, user_id, credit_type, period_start, entry_type, amount, balance_after, idempotency_key, reference_type, reference_id)
+       VALUES (?, ?, 'message', ?, 'refund', 1, ?, ?, 'ai_message', ?)`,
+      [randomUUID(), ownerId, periodStart, balanceAfter, refundKey, key],
+    );
+    await connection.commit();
+    return { refunded: true };
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}

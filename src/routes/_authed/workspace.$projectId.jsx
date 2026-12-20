@@ -190,7 +190,8 @@ function WorkspacePage() {
         setActivePath((previous) =>
           previous && (previous === target || previous.startsWith(`${target}/`)) ? previous.replace(target, nextPath) : previous,
         );
-        await refreshFiles();
+        const refreshed = await refreshFiles();
+        await refreshValidation(refreshed);
         toast.success("Renamed");
       } else {
         const path = `${parent ? `${parent}/` : ""}${rawValue.replace(/^\/+/, "")}`;
@@ -208,7 +209,8 @@ function WorkspacePage() {
           content: "",
           size: 0,
         });
-        await refreshFiles();
+        const refreshed = await refreshFiles();
+        await refreshValidation(refreshed);
         if (kind === "file") openFile(path);
         toast.success(kind === "folder" ? "Folder created" : "File created");
       }
@@ -228,7 +230,8 @@ function WorkspacePage() {
       setActivePath((previous) =>
         previous && (previous === node.path || previous.startsWith(`${node.path}/`)) ? null : previous,
       );
-      await refreshFiles();
+      const refreshed = await refreshFiles();
+      await refreshValidation(refreshed);
       toast.success("Deleted");
     } catch (error) {
       toast.error(error?.message ?? "Could not delete that entry");

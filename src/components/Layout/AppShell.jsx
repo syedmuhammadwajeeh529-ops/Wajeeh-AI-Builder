@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Cpu, FolderCode, LayoutDashboard, LogOut, Plus, Settings } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
@@ -29,7 +29,22 @@ function Brand() {
 export default function AppShell({ children }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { user, logout } = useAuth();
+  const [credits, setCredits] = useState(null);
+  const loadCredits = useCallback(async () => {
+    try {
+      const response = await fetch("/api/credits/me", { credentials: "include" });
+      if (response.ok) setCredits(await response.json());
+    } catch {
+      // Credit display is informative; backend enforcement remains authoritative.
+    }
+  }, []);
   const isActive = (to) => (to === "/" ? pathname === "/" : pathname.startsWith(to));
+
+  useEffect(() => {
+    void loadCredits();
+    window.addEventListener("wajeeh:credits-updated", loadCredits);
+    return () => window.removeEventListener("wajeeh:credits-updated", loadCredits);
+  }, [loadCredits, pathname]);
 
   // Theme lives on the user profile; apply it as soon as the session resolves.
   useEffect(() => {
@@ -112,6 +127,15 @@ export default function AppShell({ children }) {
             </div>
 
             <div className="flex items-center gap-2">
+              {credits && (
+                <div className="hidden items-center gap-2 rounded-md border border-border bg-card px-2.5 py-1 font-mono text-[10px] text-muted-foreground sm:flex" title="Remaining AI message credits">
+                  <span className="text-foreground">{credits.daily.remaining}/{credits.daily.limit}</span>
+                  <span>daily</span>
+                  <span className="text-border">·</span>
+                  <span className="text-foreground">{credits.monthly.remaining}/{credits.monthly.limit}</span>
+                  <span>monthly</span>
+                </div>
+              )}
               <span className="hidden items-center gap-1.5 rounded-full border border-success/30 bg-success/10 px-2.5 py-1 font-mono text-[11px] text-success sm:flex">
                 <span className="h-1.5 w-1.5 rounded-full bg-success" />
                 AI Engine · Active

@@ -198,7 +198,7 @@ router.post("/plan", async (request, response, next) => {
 router.post("/files", async (request, response, next) => {
   try {
     const data = parseBody(filesSchema, request);
-    const raw = await completion(data, {
+    const raw = await meteredCompletion(request, data, {
       prompt: buildFilesPrompt(data),
       responseFormat: "json",
       schema: FILES_SCHEMA,

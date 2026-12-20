@@ -166,7 +166,7 @@ export function normaliseProjectFilePath(rawPath) {
   return path;
 }
 
-async function assertUniqueProjectFilePath(connection, data, ownerId, recordId = "") {
+export async function assertUniqueProjectFilePath(connection, data, ownerId, recordId = "") {
   const [rows] = await connection.execute(
     `SELECT id FROM app_records
      WHERE entity = 'ProjectFile' AND owner_id = ? AND project_id = ?

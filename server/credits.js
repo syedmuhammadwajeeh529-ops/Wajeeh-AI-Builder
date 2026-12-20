@@ -9,8 +9,9 @@ export function getUtcCreditPeriods(now = new Date()) {
   const year = Number(today.slice(0, 4));
   const month = Number(today.slice(5, 7));
   const nextMonth = new Date(Date.UTC(year, month, 1));
+  const nextDay = new Date(Date.UTC(year, month - 1, Number(today.slice(8, 10)) + 1));
   const monthEnd = utcDate(new Date(nextMonth.getTime() - 24 * 60 * 60 * 1000));
-  return { today, monthStart, monthEnd };
+  return { today, monthStart, monthEnd, dayResetAt: nextDay.toISOString(), monthResetAt: nextMonth.toISOString() };
 }
 
 function creditError(message, code, details = {}) {
@@ -81,7 +82,7 @@ async function ensureDailyUsage(connection, userId, today) {
   return Number(rows[0]?.messages_used ?? 0);
 }
 
-function snapshot(plan, monthly, dailyUsed) {
+function snapshot(plan, monthly, dailyUsed, period) {
   const monthlyUsed = Number(monthly.used_credits);
   const monthlyGranted = Number(monthly.granted_credits);
   return {
@@ -90,13 +91,13 @@ function snapshot(plan, monthly, dailyUsed) {
       limit: Number(plan.daily_message_limit),
       used: dailyUsed,
       remaining: Math.max(0, Number(plan.daily_message_limit) - dailyUsed),
-      resets_at: "00:00 UTC",
+      resets_at: period.dayResetAt,
     },
     monthly: {
       limit: monthlyGranted,
       used: monthlyUsed,
       remaining: Math.max(0, monthlyGranted - monthlyUsed),
-      resets_at: monthly.period_end,
+      resets_at: period.monthResetAt,
     },
   };
 }
@@ -111,7 +112,7 @@ export async function getMessageCreditSummary(userId) {
     const monthly = await ensureCreditPeriod(connection, String(userId), "message", period, Number(plan.monthly_message_credits));
     const dailyUsed = await ensureDailyUsage(connection, String(userId), period.today);
     await connection.commit();
-    return snapshot(plan, monthly, dailyUsed);
+    return snapshot(plan, monthly, dailyUsed, period);
   } catch (error) {
     await connection.rollback();
     throw error;
@@ -165,7 +166,7 @@ export async function consumeMessageCredit(userId, idempotencyKey = randomUUID()
     );
     await connection.commit();
     return {
-      ...snapshot(plan, { ...monthly, used_credits: Number(monthly.used_credits) + 1 }, dailyUsed + 1),
+      ...snapshot(plan, { ...monthly, used_credits: Number(monthly.used_credits) + 1 }, dailyUsed + 1, period),
       already_consumed: false,
     };
   } catch (error) {

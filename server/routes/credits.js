@@ -1,7 +1,27 @@
 import { Router } from "express";
-import { consumeZipDownload, getMessageCreditSummary } from "../credits.js";
+import { consumeMessageCredit, consumeZipDownload, getMessageCreditSummary, refundMessageCredit } from "../credits.js";
 
 const router = Router();
+
+router.post("/message", async (request, response, next) => {
+  try {
+    const key = String(request.get("Idempotency-Key") || "").trim();
+    const usage = await consumeMessageCredit(request.user.id, key);
+    return response.json(usage);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/message/refund", async (request, response, next) => {
+  try {
+    const key = String(request.get("Idempotency-Key") || "").trim();
+    const result = await refundMessageCredit(request.user.id, key);
+    return response.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
 
 router.post("/zip-download", async (request, response, next) => {
   try {

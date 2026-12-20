@@ -43,7 +43,7 @@ export default function HeroBanner() {
           </h1>
 
           <p className="mt-3 max-w-lg text-[13.5px] leading-6 text-muted-foreground">
-            builder.wajeehcode.com generates complete, multi-file software projects in the language and framework you choose —
+            aibuilder.wajeeh-codes.com generates complete, multi-file software projects in the language and framework you choose —
             Python, Java, PHP, Flutter, plain HTML, or a stack you invent. Never locked to React.
           </p>
 

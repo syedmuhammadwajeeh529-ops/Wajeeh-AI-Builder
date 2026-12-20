@@ -10,7 +10,7 @@ import GenerationProgress from "@/components/new/GenerationProgress";
 import StackBadge from "@/components/Projects/StackBedge";
 import { APP_TYPES, DEPLOYMENT_OPTIONS, PRESET_BY_KEY } from "@/lib/stackPreset";
 import { generateProjectContent, persistGeneration, recordGenerationFailure } from "@/lib/generation";
-import { completeText, planProject } from "@/lib/ai-fns";
+import { completeText, planProject, refundMessageCredit, reserveMessageCredit } from "@/lib/ai-fns";
 import { stackBrief } from "@/lib/stackPreset";
 import { getProvider } from "@/lib/ai/providers";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -196,8 +196,12 @@ function NewProjectPage() {
     setProgress({ phase: "starting", message: "Creating your approved project…", percent: 2, plan });
     const startedAt = Date.now();
     let project;
+    let creditReserved = false;
+    const buildCreditKey = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
     try {
+      await reserveMessageCredit(buildCreditKey);
+      creditReserved = true;
       project = await appData.entities.Project.create(payload);
       setCreatedId(project.id);
 
@@ -223,10 +227,12 @@ function NewProjectPage() {
         durationMs: Date.now() - startedAt,
         startedAt,
       });
+      creditReserved = false;
 
       toast.success(`Generated ${files.length} files in ${Math.round((Date.now() - startedAt) / 1000)}s`);
       navigate({ to: "/workspace/$projectId", params: { projectId: project.id } });
     } catch (generationError) {
+      if (creditReserved) await refundMessageCredit(buildCreditKey).catch(() => {});
       if (project) {
         await recordGenerationFailure({
           project,

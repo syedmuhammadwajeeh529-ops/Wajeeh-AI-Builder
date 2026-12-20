@@ -1,7 +1,17 @@
 import { Router } from "express";
-import { getMessageCreditSummary } from "../credits.js";
+import { consumeZipDownload, getMessageCreditSummary } from "../credits.js";
 
 const router = Router();
+
+router.post("/zip-download", async (request, response, next) => {
+  try {
+    const key = String(request.get("Idempotency-Key") || "").trim();
+    const usage = await consumeZipDownload(request.user.id, key);
+    return response.json(usage);
+  } catch (error) {
+    next(error);
+  }
+});
 
 router.get("/me", async (request, response, next) => {
   try {

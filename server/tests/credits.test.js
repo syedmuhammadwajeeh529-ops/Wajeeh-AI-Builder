@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { randomUUID } from "node:crypto";
+import { closeDatabasePool, getDatabasePool } from "../db.js";
+import { consumeMessageCredit, getMessageCreditSummary, refundMessageCredit } from "../credits.js";
 import { getUtcCreditPeriods } from "../credits.js";
 
 test("message credit periods use UTC calendar days and months", () => {
@@ -18,4 +21,46 @@ test("message credit periods use UTC calendar days and months", () => {
     monthStart: "2028-02-01",
     monthEnd: "2028-02-29",
   });
+});
+
+test("message credits enforce the Free daily cap, idempotency and refunds", async (t) => {
+  const pool = getDatabasePool();
+  const userId = randomUUID();
+  const email = `credit-test-${userId}@example.invalid`;
+  await pool.execute(
+    "INSERT INTO users (id, email, email_normalized, status) VALUES (?, ?, ?, 'active')",
+    [userId, email, email],
+  );
+  t.after(async () => {
+    await pool.execute("DELETE FROM users WHERE id = ?", [userId]);
+    await closeDatabasePool();
+  });
+
+  await consumeMessageCredit(userId, "credit-test-first");
+  const duplicate = await consumeMessageCredit(userId, "credit-test-first");
+  assert.equal(duplicate.already_consumed, true);
+  let summary = await getMessageCreditSummary(userId);
+  assert.equal(summary.daily.used, 1);
+  assert.equal(summary.monthly.used, 1);
+
+  for (let index = 1; index < 25; index += 1) {
+    await consumeMessageCredit(userId, `credit-test-${index}`);
+  }
+  summary = await getMessageCreditSummary(userId);
+  assert.equal(summary.daily.used, 25);
+  assert.equal(summary.daily.remaining, 0);
+  assert.equal(summary.monthly.used, 25);
+
+  await assert.rejects(
+    consumeMessageCredit(userId, "credit-test-over-limit"),
+    (error) => error.code === "DAILY_MESSAGE_LIMIT_REACHED" && error.status === 429,
+  );
+
+  const refund = await refundMessageCredit(userId, "credit-test-first");
+  assert.equal(refund.refunded, true);
+  const duplicateRefund = await refundMessageCredit(userId, "credit-test-first");
+  assert.equal(duplicateRefund.already_refunded, true);
+  summary = await getMessageCreditSummary(userId);
+  assert.equal(summary.daily.used, 24);
+  assert.equal(summary.monthly.used, 24);
 });

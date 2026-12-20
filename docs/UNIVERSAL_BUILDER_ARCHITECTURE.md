@@ -57,12 +57,12 @@ The user can download a complete ZIP containing the project source, manifests, c
 
 ## Free plan limits
 
-- 625 daily message credits, resetting at the user's account billing timezone's calendar day.
-- 10,000 monthly message credits.
-- 10,000 monthly integration credits.
+- 25 daily message credits, resetting at the user's account billing timezone's calendar day.
+- 625 monthly message credits.
+- 400 monthly integration credits.
 - 50 successful ZIP downloads per month.
 
-Daily and monthly message balances are independent gates. A daily reset must never restore an exhausted monthly balance. If either balance is exhausted, the user may continue typing a draft, but sending must be blocked and an upgrade prompt shown. The backend must reject requests even if a client bypasses the UI.
+Daily and monthly message balances are independent gates. A daily reset must never restore an exhausted monthly balance. If either the daily or monthly message balance is exhausted, the user may continue typing a draft, but sending must be blocked and an upgrade prompt shown. The backend must reject requests even if a client bypasses the UI.
 
 ## Engineering principles
 

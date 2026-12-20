@@ -31,7 +31,7 @@ test("Free plan limits match the confirmed product allowances", async (t) => {
   t.after(async () => closeDatabasePool());
 
   const [rows] = await pool.execute(
-    "SELECT daily_message_limit, monthly_message_credits, monthly_integration_credits, monthly_zip_downloads, active_project_limit FROM subscription_plans WHERE code = 'free' LIMIT 1",
+    "SELECT daily_message_limit, monthly_message_credits, monthly_integration_credits, monthly_zip_downloads, active_project_limit, simultaneous_generations FROM subscription_plans WHERE code = 'free' LIMIT 1",
   );
   assert.equal(rows.length, 1, "Expected the Free subscription plan to exist");
   assert.equal(Number(rows[0].daily_message_limit), 25);
@@ -39,4 +39,5 @@ test("Free plan limits match the confirmed product allowances", async (t) => {
   assert.equal(Number(rows[0].monthly_integration_credits), 400);
   assert.equal(Number(rows[0].monthly_zip_downloads), 50);
   assert.equal(Number(rows[0].active_project_limit), 25);
+  assert.equal(Number(rows[0].simultaneous_generations), 1);
 });

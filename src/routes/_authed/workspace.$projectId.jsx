@@ -159,8 +159,9 @@ function WorkspacePage() {
       files: nextFiles,
     });
     const status = report.passed ? "generated" : "needs_attention";
-    await appData.entities.Project.update(project.id, { status, validation_report: report });
-    setProject((previous) => previous ? { ...previous, status, validation_report: report } : previous);
+    const fileCount = nextFiles.filter((file) => file.kind !== "folder").length;
+    await appData.entities.Project.update(project.id, { status, validation_report: report, file_count: fileCount });
+    setProject((previous) => previous ? { ...previous, status, validation_report: report, file_count: fileCount } : previous);
     return report;
   };
 

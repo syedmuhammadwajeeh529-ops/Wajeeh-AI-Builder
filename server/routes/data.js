@@ -166,7 +166,20 @@ export function normaliseProjectFilePath(rawPath) {
   return path;
 }
 
-export async function assertUniqueProjectFilePath(connection, data, ownerId, recordId = "") {
+export function validateProjectFileData(data) {
+  data.path = normaliseProjectFilePath(data.path);
+  const content = typeof data.content === "string" ? data.content : "";
+  if (content.length > 512_000) {
+    const error = new Error("A project source file cannot exceed 512 KB.");
+    error.status = 413;
+    error.code = "PROJECT_FILE_TOO_LARGE";
+    throw error;
+  }
+  data.content = content;
+  return data;
+}
+
+async function assertUniqueProjectFilePath(connection, data, ownerId, recordId = "") {
   const [rows] = await connection.execute(
     `SELECT id FROM app_records
      WHERE entity = 'ProjectFile' AND owner_id = ? AND project_id = ?
@@ -207,7 +220,7 @@ async function insertRecord(connection, entity, input, ownerId) {
       error.status = 400;
       throw error;
     }
-    data.path = normaliseProjectFilePath(data.path);
+    validateProjectFileData(data);
   }
   await assertProjectAccess(connection, entity, data, ownerId);
   if (entity === "ProjectFile") await assertUniqueProjectFilePath(connection, data, ownerId, id);
@@ -348,7 +361,7 @@ router.post("/", async (request, response, next) => {
           error.status = 400;
           throw error;
         }
-        if (entity === "ProjectFile") nextData.path = normaliseProjectFilePath(nextData.path);
+        if (entity === "ProjectFile") validateProjectFileData(nextData);
         await assertProjectAccess(connection, entity, nextData, ownerId);
         if (entity === "ProjectFile") await assertUniqueProjectFilePath(connection, nextData, ownerId, String(id));
         const projectId = entity === "Project" ? String(id) : (nextData.project_id ? String(nextData.project_id) : null);
@@ -408,7 +421,7 @@ router.post("/", async (request, response, next) => {
             error.status = 400;
             throw error;
           }
-          if (entity === "ProjectFile") nextData.path = normaliseProjectFilePath(nextData.path);
+          if (entity === "ProjectFile") validateProjectFileData(nextData);
           await assertProjectAccess(connection, entity, nextData, ownerId);
           if (entity === "ProjectFile") await assertUniqueProjectFilePath(connection, nextData, ownerId, String(row.id));
           const projectId = entity === "Project" ? row.id : (nextData.project_id ? String(nextData.project_id) : null);

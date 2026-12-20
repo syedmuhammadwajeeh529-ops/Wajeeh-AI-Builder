@@ -395,7 +395,7 @@ function WorkspacePage() {
     <div className="flex h-[calc(100vh-4rem-3.5rem)] flex-col overflow-hidden lg:h-[calc(100vh-4rem)]">
       <WorkspaceHeader project={project} onExport={handleExport} exporting={exporting} fileCount={fileCount} />
 
-      {(project.incompatibilities || project.assumptions) && (
+      {(project.incompatibilities || project.assumptions || project.validation_report) && (
         <details className="border-b border-border bg-violet/5 px-3 py-1.5">
           <summary className="cursor-pointer font-mono text-[10px] uppercase tracking-[0.14em] text-violet">
             engine notes
@@ -403,6 +403,19 @@ function WorkspacePage() {
           <div className="mt-1.5 max-h-32 space-y-1.5 overflow-auto whitespace-pre-wrap text-[11.5px] leading-5 text-muted-foreground scrollbar-slim">
             {project.incompatibilities ? <p>Compatibility: {project.incompatibilities}</p> : null}
             {project.assumptions ? <p>Assumptions: {project.assumptions}</p> : null}
+            {project.validation_report && (
+              <div className="space-y-1.5 border-t border-border/60 pt-2">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-foreground">Structural checks · {project.validation_report.summary}</p>
+                {(project.validation_report.checks ?? []).map((check) => (
+                  <p key={check.id} className="text-[11px]">
+                    <span className={check.status === "failed" ? "text-destructive" : check.status === "warning" ? "text-primary" : "text-success"}>
+                      {check.status === "passed" ? "✓" : check.status === "warning" ? "!" : "×"} {check.label}
+                    </span>
+                    <span className="ml-1 text-muted-foreground">· {check.detail}</span>
+                  </p>
+                ))}
+              </div>
+            )}
           </div>
         </details>
       )}

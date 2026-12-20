@@ -19,7 +19,7 @@ function Brand() {
     <Link to="/" className="group flex min-w-0 items-center gap-2.5">
       <span className="min-w-0 leading-tight">
         <span className="block truncate font-display text-[16px] font-semibold tracking-tight text-foreground">
-          builder
+          aibuilder
         </span>
         <span className="block truncate font-mono text-[9.5px] text-primary">.wajeeh-codes.com</span>
       </span>

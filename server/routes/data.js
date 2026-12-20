@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { getDatabasePool } from "../db.js";
+import { assertActiveProjectQuota } from "../projectLimits.js";
 
 const router = Router();
 const ALLOWED_ENTITIES = new Set([
@@ -161,6 +162,7 @@ async function insertRecord(connection, entity, input, ownerId) {
   const id = String(source.id || randomUUID());
   const data = normalisePayload(source);
   const projectId = entity === "Project" ? id : (data.project_id ? String(data.project_id) : null);
+  if (entity === "Project") await assertActiveProjectQuota(connection, ownerId);
   await assertProjectAccess(connection, entity, data, ownerId);
   const now = new Date();
   const createdAt = dateValue(source.created_date, now);
@@ -252,8 +254,18 @@ router.post("/", async (request, response, next) => {
     }
 
     if (operation === "create") {
-      const record = await insertRecord(pool, entity, data, ownerId);
-      return response.status(201).json(record);
+      const connection = await pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        const record = await insertRecord(connection, entity, data, ownerId);
+        await connection.commit();
+        return response.status(201).json(record);
+      } catch (error) {
+        await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
     }
 
     if (operation === "bulkCreate") {

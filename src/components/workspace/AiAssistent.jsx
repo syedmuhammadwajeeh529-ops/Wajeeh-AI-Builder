@@ -137,7 +137,9 @@ export default function AiAssistant({
       <div className="border-t border-border p-2.5">
         {noMessageCredits && (
           <p className="mb-2 rounded border border-destructive/30 bg-destructive/5 px-2 py-1.5 text-[10.5px] leading-4 text-muted-foreground">
-            Message credits exhausted. Your draft stays editable; sending resumes after the daily or monthly reset.
+            Message credits exhausted. Your draft stays editable.
+            {credits?.daily.remaining <= 0 && credits?.daily.resets_at && ` Daily reset: ${new Date(credits.daily.resets_at).toLocaleString()}.`}
+            {credits?.monthly.remaining <= 0 && credits?.monthly.resets_at && ` Monthly reset: ${new Date(credits.monthly.resets_at).toLocaleString()}.`}
           </p>
         )}
         <div className="rounded-md border border-border bg-background/60 focus-within:border-primary/50">

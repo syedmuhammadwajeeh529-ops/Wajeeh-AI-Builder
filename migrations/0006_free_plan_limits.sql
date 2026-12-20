@@ -2,7 +2,7 @@
 -- Runtime enforcement for ZIP downloads is added separately in the billing service.
 
 ALTER TABLE subscription_plans
-  ADD COLUMN IF NOT EXISTS monthly_zip_downloads INT UNSIGNED NOT NULL DEFAULT 50
+  ADD COLUMN monthly_zip_downloads INT UNSIGNED NOT NULL DEFAULT 50
   AFTER monthly_integration_credits;
 
 UPDATE subscription_plans

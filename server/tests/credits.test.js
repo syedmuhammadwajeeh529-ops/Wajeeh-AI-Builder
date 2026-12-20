@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { closeDatabasePool, getDatabasePool } from "../db.js";
-import { consumeMessageCredit, getMessageCreditSummary, refundMessageCredit } from "../credits.js";
+import { consumeMessageCredit, consumeZipDownload, getMessageCreditSummary, refundMessageCredit } from "../credits.js";
 import { getUtcCreditPeriods } from "../credits.js";
 
 test("message credit periods use UTC calendar days and months", () => {
@@ -63,4 +63,19 @@ test("message credits enforce the Free daily cap, idempotency and refunds", asyn
   summary = await getMessageCreditSummary(userId);
   assert.equal(summary.daily.used, 24);
   assert.equal(summary.monthly.used, 24);
+
+  await consumeZipDownload(userId, "zip-credit-test-first");
+  const duplicateZip = await consumeZipDownload(userId, "zip-credit-test-first");
+  assert.equal(duplicateZip.already_consumed, true);
+  for (let index = 1; index < 50; index += 1) {
+    await consumeZipDownload(userId, `zip-credit-test-${index}`);
+  }
+  summary = await getMessageCreditSummary(userId);
+  assert.equal(summary.zip_downloads.limit, 50);
+  assert.equal(summary.zip_downloads.used, 50);
+  assert.equal(summary.zip_downloads.remaining, 0);
+  await assert.rejects(
+    consumeZipDownload(userId, "zip-credit-test-over-limit"),
+    (error) => error.code === "MONTHLY_ZIP_DOWNLOAD_LIMIT_REACHED" && error.status === 429,
+  );
 });

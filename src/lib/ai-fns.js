@@ -53,4 +53,3 @@ async function creditRequest(path, idempotencyKey) {
 }
 
 export const reserveMessageCredit = (idempotencyKey) => creditRequest("/api/credits/message", idempotencyKey);
-export const refundMessageCredit = (idempotencyKey) => creditRequest("/api/credits/message/refund", idempotencyKey);

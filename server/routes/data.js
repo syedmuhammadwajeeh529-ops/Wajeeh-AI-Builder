@@ -144,10 +144,48 @@ function decodeCursor(value) {
   }
 }
 
+export function normaliseProjectFilePath(rawPath) {
+  const path = String(rawPath ?? "").split(String.fromCharCode(92)).join("/").trim();
+  const segments = path.split("/");
+  const filename = segments.at(-1) || "";
+  const unsafe =
+    !path ||
+    path.length > 240 ||
+    path.startsWith("/") ||
+    /^[a-z]:/i.test(path) ||
+    path.includes(String.fromCharCode(0)) ||
+    segments.length > 20 ||
+    segments.some((segment) => !segment || segment === "." || segment === ".." || segment.toLowerCase() === ".git" || segment.toLowerCase() === "node_modules") ||
+    (/^\.env(?:\..+)?$/i.test(filename) && !/^\.env\.(example|sample|template)$/i.test(filename));
+  if (unsafe) {
+    const error = new Error("Project file paths must be relative, unique, and must not target protected folders or secret files.");
+    error.status = 400;
+    error.code = "INVALID_PROJECT_FILE_PATH";
+    throw error;
+  }
+  return path;
+}
+
+async function assertUniqueProjectFilePath(connection, data, ownerId, recordId = "") {
+  const [rows] = await connection.execute(
+    `SELECT id FROM app_records
+     WHERE entity = 'ProjectFile' AND owner_id = ? AND project_id = ?
+       AND JSON_UNQUOTE(JSON_EXTRACT(data, '$.path')) = ? AND id <> ?
+     LIMIT 1`,
+    [ownerId, String(data.project_id), String(data.path), String(recordId)],
+  );
+  if (rows.length) {
+    const error = new Error("A file or folder already exists at that path in this project.");
+    error.status = 409;
+    error.code = "PROJECT_FILE_PATH_EXISTS";
+    throw error;
+  }
+}
+
 async function assertProjectAccess(connection, entity, data, ownerId) {
   if (entity === "Project" || !data.project_id) return;
   const [projects] = await connection.execute(
-    "SELECT id FROM app_records WHERE entity = 'Project' AND id = ? AND owner_id = ? LIMIT 1",
+    "SELECT id FROM app_records WHERE entity = 'Project' AND id = ? AND owner_id = ? LIMIT 1 FOR UPDATE",
     [String(data.project_id), ownerId],
   );
   if (!projects.length) {
@@ -163,7 +201,16 @@ async function insertRecord(connection, entity, input, ownerId) {
   const data = normalisePayload(source);
   const projectId = entity === "Project" ? id : (data.project_id ? String(data.project_id) : null);
   if (entity === "Project") await assertActiveProjectQuota(connection, ownerId);
+  if (entity === "ProjectFile") {
+    if (!data.project_id) {
+      const error = new Error("A project file must belong to a project.");
+      error.status = 400;
+      throw error;
+    }
+    data.path = normaliseProjectFilePath(data.path);
+  }
   await assertProjectAccess(connection, entity, data, ownerId);
+  if (entity === "ProjectFile") await assertUniqueProjectFilePath(connection, data, ownerId, id);
   const now = new Date();
   const createdAt = dateValue(source.created_date, now);
   const updatedAt = dateValue(source.updated_date, createdAt);
@@ -286,16 +333,32 @@ router.post("/", async (request, response, next) => {
     }
 
     if (operation === "update") {
-      const current = await findRecord(pool, entity, id, ownerId);
-      if (!current) return response.status(404).json({ error: "Record not found" });
-      const nextData = mergeRecordData(normalisePayload(current), data);
-      await assertProjectAccess(pool, entity, nextData, ownerId);
-      const projectId = entity === "Project" ? String(id) : (nextData.project_id ? String(nextData.project_id) : null);
-      await pool.execute(
-        "UPDATE app_records SET project_id = ?, data = CAST(? AS JSON), updated_at = CURRENT_TIMESTAMP(3) WHERE entity = ? AND id = ? AND owner_id = ?",
-        [projectId, JSON.stringify(nextData), entity, String(id), ownerId],
-      );
-      return response.json(await findRecord(pool, entity, id, ownerId));
+      const connection = entity === "ProjectFile" ? await pool.getConnection() : pool;
+      const transactional = entity === "ProjectFile";
+      try {
+        if (transactional) await connection.beginTransaction();
+        const current = await findRecord(connection, entity, id, ownerId);
+        if (!current) {
+          if (transactional) await connection.rollback();
+          return response.status(404).json({ error: "Record not found" });
+        }
+        const nextData = mergeRecordData(normalisePayload(current), data);
+        if (entity === "ProjectFile") nextData.path = normaliseProjectFilePath(nextData.path);
+        await assertProjectAccess(connection, entity, nextData, ownerId);
+        if (entity === "ProjectFile") await assertUniqueProjectFilePath(connection, nextData, ownerId, String(id));
+        const projectId = entity === "Project" ? String(id) : (nextData.project_id ? String(nextData.project_id) : null);
+        await connection.execute(
+          "UPDATE app_records SET project_id = ?, data = CAST(? AS JSON), updated_at = CURRENT_TIMESTAMP(3) WHERE entity = ? AND id = ? AND owner_id = ?",
+          [projectId, JSON.stringify(nextData), entity, String(id), ownerId],
+        );
+        if (transactional) await connection.commit();
+        return response.json(await findRecord(connection, entity, id, ownerId));
+      } catch (error) {
+        if (transactional) await connection.rollback();
+        throw error;
+      } finally {
+        if (transactional) connection.release();
+      }
     }
 
     if (operation === "delete") {

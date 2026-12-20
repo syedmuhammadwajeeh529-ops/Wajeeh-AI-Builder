@@ -8,6 +8,7 @@ import { formatDate } from "@/lib/format";
 const STATUS = {
   generated: { label: "generated", cls: "border-success/30 bg-success/10 text-success" },
   generating: { label: "generating", cls: "border-primary/30 bg-primary/10 text-primary" },
+  needs_attention: { label: "needs attention", cls: "border-primary/30 bg-primary/5 text-primary" },
   failed: { label: "failed", cls: "border-destructive/40 bg-destructive/10 text-destructive" },
   draft: { label: "draft", cls: "border-border bg-secondary text-muted-foreground" },
 };

@@ -166,7 +166,7 @@ export function normaliseProjectFilePath(rawPath) {
   return path;
 }
 
-export export function validateProjectFileData(data) {
+export function validateProjectFileData(data) {
   data.path = normaliseProjectFilePath(data.path);
   const content = typeof data.content === "string" ? data.content : "";
   if (content.length > 512_000) {

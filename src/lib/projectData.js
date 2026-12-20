@@ -172,7 +172,25 @@ export async function exportProjectZip(project, files) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
-  downloadBlob(createZip(entries), `${slug || "project"}.zip`);
+  const archive = createZip(entries);
+  const response = await fetch("/api/credits/zip-download", {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      "Idempotency-Key": globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    },
+    body: JSON.stringify({ project_id: project.id }),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(result.error || "The ZIP download could not be authorised.");
+    error.code = result.code;
+    error.details = result.details;
+    throw error;
+  }
+  window.dispatchEvent(new Event("wajeeh:credits-updated"));
+  downloadBlob(archive, `${slug || "project"}.zip`);
   return entries.length;
 }
 

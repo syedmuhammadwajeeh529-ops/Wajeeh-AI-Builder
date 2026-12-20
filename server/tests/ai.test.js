@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { normaliseChanges, normaliseFiles, normaliseResolvedStack, resolvePlannedPath } from "../routes/ai.js";
+import { buildFilesPrompt, buildPlanPrompt } from "../../src/lib/ai/prompts.js";
 
 test("normaliseFiles cleans paths, removes duplicates and blocks traversal", () => {
   const files = normaliseFiles([
@@ -77,4 +78,21 @@ test("normaliseChanges rejects unsafe paths and empty writes", () => {
     { path: "src/main.js", action: "update", content: "export const ready = true;" },
     { path: "README.md", action: "delete", content: "" },
   ]);
+});
+
+test("planner and generator prompts require playable games and native runtime scaffolds", () => {
+  const planPrompt = buildPlanPrompt({ idea: "Build a 2D platform game with jumping, enemies and levels.", stack: "No stack specified." });
+  assert.match(planPrompt, /real playable core loop/);
+  assert.match(planPrompt, /Never replace requested gameplay with a promotional landing page/);
+  assert.match(planPrompt, /native mobile and desktop apps/i);
+
+  const filesPrompt = buildFilesPrompt({
+    projectName: "Platform Game",
+    stack: "JavaScript + Canvas",
+    architecture: "A playable 2D platform game.",
+    allPaths: ["index.html", "src/game.js"],
+    batch: [{ path: "src/game.js", purpose: "Playable game loop and controls" }],
+  });
+  assert.match(filesPrompt, /actual playable mechanics/);
+  assert.match(filesPrompt, /not a web page that merely imitates an app/);
 });

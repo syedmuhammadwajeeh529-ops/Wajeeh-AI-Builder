@@ -177,6 +177,85 @@ export async function consumeMessageCredit(userId, idempotencyKey = randomUUID()
   }
 }
 
+async function ensureZipPeriod(connection, userId, period, grantedDownloads) {
+  await connection.execute(
+    `INSERT IGNORE INTO user_zip_download_periods
+      (user_id, period_start, period_end, granted_downloads, used_downloads)
+     VALUES (?, ?, ?, ?, 0)`,
+    [userId, period.monthStart, period.monthEnd, grantedDownloads],
+  );
+  const [rows] = await connection.execute(
+    `SELECT granted_downloads, used_downloads
+     FROM user_zip_download_periods
+     WHERE user_id = ? AND period_start = ? FOR UPDATE`,
+    [userId, period.monthStart],
+  );
+  return rows[0];
+}
+
+export async function consumeZipDownload(userId, idempotencyKey = randomUUID()) {
+  const ownerId = String(userId);
+  const key = String(idempotencyKey).slice(0, 128);
+  if (!key) throw new Error("A ZIP download idempotency key is required.");
+  const pool = getDatabasePool();
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const plan = await getPlan(connection, ownerId);
+    const period = getUtcCreditPeriods();
+    const zipLimit = Number(plan.monthly_zip_downloads ?? 50);
+    const usage = await ensureZipPeriod(connection, ownerId, period, zipLimit);
+    const [existing] = await connection.execute(
+      "SELECT id FROM zip_download_ledger WHERE user_id = ? AND idempotency_key = ? LIMIT 1",
+      [ownerId, key],
+    );
+    if (existing.length) {
+      await connection.commit();
+      return {
+        limit: Number(usage.granted_downloads),
+        used: Number(usage.used_downloads),
+        remaining: Math.max(0, Number(usage.granted_downloads) - Number(usage.used_downloads)),
+        resets_at: period.monthResetAt,
+        already_consumed: true,
+      };
+    }
+    if (Number(usage.used_downloads) >= Number(usage.granted_downloads)) {
+      const error = creditError(
+        "Your monthly ZIP download allowance has been used. It resets at the start of the next month.",
+        "MONTHLY_ZIP_DOWNLOAD_LIMIT_REACHED",
+        {
+          limit: Number(usage.granted_downloads),
+          used: Number(usage.used_downloads),
+          remaining: 0,
+          resets_at: period.monthResetAt,
+        },
+      );
+      throw error;
+    }
+    await connection.execute(
+      "UPDATE user_zip_download_periods SET used_downloads = used_downloads + 1 WHERE user_id = ? AND period_start = ?",
+      [ownerId, period.monthStart],
+    );
+    await connection.execute(
+      "INSERT INTO zip_download_ledger (id, user_id, period_start, idempotency_key) VALUES (?, ?, ?, ?)",
+      [randomUUID(), ownerId, period.monthStart, key],
+    );
+    await connection.commit();
+    return {
+      limit: Number(usage.granted_downloads),
+      used: Number(usage.used_downloads) + 1,
+      remaining: Math.max(0, Number(usage.granted_downloads) - Number(usage.used_downloads) - 1),
+      resets_at: period.monthResetAt,
+      already_consumed: false,
+    };
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
 export async function refundMessageCredit(userId, idempotencyKey) {
   const ownerId = String(userId);
   const key = String(idempotencyKey).slice(0, 128);

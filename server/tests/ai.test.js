@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normaliseFiles, normaliseResolvedStack, resolvePlannedPath } from "../routes/ai.js";
+import { normaliseChanges, normaliseFiles, normaliseResolvedStack, resolvePlannedPath } from "../routes/ai.js";
 
 test("normaliseFiles cleans paths, removes duplicates and blocks traversal", () => {
   const files = normaliseFiles([
@@ -61,4 +61,20 @@ test("normaliseResolvedStack requires every structured stack decision", () => {
   });
   assert.equal(normaliseResolvedStack({ ...stack, database: "" }), null);
   assert.equal(normaliseResolvedStack(null), null);
+});
+
+test("normaliseChanges rejects unsafe paths and empty writes", () => {
+  assert.deepEqual(normaliseChanges([
+    { path: "src/main.js", action: "update", content: "export const ready = true;" },
+    { path: "src/main.js", action: "update", content: "duplicate" },
+    { path: "../outside.js", action: "create", content: "unsafe" },
+    { path: "C:/outside.js", action: "create", content: "unsafe" },
+    { path: ".git/config", action: "create", content: "unsafe" },
+    { path: "node_modules/pkg/index.js", action: "create", content: "unsafe" },
+    { path: "src/empty.js", action: "create", content: "   " },
+    { path: "README.md", action: "delete", content: "" },
+  ]), [
+    { path: "src/main.js", action: "update", content: "export const ready = true;" },
+    { path: "README.md", action: "delete", content: "" },
+  ]);
 });

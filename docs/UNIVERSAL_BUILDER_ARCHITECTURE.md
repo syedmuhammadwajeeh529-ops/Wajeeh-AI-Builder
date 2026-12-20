@@ -57,10 +57,12 @@ The user can download a complete ZIP containing the project source, manifests, c
 
 ## Free plan limits
 
-- 25 daily message credits, resetting at the user's account billing timezone's calendar day.
+- 25 daily message credits, resetting at 00:00 UTC.
 - 625 monthly message credits.
 - 400 monthly integration credits.
 - 50 successful ZIP downloads per month.
+- 25 active projects maximum. Deleting a project frees its slot.
+- One simultaneous generation at a time; a second build is rejected until the current generation finishes. Stale generation records are recovered after two hours.
 
 Daily and monthly message balances are independent gates. A daily reset must never restore an exhausted monthly balance. If either the daily or monthly message balance is exhausted, the user may continue typing a draft, but sending must be blocked and an upgrade prompt shown. The backend must reject requests even if a client bypasses the UI.
 
@@ -82,6 +84,7 @@ Daily and monthly message balances are independent gates. A daily reset must nev
 3. Game-specific planning, generation, and playable browser-game preview.
 4. Native mobile and desktop project templates plus build workflows.
 5. Isolated execution and runtime-aware previews.
-6. Server-enforced daily/monthly message and integration credit accounting.
-7. Server-enforced monthly ZIP download accounting.
-8. End-to-end tests, security hardening, observability, and deployment checks.
+6. Server-enforced daily/monthly message credit accounting.
+7. Server-enforced monthly ZIP download accounting and active-project/concurrent-generation limits.
+8. Server-enforced monthly integration credit accounting.
+9. End-to-end tests, security hardening, observability, and deployment checks.

@@ -42,6 +42,7 @@ async function creditRequest(path, idempotencyKey) {
     body: "{}",
   });
   const result = await response.json().catch(() => ({}));
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("wajeeh:credits-updated"));
   if (!response.ok) {
     const error = new Error(result.error || "The credit request failed");
     error.status = response.status;

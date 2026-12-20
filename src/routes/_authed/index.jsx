@@ -10,7 +10,7 @@ import ProjectCard from "@/components/Projects/ProjectCard";
 import { useCredits } from "@/lib/useCredits";
 
 export const Route = createFileRoute("/_authed/")({
-  head: () => ({ meta: [{ title: "Dashboard · builder.wajeehcode.com" }] }),
+  head: () => ({ meta: [{ title: "Dashboard · aibuilder.wajeeh-codes.com" }] }),
   component: DashboardPage,
 });
 

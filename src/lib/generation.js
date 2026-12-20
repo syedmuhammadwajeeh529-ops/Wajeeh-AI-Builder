@@ -18,7 +18,7 @@ export function chunk(items, size) {
  * batches so a large project never depends on one huge model response.
  */
 export async function generateProjectContent({ project, plan, providerKey, model, baseUrl, onProgress = () => {} }) {
-  const stack = stackBrief(project);
+  const stack = stackBrief(plan.resolved_stack ?? project);
   if (!plan?.files?.length) throw new Error("An approved file plan is required before generation.");
 
   onProgress({
@@ -120,6 +120,16 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
     name: project.name,
     status: "generated",
     architecture: plan.architecture,
+    stack_label: plan.resolved_stack?.stack_label || project.stack_label,
+    app_type: plan.resolved_stack?.app_type || project.app_type,
+    language: plan.resolved_stack?.language || project.language,
+    framework: plan.resolved_stack?.framework || project.framework,
+    frontend: plan.resolved_stack?.frontend || project.frontend,
+    backend: plan.resolved_stack?.backend || project.backend,
+    database: plan.resolved_stack?.database || project.database,
+    auth_system: plan.resolved_stack?.auth_system || project.auth_system,
+    styling: plan.resolved_stack?.styling || project.styling,
+    deployment: plan.resolved_stack?.deployment || project.deployment,
     assumptions: plan.assumptions,
     incompatibilities: plan.incompatibilities,
     run_instructions: plan.run_instructions,

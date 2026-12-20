@@ -3,7 +3,7 @@ import { Bot, Loader2, Send, Sparkles, User } from "lucide-react";
 import ChangeReview from "@/components/workspace/ChangeReview";
 import VoiceButton from "@/components/voice/VoiceButton";
 import { getProvider } from "@/lib/ai/providers";
-import { hasNoMessageCredits, useCredits } from "@/lib/useCredits";
+import { formatResetCountdown, hasNoMessageCredits, useCredits } from "@/lib/useCredits";
 
 const SUGGESTIONS = [
   "Add user authentication with a login page",
@@ -138,8 +138,8 @@ export default function AiAssistant({
         {noMessageCredits && (
           <p className="mb-2 rounded border border-destructive/30 bg-destructive/5 px-2 py-1.5 text-[10.5px] leading-4 text-muted-foreground">
             Message credits exhausted. Your draft stays editable.
-            {credits?.daily.remaining <= 0 && credits?.daily.resets_at && ` Daily reset: ${new Date(credits.daily.resets_at).toLocaleString()}.`}
-            {credits?.monthly.remaining <= 0 && credits?.monthly.resets_at && ` Monthly reset: ${new Date(credits.monthly.resets_at).toLocaleString()}.`}
+            {credits?.daily.remaining <= 0 && credits?.daily.resets_at && ` Daily reset ${formatResetCountdown(credits.daily.resets_at)}.`}
+            {credits?.monthly.remaining <= 0 && credits?.monthly.resets_at && ` Monthly reset ${formatResetCountdown(credits.monthly.resets_at)}.`}
           </p>
         )}
         <div className="rounded-md border border-border bg-background/60 focus-within:border-primary/50">

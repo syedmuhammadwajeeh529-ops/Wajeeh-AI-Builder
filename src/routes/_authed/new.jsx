@@ -303,6 +303,17 @@ function NewProjectPage() {
               <div className="mt-3 rounded-md border border-primary/30 bg-primary/5 p-3">
                 <p className="text-[12px] font-semibold text-foreground">Review your implementation plan</p>
                 <p className="mt-1 max-h-24 overflow-y-auto text-[11px] leading-5 text-muted-foreground">{plan.architecture}</p>
+                {plan.resolved_stack && (
+                  <div className="mt-2 rounded border border-border bg-background/70 p-2">
+                    <p className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">Resolved technology stack</p>
+                    <p className="mt-1 text-[11px] font-medium text-foreground">{plan.resolved_stack.stack_label}</p>
+                    <div className="mt-1 grid grid-cols-2 gap-x-2 gap-y-1 text-[10px] text-muted-foreground">
+                      {["app_type", "language", "framework", "frontend", "backend", "database", "auth_system", "styling", "deployment"].map((key) => (
+                        <p key={key} className="min-w-0"><span className="capitalize">{key.replaceAll("_", " ")}</span>: <span className="text-foreground">{plan.resolved_stack[key]}</span></p>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <p className="mt-2 font-mono text-[10.5px] text-foreground">{plan.files.length} planned files</p>
                 <ul className="mt-1 max-h-36 space-y-1 overflow-y-auto font-mono text-[10px] text-muted-foreground">
                   {plan.files.slice(0, 12).map((file) => <li key={file.path}>{file.path}</li>)}

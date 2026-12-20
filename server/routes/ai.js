@@ -129,6 +129,7 @@ export function normaliseChanges(rawChanges) {
   const seen = new Set();
   const changes = [];
   for (const change of Array.isArray(rawChanges) ? rawChanges : []) {
+    if (changes.length >= 100) break;
     const path = normaliseFiles([{ path: change?.path }])[0]?.path;
     if (!path || seen.has(path)) continue;
     const action = ["create", "update", "delete"].includes(change?.action) ? change.action : "update";

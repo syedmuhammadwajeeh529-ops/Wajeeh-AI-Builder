@@ -8,6 +8,15 @@ export const PLAN_SCHEMA = {
   type: "object",
   properties: {
     project_name: { type: "string" },
+    resolved_stack: {
+      type: "object",
+      properties: {
+        stack_label: { type: "string" }, app_type: { type: "string" }, language: { type: "string" },
+        framework: { type: "string" }, frontend: { type: "string" }, backend: { type: "string" },
+        database: { type: "string" }, auth_system: { type: "string" }, styling: { type: "string" }, deployment: { type: "string" },
+      },
+      required: ["stack_label", "app_type", "language", "framework", "frontend", "backend", "database", "auth_system", "styling", "deployment"],
+    },
     architecture: { type: "string" },
     assumptions: { type: "string" },
     incompatibilities: { type: "string" },
@@ -28,7 +37,7 @@ export const PLAN_SCHEMA = {
       },
     },
   },
-  required: ["project_name", "architecture", "files", "run_instructions", "tech_tags", "previewable"],
+  required: ["project_name", "resolved_stack", "architecture", "files", "run_instructions", "tech_tags", "previewable"],
 };
 
 export const FILES_SCHEMA = {
@@ -84,8 +93,9 @@ ${name ? `The developer named the project "${name}". Use that name unless the br
 
 TASK
 1. Understand the brief and the requested stack.
-2. Design the architecture: modules, data flow, storage, auth, and how the pieces talk to each other.
-3. Plan every file the project needs to run.
+2. Resolve a complete structured stack and return it in "resolved_stack" using every schema field. Preserve every explicitly supplied technology as a hard constraint. If the user supplied no technology for a field, choose a compatible option and explain important choices in assumptions.
+3. Design the architecture: modules, data flow, storage, auth, and how the pieces talk to each other.
+4. Plan every file the project needs to run.
 
 RULES
 - NEVER swap the requested language or framework for another one (never turn a Python, Java, PHP, C#, Flutter or plain HTML project into React).

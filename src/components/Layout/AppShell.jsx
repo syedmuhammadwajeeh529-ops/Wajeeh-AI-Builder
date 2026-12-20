@@ -134,6 +134,13 @@ export default function AppShell({ children }) {
                   <span className="text-border">·</span>
                   <span className="text-foreground">{credits.monthly.remaining}/{credits.monthly.limit}</span>
                   <span>monthly</span>
+                  {credits.zip_downloads && (
+                    <>
+                      <span className="text-border">·</span>
+                      <span className="text-foreground">{credits.zip_downloads.remaining}/{credits.zip_downloads.limit}</span>
+                      <span>ZIP</span>
+                    </>
+                  )}
                 </div>
               )}
               <span className="hidden items-center gap-1.5 rounded-full border border-success/30 bg-success/10 px-2.5 py-1 font-mono text-[11px] text-success sm:flex">

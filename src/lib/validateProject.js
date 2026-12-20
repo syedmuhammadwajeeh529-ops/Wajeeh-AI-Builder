@@ -1,4 +1,9 @@
-const normalisePath = (value) => String(value || "").replace(/\\\\/g, "/").replace(/^\\.\\//, "").replace(/^\\/+/, "").trim();
+const normalisePath = (value) => {
+  let clean = String(value || "").split(String.fromCharCode(92)).join("/").trim();
+  while (clean.startsWith("./")) clean = clean.slice(2);
+  while (clean.startsWith("/")) clean = clean.slice(1);
+  return clean;
+};
 
 export function validateGeneratedProject({ plan, files }) {
   const checks = [];

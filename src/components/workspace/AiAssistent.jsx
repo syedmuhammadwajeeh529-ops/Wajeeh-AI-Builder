@@ -3,6 +3,7 @@ import { Bot, Loader2, Send, Sparkles, User } from "lucide-react";
 import ChangeReview from "@/components/workspace/ChangeReview";
 import VoiceButton from "@/components/voice/VoiceButton";
 import { getProvider } from "@/lib/ai/providers";
+import { hasNoMessageCredits, useCredits } from "@/lib/useCredits";
 
 const SUGGESTIONS = [
   "Add user authentication with a login page",
@@ -23,6 +24,8 @@ export default function AiAssistant({
   activePath,
 }) {
   const [value, setValue] = useState("");
+  const { credits } = useCredits();
+  const noMessageCredits = hasNoMessageCredits(credits);
   const scrollRef = useRef(null);
   const provider = getProvider(project?.ai_provider);
 
@@ -33,7 +36,7 @@ export default function AiAssistant({
 
   const submit = () => {
     const text = value.trim();
-    if (!text || sending) return;
+    if (!text || sending || noMessageCredits) return;
     onSend(text);
     setValue("");
   };
@@ -132,6 +135,11 @@ export default function AiAssistant({
       </div>
 
       <div className="border-t border-border p-2.5">
+        {noMessageCredits && (
+          <p className="mb-2 rounded border border-destructive/30 bg-destructive/5 px-2 py-1.5 text-[10.5px] leading-4 text-muted-foreground">
+            Message credits exhausted. Your draft stays editable; sending resumes after the daily or monthly reset.
+          </p>
+        )}
         <div className="rounded-md border border-border bg-background/60 focus-within:border-primary/50">
           <textarea
             value={value}
@@ -156,7 +164,7 @@ export default function AiAssistant({
               <button
                 type="button"
                 onClick={submit}
-                disabled={!value.trim() || sending}
+                disabled={!value.trim() || sending || noMessageCredits}
                 className="inline-flex h-7 items-center gap-1 rounded bg-primary px-2.5 text-[11px] font-medium text-primary-foreground disabled:opacity-50"
               >
                 {sending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}

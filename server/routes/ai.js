@@ -86,7 +86,8 @@ export function normaliseFiles(rawFiles) {
       seen.has(path) ||
       /^[a-z]:/i.test(path) ||
       path.includes(String.fromCharCode(0)) ||
-      segments.some((segment) => !segment || segment === "." || segment === ".." || segment === ".git" || segment === "node_modules")
+      segments.some((segment) => !segment || segment === "." || segment === ".." || segment === ".git" || segment === "node_modules") ||
+      (/^\\.env(?:\\..+)?$/i.test(segments.at(-1)) && !/^\\.env\\.(example|sample|template)$/i.test(segments.at(-1)))
     ) continue;
     seen.add(path);
     files.push({

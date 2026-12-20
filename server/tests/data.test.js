@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normaliseProjectFilePath } from "../routes/data.js";
+import { assertUniqueProjectFilePath, normaliseProjectFilePath } from "../routes/data.js";
+import { randomUUID } from "node:crypto";
+import { closeDatabasePool, getDatabasePool } from "../db.js";
 
 test("normaliseProjectFilePath accepts safe relative project paths", () => {
   assert.equal(normaliseProjectFilePath("src/main.js"), "src/main.js");
@@ -29,4 +31,41 @@ test("normaliseProjectFilePath rejects traversal, absolute paths and protected f
 test("normaliseProjectFilePath enforces bounded path depth and length", () => {
   assert.throws(() => normaliseProjectFilePath("a/".repeat(21) + "file.js"), { code: "INVALID_PROJECT_FILE_PATH" });
   assert.throws(() => normaliseProjectFilePath("a".repeat(241)), { code: "INVALID_PROJECT_FILE_PATH" });
+});
+
+test("project file path uniqueness is case-insensitive within one project", async (t) => {
+  const pool = getDatabasePool();
+  const userId = randomUUID();
+  const projectId = randomUUID();
+  const fileId = randomUUID();
+  const email = `file-path-${userId}@example.invalid`;
+  await pool.execute(
+    "INSERT INTO users (id, email, email_normalized, status) VALUES (?, ?, ?, 'active')",
+    [userId, email, email],
+  );
+  await pool.execute(
+    "INSERT INTO app_records (id, entity, owner_id, data) VALUES (?, 'Project', ?, CAST(? AS JSON))",
+    [projectId, userId, JSON.stringify({ name: "Path test" })],
+  );
+  await pool.execute(
+    "INSERT INTO app_records (id, entity, owner_id, project_id, data) VALUES (?, 'ProjectFile', ?, ?, CAST(? AS JSON))",
+    [fileId, userId, projectId, JSON.stringify({ path: "src/main.js", content: "" })],
+  );
+  t.after(async () => {
+    await pool.execute("DELETE FROM app_records WHERE owner_id = ?", [userId]);
+    await pool.execute("DELETE FROM users WHERE id = ?", [userId]);
+    await closeDatabasePool();
+  });
+
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    await assert.rejects(
+      assertUniqueProjectFilePath(connection, { project_id: projectId, path: "SRC/Main.js" }, userId, "another-file-id"),
+      (error) => error.code === "PROJECT_FILE_PATH_EXISTS",
+    );
+    await connection.rollback();
+  } finally {
+    connection.release();
+  }
 });

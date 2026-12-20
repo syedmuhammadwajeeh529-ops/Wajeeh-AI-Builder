@@ -51,6 +51,12 @@ Preview capability is runtime-specific:
 
 Never execute untrusted generated code on the main application server. Runtime execution must be isolated, resource-limited, time-limited, and cleaned up.
 
+## Generation verification
+
+The current generation pipeline performs structural checks after file generation: planned-file completeness, duplicate paths, empty files, README presence, stack-specific dependency manifests, run instructions, and the static preview entry point. These checks are stored with the project and surfaced in the workspace.
+
+Structural checks do not prove that a project executes successfully. Dependency installation, test execution, compilation, server-backed previews, and native mobile/desktop builds require a separate isolated runner. Never label a project as runtime-tested until that runner has actually completed the relevant commands.
+
 ## Export
 
 The user can download a complete ZIP containing the project source, manifests, configuration, documentation, and generated text assets. The Free plan allows 50 successful ZIP downloads per billing month. The limit must be enforced server-side and counted atomically; browser localStorage is not authoritative.

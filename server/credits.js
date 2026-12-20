@@ -23,6 +23,8 @@ function creditError(message, code, details = {}) {
 }
 
 async function getPlan(connection, userId) {
+  // Serialise lazy subscription creation and all per-user credit operations.
+  await connection.execute("SELECT id FROM users WHERE id = ? FOR UPDATE", [userId]);
   const [subscriptions] = await connection.execute(
     `SELECT p.id, p.code, p.name, p.daily_message_limit, p.monthly_message_credits, p.monthly_integration_credits, p.monthly_zip_downloads
      FROM user_subscriptions s
@@ -138,11 +140,11 @@ export async function consumeMessageCredit(userId, idempotencyKey = randomUUID()
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
+    const plan = await getPlan(connection, ownerId);
     const [existing] = await connection.execute(
       "SELECT id FROM credit_ledger WHERE user_id = ? AND idempotency_key = ? AND entry_type = 'consume' LIMIT 1",
       [ownerId, key],
     );
-    const plan = await getPlan(connection, ownerId);
     const period = getUtcCreditPeriods();
     const monthly = await ensureCreditPeriod(connection, ownerId, "message", period, Number(plan.monthly_message_credits));
     const dailyUsed = await ensureDailyUsage(connection, ownerId, period.today);

@@ -10,16 +10,22 @@ test("message credit periods use UTC calendar days and months", () => {
     today: "2026-12-20",
     monthStart: "2026-12-01",
     monthEnd: "2026-12-31",
+    dayResetAt: "2026-12-21T00:00:00.000Z",
+    monthResetAt: "2027-01-01T00:00:00.000Z",
   });
   assert.deepEqual(getUtcCreditPeriods(new Date("2027-01-01T00:00:00.000Z")), {
     today: "2027-01-01",
     monthStart: "2027-01-01",
     monthEnd: "2027-01-31",
+    dayResetAt: "2027-01-02T00:00:00.000Z",
+    monthResetAt: "2027-02-01T00:00:00.000Z",
   });
   assert.deepEqual(getUtcCreditPeriods(new Date("2028-02-29T12:00:00.000Z")), {
     today: "2028-02-29",
     monthStart: "2028-02-01",
     monthEnd: "2028-02-29",
+    dayResetAt: "2028-03-01T00:00:00.000Z",
+    monthResetAt: "2028-03-01T00:00:00.000Z",
   });
 });
 

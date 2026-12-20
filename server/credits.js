@@ -112,6 +112,7 @@ export async function getMessageCreditSummary(userId) {
     const plan = await getPlan(connection, String(userId));
     const period = getUtcCreditPeriods();
     const monthly = await ensureCreditPeriod(connection, String(userId), "message", period, Number(plan.monthly_message_credits));
+    const integration = await ensureCreditPeriod(connection, String(userId), "integration", period, Number(plan.monthly_integration_credits));
     const dailyUsed = await ensureDailyUsage(connection, String(userId), period.today);
     const zip = await ensureZipPeriod(connection, String(userId), period, Number(plan.monthly_zip_downloads ?? 50));
     const [projectCounts] = await connection.execute(
@@ -126,6 +127,12 @@ export async function getMessageCreditSummary(userId) {
         limit: Number(plan.active_project_limit ?? 25),
         active: activeProjects,
         remaining: Math.max(0, Number(plan.active_project_limit ?? 25) - activeProjects),
+      },
+      integration: {
+        limit: Number(integration.granted_credits),
+        used: Number(integration.used_credits),
+        remaining: Math.max(0, Number(integration.granted_credits) - Number(integration.used_credits)),
+        resets_at: period.monthResetAt,
       },
       zip_downloads: {
         limit: Number(zip.granted_downloads),
@@ -269,6 +276,118 @@ export async function consumeZipDownload(userId, idempotencyKey = randomUUID()) 
       resets_at: period.monthResetAt,
       already_consumed: false,
     };
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
+export async function consumeIntegrationCredits(userId, amount, idempotencyKey = randomUUID(), reference = {}) {
+  const ownerId = String(userId);
+  const credits = Number(amount);
+  const rawKey = String(idempotencyKey).slice(0, 110);
+  const key = `integration:${rawKey}`;
+  if (!Number.isSafeInteger(credits) || credits < 1) throw new Error("Integration credit amount must be a positive integer.");
+  if (!rawKey) throw new Error("An integration credit idempotency key is required.");
+  const pool = getDatabasePool();
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const plan = await getPlan(connection, ownerId);
+    const period = getUtcCreditPeriods();
+    const monthly = await ensureCreditPeriod(connection, ownerId, "integration", period, Number(plan.monthly_integration_credits));
+    const [existing] = await connection.execute(
+      "SELECT id FROM credit_ledger WHERE user_id = ? AND idempotency_key = ? AND entry_type = 'consume' LIMIT 1",
+      [ownerId, key],
+    );
+    if (existing.length) {
+      await connection.commit();
+      return {
+        limit: Number(monthly.granted_credits),
+        used: Number(monthly.used_credits),
+        remaining: Math.max(0, Number(monthly.granted_credits) - Number(monthly.used_credits)),
+        already_consumed: true,
+      };
+    }
+    if (Number(monthly.used_credits) + credits > Number(monthly.granted_credits)) {
+      const remaining = Math.max(0, Number(monthly.granted_credits) - Number(monthly.used_credits));
+      throw creditError(
+        "There are not enough monthly integration credits for this action.",
+        "MONTHLY_INTEGRATION_CREDITS_EXHAUSTED",
+        { limit: Number(monthly.granted_credits), used: Number(monthly.used_credits), remaining, requested: credits },
+      );
+    }
+    const balanceAfter = Number(monthly.granted_credits) - Number(monthly.used_credits) - credits;
+    await connection.execute(
+      "UPDATE user_credit_periods SET used_credits = used_credits + ? WHERE user_id = ? AND credit_type = 'integration' AND period_start = ?",
+      [credits, ownerId, period.monthStart],
+    );
+    await connection.execute(
+      `INSERT INTO credit_ledger
+        (id, user_id, credit_type, period_start, entry_type, amount, balance_after, idempotency_key, reference_type, reference_id, metadata)
+       VALUES (?, ?, 'integration', ?, 'consume', ?, ?, ?, ?, ?, CAST(? AS JSON))`,
+      [
+        randomUUID(), ownerId, period.monthStart, -credits, balanceAfter, key,
+        String(reference.type || "integration").slice(0, 64),
+        String(reference.id || key).slice(0, 128),
+        JSON.stringify({ requested_credits: credits }),
+      ],
+    );
+    await connection.commit();
+    return { limit: Number(monthly.granted_credits), used: Number(monthly.used_credits) + credits, remaining: balanceAfter, already_consumed: false };
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
+export async function refundIntegrationCredits(userId, idempotencyKey) {
+  const ownerId = String(userId);
+  const key = `integration:${String(idempotencyKey).slice(0, 110)}`;
+  const refundKey = `integration-refund:${String(idempotencyKey).slice(0, 100)}`;
+  const pool = getDatabasePool();
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [refunds] = await connection.execute(
+      "SELECT id FROM credit_ledger WHERE user_id = ? AND idempotency_key = ? LIMIT 1",
+      [ownerId, refundKey],
+    );
+    if (refunds.length) {
+      await connection.commit();
+      return { refunded: false, already_refunded: true };
+    }
+    const [charges] = await connection.execute(
+      "SELECT period_start, amount FROM credit_ledger WHERE user_id = ? AND idempotency_key = ? AND credit_type = 'integration' AND entry_type = 'consume' LIMIT 1 FOR UPDATE",
+      [ownerId, key],
+    );
+    if (!charges.length) {
+      await connection.commit();
+      return { refunded: false, reason: "charge_not_found" };
+    }
+    const periodStart = charges[0].period_start;
+    const amount = Math.abs(Number(charges[0].amount));
+    await connection.execute(
+      "UPDATE user_credit_periods SET used_credits = GREATEST(used_credits - ?, 0) WHERE user_id = ? AND credit_type = 'integration' AND period_start = ?",
+      [amount, ownerId, periodStart],
+    );
+    const [periods] = await connection.execute(
+      "SELECT granted_credits, used_credits FROM user_credit_periods WHERE user_id = ? AND credit_type = 'integration' AND period_start = ?",
+      [ownerId, periodStart],
+    );
+    const balanceAfter = Number(periods[0]?.granted_credits ?? 0) - Number(periods[0]?.used_credits ?? 0);
+    await connection.execute(
+      `INSERT INTO credit_ledger
+        (id, user_id, credit_type, period_start, entry_type, amount, balance_after, idempotency_key, reference_type, reference_id)
+       VALUES (?, ?, 'integration', ?, 'refund', ?, ?, ?, 'integration', ?)`,
+      [randomUUID(), ownerId, periodStart, amount, balanceAfter, refundKey, key],
+    );
+    await connection.commit();
+    return { refunded: true, amount };
   } catch (error) {
     await connection.rollback();
     throw error;

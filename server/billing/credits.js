@@ -26,6 +26,8 @@ function parseJson(value) {
 }
 
 async function ensureActivePlan(connection, userId, now) {
+  // Serialize first-use provisioning for newly registered accounts.
+  await connection.execute("SELECT id FROM users WHERE id = ? FOR UPDATE", [userId]);
   let [rows] = await connection.execute(
     `SELECT p.id, p.code, p.name, p.monthly_message_credits, p.daily_message_limit,
             p.monthly_integration_credits
@@ -80,7 +82,9 @@ async function ensurePeriod(connection, userId, creditType, plan, periods) {
     `INSERT INTO user_credit_periods
        (user_id, credit_type, period_start, period_end, granted_credits, used_credits)
      VALUES (?, ?, ?, ?, ?, 0)
-     ON DUPLICATE KEY UPDATE user_id = VALUES(user_id)`,
+     ON DUPLICATE KEY UPDATE
+       granted_credits = GREATEST(used_credits, VALUES(granted_credits)),
+       period_end = VALUES(period_end)`,
     [userId, creditType, periods.periodStart, periods.periodEnd, Math.max(0, granted)],
   );
   const [rows] = await connection.execute(

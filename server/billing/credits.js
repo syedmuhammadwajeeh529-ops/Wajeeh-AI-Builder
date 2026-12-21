@@ -225,34 +225,42 @@ export async function consumeMessageCredit(userId, idempotencyKey, metadata = {}
   }
 }
 
-export async function setGenerationAllowance(userId, idempotencyKey, plannedFileCount) {
-  const count = Number(plannedFileCount);
-  if (!Number.isInteger(count) || count < 1 || count > 10000) {
+export async function setGenerationAllowance(userId, idempotencyKey, plannedPaths) {
+  const paths = Array.isArray(plannedPaths)
+    ? [...new Set(plannedPaths.map((path) => String(path).trim()).filter(Boolean))]
+    : [];
+  if (!paths.length || paths.length > 10000) {
     throw creditError("INVALID_GENERATION_PLAN", "The generated file plan is not valid.", 400);
   }
-  const maxFileRequests = Math.ceil(count / 3) * 3;
+  const maxFileRequests = Math.ceil(paths.length / 3) * 3;
+  const initialAttempts = Object.fromEntries(paths.map((path) => [path, 0]));
   const [result] = await getDatabasePool().execute(
     `UPDATE credit_ledger
      SET metadata = JSON_SET(
        COALESCE(metadata, JSON_OBJECT()),
        '$.max_file_requests', ?,
-       '$.file_requests_used', 0
+       '$.file_requests_used', 0,
+       '$.planned_paths', CAST(? AS JSON),
+       '$.file_attempts', CAST(? AS JSON)
      )
      WHERE user_id = ? AND credit_type = 'message' AND entry_type = 'consume'
        AND idempotency_key = ?`,
-    [maxFileRequests, String(userId), String(idempotencyKey)],
+    [maxFileRequests, JSON.stringify(paths), JSON.stringify(initialAttempts), String(userId), String(idempotencyKey)],
   );
   if (!result.affectedRows) {
     throw creditError("GENERATION_USAGE_SESSION_MISSING", "The generation usage session expired. Please create a new plan.", 409);
   }
-  return { maxFileRequests };
+  return { maxFileRequests, plannedFileCount: paths.length };
 }
 
-export async function claimGenerationFileBatch(userId, idempotencyKey, now = new Date()) {
+export async function claimGenerationFileBatch(userId, idempotencyKey, batchPaths, now = new Date()) {
   const ownerId = String(userId);
   const key = String(idempotencyKey || "").trim();
-  if (!key || key.length > 128) {
-    throw creditError("INVALID_GENERATION_USAGE_KEY", "Create a new project plan before generating files.", 409);
+  const paths = Array.isArray(batchPaths)
+    ? batchPaths.map((path) => String(path).trim()).filter(Boolean)
+    : [];
+  if (!key || key.length > 128 || !paths.length || paths.length > 3 || new Set(paths).size !== paths.length) {
+    throw creditError("INVALID_GENERATION_USAGE_KEY", "Create a valid project plan before generating files.", 409);
   }
 
   const connection = await getDatabasePool().getConnection();
@@ -273,13 +281,16 @@ export async function claimGenerationFileBatch(userId, idempotencyKey, now = new
     const ageMs = now.getTime() - createdAt.getTime();
     const maxRequests = Number(metadata.max_file_requests || 0);
     const usedRequests = Number(metadata.file_requests_used || 0);
+    const plannedPaths = Array.isArray(metadata.planned_paths) ? metadata.planned_paths : [];
+    const attempts = metadata.file_attempts && typeof metadata.file_attempts === "object" ? metadata.file_attempts : {};
     if (
       metadata.operation !== "/plan" ||
       !Number.isFinite(ageMs) ||
       ageMs < 0 ||
       ageMs > 30 * 60 * 1000 ||
       maxRequests < 1 ||
-      usedRequests >= maxRequests
+      usedRequests >= maxRequests ||
+      paths.some((path) => !plannedPaths.includes(path) || Number(attempts[path] || 0) >= 3)
     ) {
       throw creditError("GENERATION_USAGE_SESSION_EXPIRED", "This file-generation session has expired or reached its retry limit. Create a new project plan.", 409);
     }
@@ -292,11 +303,16 @@ export async function claimGenerationFileBatch(userId, idempotencyKey, now = new
       throw creditError("GENERATION_USAGE_SESSION_REFUNDED", "This generation attempt was refunded. Create a new project plan to continue.", 409);
     }
 
+    for (const path of paths) attempts[path] = Number(attempts[path] || 0) + 1;
     await connection.execute(
       `UPDATE credit_ledger
-       SET metadata = JSON_SET(COALESCE(metadata, JSON_OBJECT()), '$.file_requests_used', ?)
+       SET metadata = JSON_SET(
+         COALESCE(metadata, JSON_OBJECT()),
+         '$.file_requests_used', ?,
+         '$.file_attempts', CAST(? AS JSON)
+       )
        WHERE id = ? AND user_id = ?`,
-      [usedRequests + 1, rows[0].id, ownerId],
+      [usedRequests + 1, JSON.stringify(attempts), rows[0].id, ownerId],
     );
     await connection.commit();
     return { usedRequests: usedRequests + 1, maxRequests };

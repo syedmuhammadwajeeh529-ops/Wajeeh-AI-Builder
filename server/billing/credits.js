@@ -1,8 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getDatabasePool } from "../db.js";
 
-const CREDIT_TYPES = new Set(["message", "integration"]);
-
 export function creditError(code, message, status = 429) {
   const error = new Error(message);
   error.status = status;

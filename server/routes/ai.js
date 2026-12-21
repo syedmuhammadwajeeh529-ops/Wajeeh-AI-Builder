@@ -26,7 +26,7 @@ router.use(async (request, response, next) => {
   const usageKey = isFileBatch ? String(request.body?.usageKey || "") : randomUUID();
   try {
     if (isFileBatch) {
-      await claimGenerationFileBatch(request.user.id, usageKey);
+      await claimGenerationFileBatch(request.user.id, usageKey, request.body?.batch?.map((file) => file?.path));
     } else {
       await consumeMessageCredit(request.user.id, usageKey, {
         operation: request.path,
@@ -70,7 +70,7 @@ const filesSchema = z.object({
   stack: z.string().min(2).max(2500),
   architecture: z.string().max(8000).optional(),
   allPaths: z.array(z.string().max(240)),
-  batch: z.array(plannedFile).min(1).max(6),
+  batch: z.array(plannedFile).min(1).max(3),
   ...providerFields,
 });
 
@@ -180,7 +180,7 @@ router.post("/plan", async (request, response, next) => {
       schema: PLAN_SCHEMA,
     });
     const files = normaliseFiles(raw?.files);
-    if (files.length) await setGenerationAllowance(request.user.id, request.aiUsageKey, files.length);
+    if (files.length) await setGenerationAllowance(request.user.id, request.aiUsageKey, files.map((file) => file.path));
     if (!files.length) {
       return response.status(502).json({ error: "The AI provider did not return a file plan. Try again.", code: "EMPTY_FILE_PLAN" });
     }

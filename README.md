@@ -50,6 +50,19 @@ npm run db:migrate
 
 The runner records applied filenames in `schema_migrations` and skips them on later runs. Back up an existing database before applying schema changes.
 
+## Usage and credits
+
+The credit schema in `migrations/0005_credit_system.sql` defines subscription entitlements, monthly message/integration periods, a credit ledger, and a daily message limit. The usage service provisions the Free plan for newly registered accounts when needed and enforces message credits transactionally on authenticated AI actions.
+
+The current Free plan allowance is 125 AI messages per calendar month and 25 per UTC day. A single project-generation action shares one idempotency key across planning and all file batches, so retries and batches do not each consume another message credit. Provider connection tests are not metered. Failed AI HTTP actions are refunded. The authenticated usage endpoints are:
+
+- `GET /api/usage` — current plan, monthly balance, and daily balance.
+- `GET /api/usage/history` — recent credit ledger entries (optional `limit`, maximum 100).
+
+Integration credits are provisioned in the plan schema but are not yet consumed because the general connector/action system has not been implemented. Paid checkout and subscription management are also not yet complete.
+
+See [docs/PLATFORM-CAPABILITY-ROADMAP.md](docs/PLATFORM-CAPABILITY-ROADMAP.md) for the audited feature gaps and implementation sequence.
+
 ## Production start
 
 ```bash

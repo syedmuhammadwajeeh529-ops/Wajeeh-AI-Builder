@@ -1,4 +1,6 @@
 import { Router } from "express";
+import { randomUUID } from "node:crypto";
+import { consumeMessageCredit, refundMessageCredit } from "../billing/credits.js";
 import { z, ZodError } from "zod";
 import { runCompletion } from "../../src/lib/ai/engine.server.js";
 import {
@@ -12,6 +14,30 @@ import {
 } from "../../src/lib/ai/prompts.js";
 
 const router = Router();
+
+// One credit represents one user-initiated AI action. Generation planning and
+// every file batch share the same usageKey, so retries and batches are not
+// charged as separate user messages. Provider connection tests are free.
+router.use(async (request, response, next) => {
+  if (request.method !== "POST" || request.path === "/test-provider") return next();
+  const usageKey = String(request.body?.usageKey || randomUUID());
+  try {
+    await consumeMessageCredit(request.user.id, usageKey, {
+      operation: request.path,
+      userAgent: String(request.get("user-agent") || "").slice(0, 160),
+    });
+    request.aiUsageKey = usageKey;
+    response.setHeader("X-Usage-Key", usageKey);
+    response.on("finish", () => {
+      if (response.statusCode >= 400) {
+        refundMessageCredit(request.user.id, usageKey).catch(() => {});
+      }
+    });
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
 
 const providerFields = {
   providerKey: z.string().max(60).optional(),

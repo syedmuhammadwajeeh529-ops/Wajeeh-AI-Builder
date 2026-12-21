@@ -265,10 +265,8 @@ function WorkspacePage() {
         activePath,
       });
 
-      const usageKey = crypto.randomUUID();
       const result = await modifyProjectFiles({
         data: {
-          usageKey,
           projectName: project.name,
           stack: stackBrief(project),
           architecture: project.architecture,

@@ -105,8 +105,6 @@ function NewProjectPage() {
       return;
     }
 
-    const requestUsageKey = crypto.randomUUID();
-    setUsageKey(requestUsageKey);
     setGenerating(true);
     setProgress({ phase: "planning", message: "Designing your architecture and file plan…", percent: 6 });
     try {
@@ -118,12 +116,13 @@ function NewProjectPage() {
           stack,
           providerKey: "gemini",
           model: "gemini-3.8-flash",
-          usageKey: requestUsageKey,
         },
       });
       if (!result?.plan?.files?.length) {
         throw new Error("The AI did not return a usable file plan. Please refine your description and try again.");
       }
+      if (!result.usageKey) throw new Error("The server did not issue a generation session. Please create the plan again.");
+      setUsageKey(result.usageKey);
       setPlan(result.plan);
       setProgress({
         phase: "planned",

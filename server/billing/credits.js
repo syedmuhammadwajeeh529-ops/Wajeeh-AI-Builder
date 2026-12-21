@@ -225,6 +225,89 @@ export async function consumeMessageCredit(userId, idempotencyKey, metadata = {}
   }
 }
 
+export async function setGenerationAllowance(userId, idempotencyKey, plannedFileCount) {
+  const count = Number(plannedFileCount);
+  if (!Number.isInteger(count) || count < 1 || count > 10000) {
+    throw creditError("INVALID_GENERATION_PLAN", "The generated file plan is not valid.", 400);
+  }
+  const maxFileRequests = Math.ceil(count / 3) * 3;
+  const [result] = await getDatabasePool().execute(
+    `UPDATE credit_ledger
+     SET metadata = JSON_SET(
+       COALESCE(metadata, JSON_OBJECT()),
+       '$.max_file_requests', ?,
+       '$.file_requests_used', 0
+     )
+     WHERE user_id = ? AND credit_type = 'message' AND entry_type = 'consume'
+       AND idempotency_key = ?`,
+    [maxFileRequests, String(userId), String(idempotencyKey)],
+  );
+  if (!result.affectedRows) {
+    throw creditError("GENERATION_USAGE_SESSION_MISSING", "The generation usage session expired. Please create a new plan.", 409);
+  }
+  return { maxFileRequests };
+}
+
+export async function claimGenerationFileBatch(userId, idempotencyKey, now = new Date()) {
+  const ownerId = String(userId);
+  const key = String(idempotencyKey || "").trim();
+  if (!key || key.length > 128) {
+    throw creditError("INVALID_GENERATION_USAGE_KEY", "Create a new project plan before generating files.", 409);
+  }
+
+  const connection = await getDatabasePool().getConnection();
+  try {
+    await connection.beginTransaction();
+    const [rows] = await connection.execute(
+      `SELECT id, metadata, created_at FROM credit_ledger
+       WHERE user_id = ? AND credit_type = 'message' AND entry_type = 'consume'
+         AND idempotency_key = ? LIMIT 1 FOR UPDATE`,
+      [ownerId, key],
+    );
+    if (!rows.length) {
+      throw creditError("INVALID_GENERATION_USAGE_KEY", "This file-generation session is not valid. Create a new project plan.", 409);
+    }
+
+    const metadata = parseJson(rows[0].metadata);
+    const createdAt = rows[0].created_at instanceof Date ? rows[0].created_at : new Date(rows[0].created_at);
+    const ageMs = now.getTime() - createdAt.getTime();
+    const maxRequests = Number(metadata.max_file_requests || 0);
+    const usedRequests = Number(metadata.file_requests_used || 0);
+    if (
+      metadata.operation !== "/plan" ||
+      !Number.isFinite(ageMs) ||
+      ageMs < 0 ||
+      ageMs > 30 * 60 * 1000 ||
+      maxRequests < 1 ||
+      usedRequests >= maxRequests
+    ) {
+      throw creditError("GENERATION_USAGE_SESSION_EXPIRED", "This file-generation session has expired or reached its retry limit. Create a new project plan.", 409);
+    }
+
+    const [refunds] = await connection.execute(
+      "SELECT id FROM credit_ledger WHERE user_id = ? AND idempotency_key = ? LIMIT 1",
+      [ownerId, `refund:${key}`],
+    );
+    if (refunds.length) {
+      throw creditError("GENERATION_USAGE_SESSION_REFUNDED", "This generation attempt was refunded. Create a new project plan to continue.", 409);
+    }
+
+    await connection.execute(
+      `UPDATE credit_ledger
+       SET metadata = JSON_SET(COALESCE(metadata, JSON_OBJECT()), '$.file_requests_used', ?)
+       WHERE id = ? AND user_id = ?`,
+      [usedRequests + 1, rows[0].id, ownerId],
+    );
+    await connection.commit();
+    return { usedRequests: usedRequests + 1, maxRequests };
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
 export async function refundMessageCredit(userId, idempotencyKey, now = new Date()) {
   const ownerId = String(userId);
   const key = String(idempotencyKey || "").trim();

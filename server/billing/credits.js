@@ -165,6 +165,9 @@ export async function consumeMessageCredit(userId, idempotencyKey, metadata = {}
   const connection = await getDatabasePool().getConnection();
   try {
     await connection.beginTransaction();
+    // Lock the account before checking the idempotency key so concurrent
+    // duplicate requests cannot both observe a missing ledger entry.
+    await connection.execute("SELECT id FROM users WHERE id = ? FOR UPDATE", [ownerId]);
     const [existing] = await connection.execute(
       "SELECT id FROM credit_ledger WHERE user_id = ? AND idempotency_key = ? LIMIT 1 FOR UPDATE",
       [ownerId, key],

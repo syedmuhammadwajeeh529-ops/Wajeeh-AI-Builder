@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
-import { consumeMessageCredit, refundMessageCredit } from "../billing/credits.js";
+import { claimGenerationFileBatch, consumeMessageCredit, refundMessageCredit, setGenerationAllowance } from "../billing/credits.js";
 import { z, ZodError } from "zod";
 import { runCompletion } from "../../src/lib/ai/engine.server.js";
 import {
@@ -20,12 +20,19 @@ const router = Router();
 // charged as separate user messages. Provider connection tests are free.
 router.use(async (request, response, next) => {
   if (request.method !== "POST" || request.path === "/test-provider") return next();
-  const usageKey = String(request.body?.usageKey || randomUUID());
+  // The server issues fresh keys for user actions. Only /files may reuse
+  // the short-lived key returned by /plan, and its retry allowance is bounded.
+  const isFileBatch = request.path === "/files";
+  const usageKey = isFileBatch ? String(request.body?.usageKey || "") : randomUUID();
   try {
-    await consumeMessageCredit(request.user.id, usageKey, {
-      operation: request.path,
-      userAgent: String(request.get("user-agent") || "").slice(0, 160),
-    });
+    if (isFileBatch) {
+      await claimGenerationFileBatch(request.user.id, usageKey);
+    } else {
+      await consumeMessageCredit(request.user.id, usageKey, {
+        operation: request.path,
+        userAgent: String(request.get("user-agent") || "").slice(0, 160),
+      });
+    }
     request.aiUsageKey = usageKey;
     response.setHeader("X-Usage-Key", usageKey);
     response.on("finish", () => {
@@ -173,6 +180,7 @@ router.post("/plan", async (request, response, next) => {
       schema: PLAN_SCHEMA,
     });
     const files = normaliseFiles(raw?.files);
+    if (files.length) await setGenerationAllowance(request.user.id, request.aiUsageKey, files.length);
     if (!files.length) {
       return response.status(502).json({ error: "The AI provider did not return a file plan. Try again.", code: "EMPTY_FILE_PLAN" });
     }

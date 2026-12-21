@@ -58,6 +58,7 @@ function NewProjectPage() {
   const [progress, setProgress] = useState(null);
   const [error, setError] = useState("");
   const [createdId, setCreatedId] = useState(null);
+  const [usageKey, setUsageKey] = useState("");
 
   useEffect(() => {
     const defaults = user?.defaults;
@@ -104,6 +105,8 @@ function NewProjectPage() {
       return;
     }
 
+    const requestUsageKey = crypto.randomUUID();
+    setUsageKey(requestUsageKey);
     setGenerating(true);
     setProgress({ phase: "planning", message: "Designing your architecture and file plan…", percent: 6 });
     try {
@@ -115,6 +118,7 @@ function NewProjectPage() {
           stack,
           providerKey: "gemini",
           model: "gemini-3.8-flash",
+          usageKey: requestUsageKey,
         },
       });
       if (!result?.plan?.files?.length) {
@@ -174,6 +178,7 @@ function NewProjectPage() {
         providerKey: "gemini",
         model: "gemini-3.8-flash",
         baseUrl: "",
+        usageKey,
         onProgress: setProgress,
       });
 

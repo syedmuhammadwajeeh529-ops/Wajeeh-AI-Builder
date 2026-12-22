@@ -10,6 +10,7 @@ import PreviewPane from "@/components/workspace/PreviewPane";
 import AiAssistant from "@/components/workspace/AiAssistent";
 import FileDialog from "@/components/workspace/FileDialog";
 import WorkspaceHeader from "@/components/workspace/WorkspaceHeader";
+import ResumeGeneration from "@/components/workspace/ResumeGeneration";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { applyFileChanges, exportProjectZip, loadProjectFiles, recordVersion } from "@/lib/projectData";
 import { selectFileContext } from "@/lib/ai/context";
@@ -396,6 +397,10 @@ function WorkspacePage() {
   return (
     <div className="flex h-[calc(100vh-4rem-3.5rem)] flex-col overflow-hidden lg:h-[calc(100vh-4rem)]">
       <WorkspaceHeader project={project} onExport={handleExport} exporting={exporting} fileCount={fileCount} />
+      <ResumeGeneration project={project} onComplete={async () => {
+        setProject(await appData.entities.Project.get(projectId));
+        await refreshFiles();
+      }} />
 
       {(project.incompatibilities || project.assumptions) && (
         <details className="border-b border-border bg-violet/5 px-3 py-1.5">

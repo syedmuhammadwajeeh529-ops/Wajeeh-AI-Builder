@@ -292,6 +292,12 @@ router.post("/", async (request, response, next) => {
         [entity, String(id), ownerId],
       );
       if (!result.affectedRows) return response.status(404).json({ error: "Record not found" });
+      if (entity === "Project") {
+        await pool.execute("DELETE FROM project_version_snapshots WHERE project_id = ? AND owner_id = ?", [String(id), ownerId]);
+      }
+      if (entity === "ProjectVersion") {
+        await pool.execute("DELETE FROM project_version_snapshots WHERE version_id = ? AND owner_id = ?", [String(id), ownerId]);
+      }
       return response.json({ success: true });
     }
 

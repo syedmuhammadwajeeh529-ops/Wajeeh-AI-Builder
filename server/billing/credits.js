@@ -358,7 +358,7 @@ export async function setGenerationAllowance(userId, idempotencyKey, plannedPath
        '$.planned_paths', CAST(? AS JSON),
        '$.file_attempts', CAST(? AS JSON)
      )
-     WHERE user_id = ? AND credit_type = 'message' AND entry_type = 'consume'
+     WHERE user_id = ? AND credit_type = 'message' AND entry_type = 'session'
        AND idempotency_key = ?`,
     [maxFileRequests, JSON.stringify(paths), JSON.stringify(initialAttempts), String(userId), String(idempotencyKey)],
   );
@@ -383,7 +383,7 @@ export async function claimGenerationFileBatch(userId, idempotencyKey, batchPath
     await connection.beginTransaction();
     const [rows] = await connection.execute(
       `SELECT id, metadata, created_at FROM credit_ledger
-       WHERE user_id = ? AND credit_type = 'message' AND entry_type = 'consume'
+       WHERE user_id = ? AND credit_type = 'message' AND entry_type = 'session'
          AND idempotency_key = ? LIMIT 1 FOR UPDATE`,
       [ownerId, key],
     );

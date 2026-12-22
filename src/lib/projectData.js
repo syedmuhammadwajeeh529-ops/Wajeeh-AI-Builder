@@ -129,13 +129,11 @@ export async function duplicateProject(project) {
           size: file.size ?? (file.content ?? "").length,
         })),
     );
-    await appData.entities.ProjectVersion.create({
-      project_id: copy.id,
-      version_number: 1,
+    await appData.entities.Project.update(copy.id, { version: 0 });
+    await recordVersion(copy, {
       label: "Duplicated",
       summary: `Copied from ${project.name}`,
-      files_count: files.length,
-      changed_files: files.slice(0, 40).map((file) => file.path),
+      changedFiles: files.map((file) => file.path),
       source: "generation",
     });
   }

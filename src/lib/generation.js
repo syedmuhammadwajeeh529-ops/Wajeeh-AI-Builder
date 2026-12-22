@@ -1,7 +1,7 @@
 import { checkpointFiles, pendingCheckpointFiles } from "@/lib/generation-checkpoint";
 import { recordVersion } from "@/lib/projectData";
 import { appData } from "@/api/appData";
-import { generateFileBatch } from "@/lib/ai-fns";
+import { generateFileBatch, finalizeGenerationUsage } from "@/lib/ai-fns";
 import { stackBrief } from "@/lib/stackPreset";
 import { detectLanguage } from "@/lib/languages";
 import { baseName } from "@/lib/tree";
@@ -109,6 +109,9 @@ export async function generateProjectContent({ project, plan, providerKey, model
     language: detectLanguage(file.path),
   }));
 
+  // Finalize only after every planned file is present. Failed runs retain their
+  // session so the existing checkpoint/resume flow can finish the same task.
+  if (usageKey) await finalizeGenerationUsage({ data: { usageKey } });
   return { plan, files };
 }
 

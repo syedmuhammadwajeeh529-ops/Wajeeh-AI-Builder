@@ -25,6 +25,10 @@ function parseJson(value) {
   try { return JSON.parse(value); } catch { return {}; }
 }
 
+function roundCredit(value) {
+  return Math.round((Number(value) + Number.EPSILON) * 10) / 10;
+}
+
 async function ensureActivePlan(connection, userId, now) {
   // Serialize first-use provisioning for newly registered accounts.
   await connection.execute("SELECT id FROM users WHERE id = ? FOR UPDATE", [userId]);
@@ -132,10 +136,10 @@ async function readSnapshot(connection, userId, now) {
     messages: {
       granted: messageGranted,
       used: messageUsed,
-      remaining: messageGranted - messageUsed,
+      remaining: roundCredit(messageGranted - messageUsed),
       daily_limit: Number(plan.daily_message_limit),
       used_today: dailyUsed,
-      remaining_today: Number(plan.daily_message_limit) - dailyUsed,
+      remaining_today: roundCredit(Number(plan.daily_message_limit) - dailyUsed),
     },
     integrations: {
       granted: integrationGranted,

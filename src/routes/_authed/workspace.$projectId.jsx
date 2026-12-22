@@ -221,9 +221,8 @@ function WorkspacePage() {
   const handleExport = async () => {
     setExporting(true);
     try {
-      const count = await exportProjectZip(project, files);
-      const exports = Number(window.localStorage.getItem("wajeei:exports") || 0) + 1;
-      window.localStorage.setItem("wajeei:exports", String(exports));
+      const latestFiles = await loadProjectFiles(project.id);
+      const count = await exportProjectZip(project, latestFiles);
       toast.success(`Exported ${count} files as a ZIP archive`);
     } catch (error) {
       toast.error(error?.message ?? "Export failed");

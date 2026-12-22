@@ -38,7 +38,9 @@ router.use(async (request, response, next) => {
     request.aiUsageKey = usageKey;
     response.setHeader("X-Usage-Key", usageKey);
     response.on("finish", () => {
-      if (response.statusCode >= 400) {
+      // A successful plan remains charged when a file batch fails: its saved
+      // checkpoint can be resumed within the existing session limits.
+      if (response.statusCode >= 400 && !isFileBatch) {
         refundMessageCredit(request.user.id, usageKey).catch(() => {});
       }
     });

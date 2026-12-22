@@ -114,8 +114,7 @@ function NewProjectPage() {
           idea: form.idea.trim(),
           name: form.name.trim() || deriveName(form.idea),
           stack,
-          providerKey: "gemini",
-          model: "gemini-3.8-flash",
+          providerKey: "auto",
         },
       });
       if (!result?.plan?.files?.length) {
@@ -174,8 +173,7 @@ function NewProjectPage() {
       const { files } = await generateProjectContent({
         project,
         plan,
-        providerKey: "gemini",
-        model: "gemini-3.8-flash",
+        providerKey: "auto",
         baseUrl: "",
         usageKey,
         onProgress: setProgress,
@@ -189,8 +187,7 @@ function NewProjectPage() {
         project: finalProject,
         plan,
         files,
-        providerKey: "gemini",
-        model: "gemini-3.8-flash",
+        providerKey: "auto",
         durationMs: Date.now() - startedAt,
         startedAt,
       });
@@ -201,8 +198,7 @@ function NewProjectPage() {
       if (project) {
         await recordGenerationFailure({
           project,
-          providerKey: "gemini",
-          model: "gemini-3.8-flash",
+          providerKey: "auto",
           durationMs: Date.now() - startedAt,
           error: generationError,
         }).catch(() => {});

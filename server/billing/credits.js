@@ -270,6 +270,12 @@ export async function recordMessageUsage(userId, idempotencyKey, usage, callId =
     const session = sessions[0];
     const metadata = parseJson(session.metadata);
     if (metadata.finalized) throw creditError("AI_USAGE_SESSION_FINALIZED", "This AI usage session is already complete.", 409);
+    const callIds = Array.isArray(metadata.usage_call_ids) ? metadata.usage_call_ids : [];
+    if (callIds.includes(String(callId))) {
+      await connection.commit();
+      return { inputTokens: Number(metadata.input_tokens || 0), outputTokens: Number(metadata.output_tokens || 0),
+        costUsd: Number(metadata.cost_usd || 0), chargedCredits: Number(metadata.charged_credits || 0), duplicate: true };
+    }
     const inputTotal = Number(metadata.input_tokens || 0) + inputTokens;
     const outputTotal = Number(metadata.output_tokens || 0) + outputTokens;
     const costTotal = Number(metadata.cost_usd || 0) + priced.costUsd;
@@ -312,6 +318,7 @@ export async function recordMessageUsage(userId, idempotencyKey, usage, callId =
       total_tokens: inputTotal + outputTotal, cost_usd: costTotal,
       charged_credits: targetCredits, last_provider: usage.providerKey,
       last_model: usage.model, last_usage_at: now.toISOString(),
+      usage_call_ids: [...callIds, String(callId)].slice(-5000),
     };
     await connection.execute("UPDATE credit_ledger SET metadata = CAST(? AS JSON) WHERE id = ? AND user_id = ?",
       [JSON.stringify(nextMetadata), session.id, ownerId]);

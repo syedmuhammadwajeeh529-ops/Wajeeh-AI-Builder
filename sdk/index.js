@@ -16,7 +16,9 @@ export function createClient({ baseUrl = "/api/sdk", projectId, fetch: transport
       try {
         const payload = await response.json();
         if (payload?.error) message = payload.error;
-      } catch {}
+      } catch {
+        // Keep the status-based message when the response is not JSON.
+      }
       const error = new Error(message);
       error.status = response.status;
       throw error;

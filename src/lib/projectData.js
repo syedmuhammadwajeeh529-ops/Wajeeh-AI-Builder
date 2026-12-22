@@ -10,7 +10,8 @@ const PAGE_SIZE = 200;
 export async function loadProjectFiles(projectId) {
   const files = [];
   let cursor;
-  for (let page = 0; page < 12; page += 1) {
+  const seenCursors = new Set();
+  while (true) {
     const result = await appData.entities.ProjectFile.filter(
       { project_id: projectId },
       { limit: PAGE_SIZE, cursor },
@@ -19,6 +20,8 @@ export async function loadProjectFiles(projectId) {
     files.push(...items);
     if (Array.isArray(result) || !result.has_more) break;
     cursor = result.next_cursor;
+    if (!cursor || seenCursors.has(cursor)) throw new Error("Could not load all project files.");
+    seenCursors.add(cursor);
   }
   return files.sort((a, b) => a.path.localeCompare(b.path));
 }
@@ -160,7 +163,13 @@ export async function exportProjectZip(project, files) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
-  downloadBlob(createZip(entries), `${slug || "project"}.zip`);
+  const archive = createZip(entries);
+  const response = await fetch(`/api/exports/${encodeURIComponent(project.id)}`, {
+    method: "POST", credentials: "include",
+  });
+  const usage = await response.json();
+  if (!response.ok) throw new Error(usage.error || "Could not reserve an export.");
+  downloadBlob(archive, `${slug || "project"}.zip`);
   return entries.length;
 }
 

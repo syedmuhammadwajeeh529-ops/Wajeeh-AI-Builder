@@ -10,6 +10,7 @@ import authRouter from "./routes/auth.js";
 import dataRouter from "./routes/data.js";
 import aiRouter from "./routes/ai.js";
 import usageRouter from "./routes/usage.js";
+import exportsRouter from "./routes/exports.js";
 import versionsRouter from "./routes/versions.js";
 import entityDefinitionsRouter from "./routes/entity-definitions.js";
 
@@ -46,6 +47,7 @@ app.get("/api/health/database", async (_request, response) => {
 app.use("/api/auth", authRouter);
 app.use("/api/data", requireSessionUser, dataRouter);
 app.use("/api/usage", requireSessionUser, usageRouter);
+app.use("/api/exports", requireSessionUser, exportsRouter);
 app.use("/api/versions", requireSessionUser, versionsRouter);
 app.use("/api/entity-definitions", requireSessionUser, entityDefinitionsRouter);
 app.use("/api/ai", requireSessionUser, aiLimiter, aiRouter);

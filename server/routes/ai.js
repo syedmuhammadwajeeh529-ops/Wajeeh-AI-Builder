@@ -2,7 +2,8 @@ import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { claimGenerationFileBatch, consumeMessageCredit, refundMessageCredit, setGenerationAllowance } from "../billing/credits.js";
 import { z, ZodError } from "zod";
-import { estimateGeneration } from "../../src/lib/ai/generation-estimate.server.js";
+import { selectProviders } from "../../src/lib/ai/routing.server.js";
+import { estimateWithPricing } from "../../src/lib/ai/generation-estimate.server.js";
 import { runCompletion } from "../../src/lib/ai/engine.server.js";
 import {
   FILES_SCHEMA,
@@ -185,8 +186,10 @@ router.post("/plan", async (request, response, next) => {
     if (!files.length) {
       return response.status(502).json({ error: "The AI provider did not return a file plan. Try again.", code: "EMPTY_FILE_PLAN" });
     }
+    const provider = selectProviders(data.providerKey, data.model)[0];
+    const estimate = estimateWithPricing({ files, architecture: String(raw?.architecture ?? "").slice(0, 8000) }, provider.key, data.model || provider.defaultModel);
     return response.json({
-      estimate: estimateGeneration({ files, architecture: String(raw?.architecture ?? "").slice(0, 8000) }),
+      estimate,
       plan: {
         project_name: String(raw?.project_name ?? data.name ?? "").slice(0, 120),
         architecture: String(raw?.architecture ?? "").slice(0, 8000),

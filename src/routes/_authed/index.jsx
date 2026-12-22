@@ -40,6 +40,8 @@ function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [usage, setUsage] = useState(null);
   const [clock, setClock] = useState(Date.now());
+  const dailyResetAt = usage?.period?.daily_resets_at;
+  const monthlyResetAt = usage?.period?.monthly_resets_at;
 
   useEffect(() => {
     let cancelled = false;
@@ -76,10 +78,10 @@ function DashboardPage() {
   }, []);
 
   useEffect(() => {
-    if (!usage?.period?.daily_resets_at || !usage?.period?.monthly_resets_at) return undefined;
+    if (!dailyResetAt || !monthlyResetAt) return undefined;
     const nextReset = Math.min(
-      new Date(usage.period.daily_resets_at).getTime(),
-      new Date(usage.period.monthly_resets_at).getTime(),
+      new Date(dailyResetAt).getTime(),
+      new Date(monthlyResetAt).getTime(),
     );
     const timer = window.setTimeout(async () => {
       try {
@@ -90,7 +92,7 @@ function DashboardPage() {
       }
     }, Math.max(0, nextReset - Date.now() + 250));
     return () => window.clearTimeout(timer);
-  }, [usage?.period?.daily_resets_at, usage?.period?.monthly_resets_at]);
+  }, [dailyResetAt, monthlyResetAt]);
 
   useEffect(() => {
     let cancelled = false;

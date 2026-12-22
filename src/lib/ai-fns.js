@@ -12,7 +12,8 @@ async function request(path, data) {
     error.code = result.code;
     throw error;
   }
-  return result;
+  const usageKey = response.headers.get("X-Usage-Key");
+  return usageKey ? { ...result, usageKey } : result;
 }
 
 // These client functions preserve the interface used by the existing React

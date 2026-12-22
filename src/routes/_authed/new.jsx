@@ -58,6 +58,7 @@ function NewProjectPage() {
   const [progress, setProgress] = useState(null);
   const [error, setError] = useState("");
   const [createdId, setCreatedId] = useState(null);
+  const [usageKey, setUsageKey] = useState("");
 
   useEffect(() => {
     const defaults = user?.defaults;
@@ -120,6 +121,8 @@ function NewProjectPage() {
       if (!result?.plan?.files?.length) {
         throw new Error("The AI did not return a usable file plan. Please refine your description and try again.");
       }
+      if (!result.usageKey) throw new Error("The server did not issue a generation session. Please create the plan again.");
+      setUsageKey(result.usageKey);
       setPlan(result.plan);
       setProgress({
         phase: "planned",
@@ -174,6 +177,7 @@ function NewProjectPage() {
         providerKey: "gemini",
         model: "gemini-3.8-flash",
         baseUrl: "",
+        usageKey,
         onProgress: setProgress,
       });
 

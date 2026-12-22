@@ -19,6 +19,7 @@ function DashboardPage() {
   const [projects, setProjects] = useState([]);
   const [stats, setStats] = useState({ total: 0, stacks: 0, calls: 0, exports: 0 });
   const [loading, setLoading] = useState(true);
+  const [usage, setUsage] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -49,6 +50,24 @@ function DashboardPage() {
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/usage", { credentials: "include" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Usage is unavailable");
+        return response.json();
+      })
+      .then((data) => {
+        if (!cancelled) setUsage(data);
+      })
+      .catch(() => {
+        if (!cancelled) setUsage(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const firstName = (user?.full_name || "").split(" ")[0];
   const metrics = [
     { label: "Total projects", value: stats.total, hint: "in your workspace", icon: FolderCode },
@@ -71,6 +90,56 @@ function DashboardPage() {
 
       <HeroBanner />
       <MetricStrip items={metrics} />
+
+      {usage && (
+        <section className="rounded-lg border border-border bg-card p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Plan usage</p>
+              <h2 className="mt-1 text-[14px] font-medium text-foreground">{usage.plan?.name || "Current plan"} credits</h2>
+            </div>
+            <span className="rounded-full border border-border px-2.5 py-1 font-mono text-[10px] text-muted-foreground">
+              Resets {usage.period?.end || "monthly"}
+            </span>
+          </div>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-2 text-[12px]">
+                <span className="text-muted-foreground">Monthly AI messages</span>
+                <strong className="font-mono font-medium text-foreground">
+                  {usage.messages?.remaining ?? 0} / {usage.messages?.granted ?? 0} left
+                </strong>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-primary transition-[width]"
+                  style={{ width: `${usage.messages?.granted ? Math.min(100, (usage.messages.used / usage.messages.granted) * 100) : 0}%` }}
+                />
+              </div>
+              <p className="mt-1.5 text-[10.5px] text-muted-foreground">
+                {usage.messages?.used ?? 0} used this month
+              </p>
+            </div>
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-2 text-[12px]">
+                <span className="text-muted-foreground">Daily AI messages</span>
+                <strong className="font-mono font-medium text-foreground">
+                  {usage.messages?.remaining_today ?? 0} / {usage.messages?.daily_limit ?? 0} left
+                </strong>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-primary transition-[width]"
+                  style={{ width: `${usage.messages?.daily_limit ? Math.min(100, (usage.messages.used_today / usage.messages.daily_limit) * 100) : 0}%` }}
+                />
+              </div>
+              <p className="mt-1.5 text-[10.5px] text-muted-foreground">
+                {usage.messages?.used_today ?? 0} used today · resets at midnight UTC
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]">
         <section>

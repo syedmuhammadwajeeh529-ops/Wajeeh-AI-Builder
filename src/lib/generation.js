@@ -17,7 +17,7 @@ export function chunk(items, size) {
  * Runs the generation workflow: plan the architecture, then write the files in
  * batches so a large project never depends on one huge model response.
  */
-export async function generateProjectContent({ project, plan, providerKey, model, baseUrl, onProgress = () => {} }) {
+export async function generateProjectContent({ project, plan, providerKey, model, baseUrl, usageKey, onProgress = () => {} }) {
   const stack = stackBrief(project);
   if (!plan?.files?.length) throw new Error("An approved file plan is required before generation.");
 
@@ -54,6 +54,7 @@ export async function generateProjectContent({ project, plan, providerKey, model
           providerKey,
           model,
           baseUrl,
+          usageKey,
         },
       });
 

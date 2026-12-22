@@ -173,6 +173,9 @@ function NewProjectPage() {
     try {
       project = await appData.entities.Project.create(payload);
       setCreatedId(project.id);
+      await appData.entities.Project.update(project.id, {
+        generation_checkpoint: { plan, usageKey, providerKey: "auto", startedAt },
+      });
 
       const { files } = await generateProjectContent({
         project,
@@ -180,6 +183,7 @@ function NewProjectPage() {
         providerKey: "auto",
         baseUrl: "",
         usageKey,
+        checkpoint: true,
         onProgress: setProgress,
       });
 
@@ -194,6 +198,7 @@ function NewProjectPage() {
         providerKey: "auto",
         durationMs: Date.now() - startedAt,
         startedAt,
+        checkpoint: true,
       });
 
       toast.success(`Generated ${files.length} files in ${Math.round((Date.now() - startedAt) / 1000)}s`);

@@ -13,13 +13,32 @@ export const Route = createFileRoute("/_authed/")({
   component: DashboardPage,
 });
 
+function formatResetDateTime(value) {
+  if (!value) return "not scheduled";
+  return new Intl.DateTimeFormat(undefined, {
+    day: "numeric", month: "short", year: "numeric",
+    hour: "numeric", minute: "2-digit", second: "2-digit",
+    timeZoneName: "short",
+  }).format(new Date(value));
+}
+
+function formatCountdown(value, now) {
+  if (!value) return "countdown unavailable";
+  const totalSeconds = Math.max(0, Math.floor((new Date(value).getTime() - now) / 1000));
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  return `${days}d ${hours}h ${minutes}m ${seconds}s`;
+}
+
 function DashboardPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [projects, setProjects] = useState([]);
   const [stats, setStats] = useState({ total: 0, stacks: 0, calls: 0, exports: 0 });
   const [loading, setLoading] = useState(true);
-  const [usage, setUsage] = useState(null);
+  const [usage, setUsage] = useState(null);\n  const [clock, setClock] = useState(Date.now());
 
   useEffect(() => {
     let cancelled = false;
@@ -48,6 +67,11 @@ function DashboardPage() {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
   }, []);
 
   useEffect(() => {
@@ -99,7 +123,7 @@ function DashboardPage() {
               <h2 className="mt-1 text-[14px] font-medium text-foreground">{usage.plan?.name || "Current plan"} credits</h2>
             </div>
             <span className="rounded-full border border-border px-2.5 py-1 font-mono text-[10px] text-muted-foreground">
-              Resets {usage.period?.end || "monthly"}
+              Monthly reset: {formatResetDateTime(usage.period?.monthly_resets_at)} · {formatCountdown(usage.period?.monthly_resets_at, clock)}
             </span>
           </div>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -134,7 +158,8 @@ function DashboardPage() {
                 />
               </div>
               <p className="mt-1.5 text-[10.5px] text-muted-foreground">
-                {Number(usage.messages?.used_today ?? 0).toFixed(1)} credits used today · resets at midnight UTC
+                {Number(usage.messages?.used_today ?? 0).toFixed(1)} credits used today
+                <span className="block">Daily reset: {formatResetDateTime(usage.period?.daily_resets_at)} · {formatCountdown(usage.period?.daily_resets_at, clock)}</span>
               </p>
             </div>
           </div>

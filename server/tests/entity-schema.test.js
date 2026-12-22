@@ -31,7 +31,7 @@ test("reject invalid definitions and reserved or duplicate field names", () => {
     { name: "Product", fields: { price: { type: "unknown" } } },
     { name: "Product", fields: { price: { type: "number", extra: true } } },
     { name: "Product", fields: { price: { type: "number" } }, extra: true },
-  ]) assert.equal(() => validateEntityDefinition(definition) instanceof Error, false), assert.throws(() => validateEntityDefinition(definition));
+  ]) assert.throws(() => validateEntityDefinition(definition));
 });
 
 test("record validation enforces types, required fields and unknown fields", () => {

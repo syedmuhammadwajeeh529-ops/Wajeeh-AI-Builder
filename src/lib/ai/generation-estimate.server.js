@@ -16,3 +16,16 @@ export function estimateGeneration({ files, architecture = "", rates = null }) {
     note: "Approximate generation only. Retries and provider pricing may change actual usage.",
   };
 }
+
+// Rates are operator-supplied USD per million tokens, keyed by provider and
+// model. Unknown or malformed pricing remains unavailable rather than zero.
+export function estimateWithPricing(plan, provider, model, env = process.env) {
+  let rates = null;
+  try {
+    const pricing = JSON.parse(env.AI_TOKEN_PRICING_JSON || "{}");
+    rates = pricing?.[provider]?.[model] ?? null;
+  } catch {
+    // Pricing is optional; generation must not fail on invalid pricing.
+  }
+  return { ...estimateGeneration({ ...plan, rates }), pricingProvider: provider, pricingModel: model };
+}

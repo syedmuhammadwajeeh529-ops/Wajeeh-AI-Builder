@@ -105,9 +105,9 @@ function DashboardPage() {
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <div>
               <div className="mb-2 flex items-center justify-between gap-2 text-[12px]">
-                <span className="text-muted-foreground">Monthly AI messages</span>
+                <span className="text-muted-foreground">Monthly message credits</span>
                 <strong className="font-mono font-medium text-foreground">
-                  {usage.messages?.remaining ?? 0} / {usage.messages?.granted ?? 0} left
+                  {Number(usage.messages?.remaining ?? 0).toFixed(1)} / {Number(usage.messages?.granted ?? 0).toFixed(1)} left
                 </strong>
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-muted">
@@ -117,14 +117,14 @@ function DashboardPage() {
                 />
               </div>
               <p className="mt-1.5 text-[10.5px] text-muted-foreground">
-                {usage.messages?.used ?? 0} used this month
+                {Number(usage.messages?.used ?? 0).toFixed(1)} credits used this month
               </p>
             </div>
             <div>
               <div className="mb-2 flex items-center justify-between gap-2 text-[12px]">
-                <span className="text-muted-foreground">Daily AI messages</span>
+                <span className="text-muted-foreground">Daily message credits</span>
                 <strong className="font-mono font-medium text-foreground">
-                  {usage.messages?.remaining_today ?? 0} / {usage.messages?.daily_limit ?? 0} left
+                  {Number(usage.messages?.remaining_today ?? 0).toFixed(1)} / {Number(usage.messages?.daily_limit ?? 0).toFixed(1)} left
                 </strong>
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-muted">
@@ -134,7 +134,7 @@ function DashboardPage() {
                 />
               </div>
               <p className="mt-1.5 text-[10.5px] text-muted-foreground">
-                {usage.messages?.used_today ?? 0} used today · resets at midnight UTC
+                {Number(usage.messages?.used_today ?? 0).toFixed(1)} credits used today · resets at midnight UTC
               </p>
             </div>
           </div>

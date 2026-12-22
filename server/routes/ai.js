@@ -158,14 +158,16 @@ function parseBody(schema, request) {
 }
 
 async function completion(data, options, request) {
-  const candidates = selectProviders(data.providerKey, data.model);
-  for (const provider of candidates) {
-    calculateMessageUsageCost({
-      providerKey: provider.key,
-      model: data.model || provider.defaultModel,
-      inputTokens: 0,
-      outputTokens: 0,
-    });
+  if (request?.aiUsageKey) {
+    const candidates = selectProviders(data.providerKey, data.model);
+    for (const provider of candidates) {
+      calculateMessageUsageCost({
+        providerKey: provider.key,
+        model: data.model || provider.defaultModel,
+        inputTokens: 0,
+        outputTokens: 0,
+      });
+    }
   }
   return runCompletion({
     providerKey: data.providerKey,

@@ -317,7 +317,7 @@ function NewProjectPage() {
                   <div className="mt-2 space-y-1 text-[11px] text-muted-foreground">
                     <p>Estimated generation: {estimate.estimatedTotalTokens.toLocaleString()} tokens</p>
                     <p>{estimate.estimatedInputTokens.toLocaleString()} input / {estimate.estimatedOutputTokens.toLocaleString()} output tokens</p>
-                    <p>{estimate.estimatedMessageCredits} message credit for this generation (including planning)</p>
+                    <p>{estimate.estimatedMessageCredits == null ? "Estimated message credits unavailable" : `${estimate.estimatedMessageCredits.toFixed(1)} estimated message credits for this generation (including planning)`}</p>
                     <p>{estimate.estimatedCostUsd == null ? "Provider cost unavailable" : `Estimated provider cost: ${estimate.estimatedCostUsd.toFixed(4)}`}</p>
                     <p>Approximate; retries and provider usage may vary.</p>
                   </div>

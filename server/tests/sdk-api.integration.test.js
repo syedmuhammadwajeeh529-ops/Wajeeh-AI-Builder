@@ -64,7 +64,7 @@ test("SDK entity API persists validated records within the owning project", asyn
   assert.equal(updated.data.title, "Tea");
   assert.equal(updated.data.price, 4);
 
-  assert.equal((await request(entityPath(), "GET", undefined, otherOwner)).data.items.length, 0);
+  assert.equal((await request(entityPath(), "GET", undefined, otherOwner)).status, 404);
   assert.equal((await request(entityPath(otherProject), "GET", undefined, owner)).status, 404);
   assert.equal((await request(entityPath() + "/" + created.data.id, "GET", undefined, otherOwner)).status, 404);
   assert.equal((await request(entityPath() + "/" + created.data.id, "DELETE")).status, 204);

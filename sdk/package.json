@@ -1,0 +1,8 @@
+{
+  "name": "@wajeehcodes/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./index.js",
+  "description": "Wajeeh Codes generated application SDK"
+}

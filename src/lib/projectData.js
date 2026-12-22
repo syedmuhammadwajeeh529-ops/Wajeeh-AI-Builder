@@ -160,7 +160,13 @@ export async function exportProjectZip(project, files) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
-  downloadBlob(createZip(entries), `${slug || "project"}.zip`);
+  const archive = createZip(entries);
+  const response = await fetch(`/api/exports/${encodeURIComponent(project.id)}`, {
+    method: "POST", credentials: "include",
+  });
+  const usage = await response.json();
+  if (!response.ok) throw new Error(usage.error || "Could not reserve an export.");
+  downloadBlob(archive, `${slug || "project"}.zip`);
   return entries.length;
 }
 

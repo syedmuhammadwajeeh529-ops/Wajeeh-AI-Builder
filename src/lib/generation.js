@@ -18,7 +18,7 @@ export function chunk(items, size) {
  * Runs the generation workflow: plan the architecture, then write the files in
  * batches so a large project never depends on one huge model response.
  */
-export async function generateProjectContent({ project, plan, providerKey, model, baseUrl, usageKey, onProgress = () => {} }) {
+export async function generateProjectContent({ project, plan, providerKey, model, baseUrl, usageKey, checkpoint = false, onProgress = () => {} }) {
   const stack = stackBrief(project);
   if (!plan?.files?.length) throw new Error("An approved file plan is required before generation.");
 
@@ -29,9 +29,12 @@ export async function generateProjectContent({ project, plan, providerKey, model
     plan,
   });
 
-  const batches = chunk(plan.files, BATCH_SIZE);
+  const saved = checkpoint ? await loadProjectFiles(project.id) : [];
+  const plannedPaths = new Set(plan.files.map((file) => file.path));
+  const generated = saved.filter((file) => file.kind === "file" && plannedPaths.has(file.path) && typeof file.content === "string" && file.content.trim());
+  const completedPaths = new Set(generated.map((file) => file.path));
+  const batches = chunk(plan.files.filter((file) => !completedPaths.has(file.path)), BATCH_SIZE);
   const allPaths = plan.files.map((file) => file.path);
-  const generated = [];
 
   for (let index = 0; index < batches.length; index += 1) {
     const batch = batches[index];
@@ -80,7 +83,14 @@ export async function generateProjectContent({ project, plan, providerKey, model
       throw new Error(`Generation was incomplete. The AI did not produce: ${remaining.map((file) => file.path).join(", ")}. Nothing will be marked complete. Please retry generation.`);
     }
 
-    generated.push(...batch.map((file) => ({ path: file.path, content: completed.get(file.path) })));
+    const written = batch.map((file) => ({ path: file.path, content: completed.get(file.path) }));
+    if (checkpoint) {
+      await appData.entities.ProjectFile.bulkCreate(written.map((file) => ({
+        project_id: project.id, path: file.path, name: baseName(file.path), kind: "file",
+        language: detectLanguage(file.path), content: file.content, size: file.content.length,
+      })));
+    }
+    generated.push(...written);
     onProgress({
       phase: "files",
       message: `${generated.length} of ${plan.files.length} files written`,
@@ -103,7 +113,8 @@ export async function generateProjectContent({ project, plan, providerKey, model
   return { plan, files };
 }
 
-export async function persistGeneration({ project, plan, files, providerKey, model, durationMs, startedAt }) {
+export async function persistGeneration({ project, plan, files, providerKey, model, durationMs, startedAt, checkpoint = false }) {
+  if (!checkpoint) {
   await appData.entities.ProjectFile.deleteMany({ project_id: project.id });
   await appData.entities.ProjectFile.bulkCreate(
     files.map((file) => ({
@@ -117,10 +128,13 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
     })),
   );
 
+  }
+
   const tags = (plan.tech_tags?.length ? plan.tech_tags : project.tech_tags) ?? [];
   const updated = await appData.entities.Project.update(project.id, {
     name: project.name,
     status: "generated",
+    generation_checkpoint: null,
     architecture: plan.architecture,
     assumptions: plan.assumptions,
     incompatibilities: plan.incompatibilities,

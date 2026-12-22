@@ -123,7 +123,12 @@ async function readSnapshot(connection, userId, now) {
   const integrationUsed = Number(integrationPeriod.used_credits);
   return {
     plan: { code: plan.code, name: plan.name },
-    period: { start: periods.periodStart, end: periods.periodEnd },
+    period: {
+      start: periods.periodStart,
+      end: periods.periodEnd,
+      daily_resets_at: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString(),
+      monthly_resets_at: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString(),
+    },
     messages: {
       granted: messageGranted,
       used: messageUsed,

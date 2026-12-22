@@ -1,3 +1,12 @@
+// Shared generation contract. The SDK is a JavaScript client, not a replacement
+// for the application's selected database or a standalone backend.
+export const SDK_GENERATION_GUIDANCE = `WAJEEH SDK INTEGRATION
+- Exported projects include the JavaScript SDK at vendor/wajeeh-sdk. For compatible Node.js package projects, import createClient from "@wajeehcodes/sdk"; the export adds a local file dependency. For plain browser JavaScript, use a relative module import from the vendor directory.
+- When the requested application can use Wajeeh's project data API, plan and implement a real SDK integration module and use it for appropriate entity CRUD operations. Use createClient({ baseUrl, projectId }) and client.entities.of("EntityName"). The client returns { items } for list and records for create/get/update. Entity definitions must already exist in the builder.
+- The API requires an authenticated builder session and a configured project ID. Read the API base URL and project ID from environment or runtime configuration, document setup and same-origin/session requirements, and handle unavailable API errors. Never embed credentials or pretend the API is a standalone database.
+- Preserve the requested language, framework and database. Do not replace a local database with the SDK, force JavaScript into non-JavaScript applications, or require the builder service for offline functionality. For incompatible or offline-only stacks, keep the SDK bundled but explain the limitation in the README. Do not claim an integration works without the required service and configuration.
+- Include any integration module, configuration example and setup instructions in the plan when applicable. Keep imports consistent with the planned file paths.`;
+
 // Prompt + JSON-schema definitions for every AI operation. Kept separate from the
 // provider adapters so a different engine can reuse the exact same contracts.
 
@@ -87,6 +96,8 @@ TASK
 2. Design the architecture: modules, data flow, storage, auth, and how the pieces talk to each other.
 3. Plan every file the project needs to run.
 
+${SDK_GENERATION_GUIDANCE}
+
 RULES
 - NEVER swap the requested language or framework for another one (never turn a Python, Java, PHP, C#, Flutter or plain HTML project into React).
 - If two requested technologies genuinely cannot work together, keep the primary language/framework and describe the conflict plus the smallest workable adjustment in "incompatibilities". Leave it empty when everything is compatible.
@@ -117,6 +128,8 @@ ${allPaths.join("\n")}
 
 WRITE THESE FILES NOW, IN FULL
 ${list}
+
+${SDK_GENERATION_GUIDANCE}
 
 RULES
 - Return complete, working file contents for every file listed above. No placeholders, no "// rest of the code", no "...", no omitted sections.

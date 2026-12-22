@@ -83,7 +83,7 @@ async function ensurePeriod(connection, userId, creditType, plan, periods) {
        (user_id, credit_type, period_start, period_end, granted_credits, used_credits)
      VALUES (?, ?, ?, ?, ?, 0)
      ON DUPLICATE KEY UPDATE
-       granted_credits = GREATEST(used_credits, VALUES(granted_credits)),
+       granted_credits = IF(credit_type = 'message', VALUES(granted_credits), GREATEST(used_credits, VALUES(granted_credits))),
        period_end = VALUES(period_end)`,
     [userId, creditType, periods.periodStart, periods.periodEnd, Math.max(0, granted)],
   );

@@ -109,13 +109,10 @@ export async function generateProjectContent({ project, plan, providerKey, model
     language: detectLanguage(file.path),
   }));
 
-  // Finalize only after every planned file is present. Failed runs retain their
-  // session so the existing checkpoint/resume flow can finish the same task.
-  if (usageKey) await finalizeGenerationUsage({ data: { usageKey } });
   return { plan, files };
 }
 
-export async function persistGeneration({ project, plan, files, providerKey, model, durationMs, startedAt, checkpoint = false }) {
+export async function persistGeneration({ project, plan, files, providerKey, model, durationMs, startedAt, usageKey, checkpoint = false }) {
   if (!checkpoint) {
   await appData.entities.ProjectFile.deleteMany({ project_id: project.id });
   await appData.entities.ProjectFile.bulkCreate(
@@ -168,6 +165,9 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
     files_count: files.length,
   });
 
+  // Close the billing session only after all project data and history are saved.
+  // If persistence fails, the checkpoint remains resumable within its session window.
+  if (usageKey) await finalizeGenerationUsage({ data: { usageKey } });
   if (checkpoint) {
     await appData.entities.Project.update(project.id, { generation_checkpoint: null });
   }

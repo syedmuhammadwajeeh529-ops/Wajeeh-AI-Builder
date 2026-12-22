@@ -240,7 +240,8 @@ export function calculateMessageUsageCost({ providerKey, model, inputTokens, out
         (!entry.effectiveUntil || date <= entry.effectiveUntil))
     : candidate;
   if (!rates || !Number.isFinite(Number(rates.input)) || !Number.isFinite(Number(rates.output)) ||
-      Number(rates.input) < 0 || Number(rates.output) < 0) {
+      Number(rates.input) < 0 || Number(rates.output) < 0 ||
+      (rates.cachedInput !== undefined && (!Number.isFinite(Number(rates.cachedInput)) || Number(rates.cachedInput) < 0))) {
     throw creditError("AI_TOKEN_PRICING_UNAVAILABLE", `Token pricing is not configured for ${providerKey}/${model}. Configure AI_TOKEN_PRICING_JSON before using this model.`, 503);
   }
   const creditUsd = Number(env.MESSAGE_CREDIT_USD_VALUE || "0.01");
@@ -331,7 +332,7 @@ export async function recordMessageUsage(userId, idempotencyKey, usage, callId =
       output_tokens: outputTotal, total_tokens: inputTotal + outputTotal, cost_usd: costTotal,
       charged_credits: targetCredits, last_provider: usage.providerKey,
       last_model: usage.model, last_usage_at: now.toISOString(),
-      usage_call_ids: [...callIds, String(callId)].slice(-5000),
+      usage_call_ids: [...callIds, String(callId)].slice(-15000),
     };
     await connection.execute("UPDATE credit_ledger SET metadata = CAST(? AS JSON) WHERE id = ? AND user_id = ?",
       [JSON.stringify(nextMetadata), session.id, ownerId]);

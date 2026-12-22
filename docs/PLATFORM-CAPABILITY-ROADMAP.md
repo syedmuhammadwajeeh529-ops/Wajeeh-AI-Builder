@@ -23,7 +23,7 @@ Confirmed from the current `main` source and migrations:
 | --- | --- | --- | --- |
 | AI builder chat and plan-before-build | Present in the current generation/workspace flow | Keep improving | Keep Build, Discuss, and Plan as distinct user journeys. |
 | Project database and authentication | Present for Wajeeh accounts and project records | High | Add a visual schema/data manager for generated apps later. |
-| Usage limits and credit visibility | Schema existed; runtime enforcement and dashboard balance are being added on this branch | P0 | Meter server-side, enforce atomically, and expose a transparent ledger. |
+| Usage limits and credit visibility | Fractional token metering, task-scoped sessions, overage-safe completion, and local reset countdowns are implemented on this branch; CI is pending | P0 | Meter server-side, enforce atomically, and expose a transparent ledger. |
 | Subscription checkout and plan management | Stripe packages exist, but no complete checkout/webhook entitlement flow was confirmed | P1 | Build only after metering is reliable. |
 | Multiple AI providers and model choice | Only Gemini is enabled | P1 | Add server-side provider adapters, encrypted user secrets, model capability checks, and failover. |
 | File uploads and durable asset storage | Project source is stored in MySQL; a general user asset-storage service was not confirmed | P1 | Add private object storage, signed uploads/downloads, quotas, and ownership checks. |
@@ -46,18 +46,19 @@ These are product requirements, not cosmetic extras:
 3. **Generation integrity:** approved plans, resumable batches, per-file validation, syntax/build checks, repair proposals, and no false “completed” state for partial output.
 4. **Safe previews:** execute generated code away from the builder origin, with resource limits and no access to builder cookies, database credentials, or server secrets.
 5. **Reliable change control:** show proposed file changes, let the user approve/reject them, preserve snapshots, and make rollback a first-class operation.
-6. **Transparent economics:** estimate cost before expensive operations, charge only server-side, make retries idempotent, refund failed provider requests, and provide a readable usage ledger.
+6. **Transparent economics:** estimate cost before expensive operations, charge reported provider token usage server-side, make usage recording idempotent, finish already-started tasks even when they overdraw, and provide a readable usage ledger.
 7. **Security by default:** per-user and per-project authorization, encrypted secrets, audit trails for sensitive actions, dependency/security checks, backups, and rate limits.
 
 ## Implementation sequence
 
 ### P0: Usage and credit enforcement
-- [x] Reuse the existing subscription and credit schema.
-- [x] Add transactional monthly and daily message-credit enforcement.
-- [x] Make generation planning and its file batches share one idempotency key, so one user action is charged once.
-- [x] Refund a metered request when the AI endpoint returns an error.
+- [x] Reuse the existing subscription and credit schema, extending message balances to fractional values and signed overage.
+- [x] Capture provider-reported input, output, and cached-input tokens and price them by provider/model.
+- [x] Convert provider cost using the configurable USD value of one message credit (initially $0.01 per credit).
+- [x] Let a task that starts with a positive daily and monthly balance finish fully; record the complete cost and block the next task if either balance is exhausted.
+- [x] Keep generation planning and all file batches in one idempotent usage session.
 - [x] Add authenticated usage summary and ledger-history APIs.
-- [x] Show monthly and daily message balances on the dashboard.
+- [x] Show fractional monthly/daily balances plus exact local reset times and live countdowns.
 - [ ] Run CI and database-backed concurrency/idempotency tests; merge only after they pass.
 - [ ] Add integration-credit consumption when actual connector/integration actions are introduced.
 

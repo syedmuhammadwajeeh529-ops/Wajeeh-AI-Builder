@@ -18,6 +18,8 @@ export function selectProviders(providerKey, model, env = process.env) {
 }
 
 export function isRetryableProviderError(error) {
+  if (["AI_USAGE_METADATA_MISSING", "AI_TOKEN_PRICING_UNAVAILABLE", "AI_TOKEN_PRICING_INVALID",
+    "MESSAGE_CREDIT_VALUE_INVALID", "INVALID_AI_USAGE"].includes(error?.code)) return false;
   return error?.retryable === true || error?.status === 408 ||
     error?.status === 429 || (error?.status >= 500 && error?.status <= 599);
 }

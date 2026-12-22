@@ -12,7 +12,7 @@ A task may start whenever both monthly and daily balances are above zero. Once s
 
 ## Provider token prices
 
-For Gemini 3.8 Flash, the built-in standard-rate schedule is $0.75 input / $3.75 output per million tokens through December 31, 2026, then $1.50 input / $7.50 output per million tokens starting January 1, 2027. The schedule is stored in the server billing code. Cached input is not currently separated from ordinary input in the OpenAI-compatible usage response.
+For Gemini 3.8 Flash, the built-in standard-rate schedule is $0.75 input / $3.75 output per million tokens through December 31, 2026, then $1.50 input / $7.50 output per million tokens starting January 1, 2027. The schedule is stored in the server billing code. When the provider reports cached input tokens, those tokens use the separate cached-input rate. If the provider does not report a cached count, all input tokens use the standard input rate.
 
 Other providers, or custom model pricing, use the server-only `AI_TOKEN_PRICING_JSON` environment variable. It accepts USD per million token rates keyed by provider and model:
 

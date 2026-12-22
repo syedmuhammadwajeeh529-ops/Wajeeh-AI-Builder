@@ -127,10 +127,10 @@ async function readSnapshot(connection, userId, now) {
     messages: {
       granted: messageGranted,
       used: messageUsed,
-      remaining: Math.max(0, messageGranted - messageUsed),
+      remaining: messageGranted - messageUsed,
       daily_limit: Number(plan.daily_message_limit),
       used_today: dailyUsed,
-      remaining_today: Math.max(0, Number(plan.daily_message_limit) - dailyUsed),
+      remaining_today: Number(plan.daily_message_limit) - dailyUsed,
     },
     integrations: {
       granted: integrationGranted,
@@ -158,68 +158,180 @@ export async function getUsageSnapshot(userId, now = new Date()) {
 export async function consumeMessageCredit(userId, idempotencyKey, metadata = {}, now = new Date()) {
   const ownerId = String(userId);
   const key = String(idempotencyKey || "").trim();
-  if (!key || key.length > 128) {
-    throw creditError("INVALID_USAGE_KEY", "A valid usage key is required for AI requests.", 400);
-  }
-
+  if (!key || key.length > 128) throw creditError("INVALID_USAGE_KEY", "A valid usage key is required for AI requests.", 400);
   const connection = await getDatabasePool().getConnection();
   try {
     await connection.beginTransaction();
-    // Lock the account before checking the idempotency key so concurrent
-    // duplicate requests cannot both observe a missing ledger entry.
     await connection.execute("SELECT id FROM users WHERE id = ? FOR UPDATE", [ownerId]);
     const [existing] = await connection.execute(
-      "SELECT id FROM credit_ledger WHERE user_id = ? AND idempotency_key = ? LIMIT 1 FOR UPDATE",
+      "SELECT id, entry_type FROM credit_ledger WHERE user_id = ? AND idempotency_key = ? LIMIT 1 FOR UPDATE",
       [ownerId, key],
     );
     if (existing.length) {
+      if (existing[0].entry_type !== "session") throw creditError("USAGE_KEY_ALREADY_FINALIZED", "This AI usage key has already been used.", 409);
       const snapshot = await readSnapshot(connection, ownerId, now);
       await connection.commit();
       return { charged: false, usage: snapshot };
     }
-
     const plan = await ensureActivePlan(connection, ownerId, now);
     const periods = getUtcCreditPeriods(now);
     const monthly = await ensurePeriod(connection, ownerId, "message", plan, periods);
     const dailyUsed = await ensureDailyUsage(connection, ownerId, periods.usageDate);
     const monthlyRemaining = Number(monthly.granted_credits) - Number(monthly.used_credits);
-    const dailyLimit = Number(plan.daily_message_limit);
-
+    const dailyRemaining = Number(plan.daily_message_limit) - dailyUsed;
     if (monthlyRemaining <= 0) {
-      throw creditError("MESSAGE_CREDITS_EXHAUSTED", "You've used all message credits for this billing month. Upgrade your plan or wait for the next reset.");
+      throw creditError("MESSAGE_CREDITS_EXHAUSTED", "You've used all message credits for this billing month. Your monthly allowance resets at the next scheduled renewal.");
     }
-    if (dailyUsed >= dailyLimit) {
-      throw creditError("DAILY_MESSAGE_LIMIT", "You've reached today's AI message limit. Your daily allowance resets at midnight UTC.");
+    if (dailyRemaining <= 0) {
+      throw creditError("DAILY_MESSAGE_LIMIT", "You've used all of today's message credits. Your daily allowance resets at the next scheduled renewal.");
     }
-
-    await connection.execute(
-      `UPDATE user_credit_periods
-       SET used_credits = used_credits + 1
-       WHERE user_id = ? AND credit_type = 'message' AND period_start = ?
-         AND used_credits < granted_credits`,
-      [ownerId, periods.periodStart],
-    );
-    await connection.execute(
-      `UPDATE daily_message_usage SET messages_used = messages_used + 1
-       WHERE user_id = ? AND usage_date = ?`,
-      [ownerId, periods.usageDate],
-    );
-    const balanceAfter = monthlyRemaining - 1;
+    const sessionMetadata = {
+      ...metadata,
+      operation: String(metadata.operation || "ai_request"),
+      usage_date: periods.usageDate,
+      input_tokens: 0,
+      output_tokens: 0,
+      total_tokens: 0,
+      cost_usd: 0,
+      charged_credits: 0,
+      finalized: false,
+    };
     await connection.execute(
       `INSERT INTO credit_ledger
        (id, user_id, credit_type, period_start, entry_type, amount, balance_after,
         idempotency_key, reference_type, reference_id, metadata)
-       VALUES (?, ?, 'message', ?, 'consume', 1, ?, ?, 'ai_request', ?, CAST(? AS JSON))`,
-      [
-        randomUUID(), ownerId, periods.periodStart, balanceAfter, key,
-        String(metadata.referenceId || "").slice(0, 128) || null,
-        JSON.stringify({ ...metadata, usage_date: periods.usageDate }),
-      ],
+       VALUES (?, ?, 'message', ?, 'session', 0, ?, ?, 'ai_request', ?, CAST(? AS JSON))`,
+      [randomUUID(), ownerId, periods.periodStart, monthlyRemaining, key,
+        String(metadata.referenceId || "").slice(0, 128) || null, JSON.stringify(sessionMetadata)],
     );
-
     const snapshot = await readSnapshot(connection, ownerId, now);
     await connection.commit();
-    return { charged: true, usage: snapshot };
+    return { charged: false, usage: snapshot, sessionCreated: true };
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
+export function calculateMessageUsageCost({ providerKey, model, inputTokens, outputTokens }, env = process.env) {
+  let pricing;
+  try { pricing = JSON.parse(env.AI_TOKEN_PRICING_JSON || "{}"); }
+  catch { throw creditError("AI_TOKEN_PRICING_INVALID", "AI token pricing configuration is invalid.", 503); }
+  const rates = pricing?.[providerKey]?.[model];
+  if (!rates || !Number.isFinite(Number(rates.input)) || !Number.isFinite(Number(rates.output)) ||
+      Number(rates.input) < 0 || Number(rates.output) < 0) {
+    throw creditError("AI_TOKEN_PRICING_UNAVAILABLE", `Token pricing is not configured for ${providerKey}/${model}. Configure AI_TOKEN_PRICING_JSON before using this model.`, 503);
+  }
+  const creditUsd = Number(env.MESSAGE_CREDIT_USD_VALUE || "0.01");
+  if (!Number.isFinite(creditUsd) || creditUsd <= 0) {
+    throw creditError("MESSAGE_CREDIT_VALUE_INVALID", "MESSAGE_CREDIT_USD_VALUE must be a positive USD amount.", 503);
+  }
+  const costUsd = (inputTokens * Number(rates.input) + outputTokens * Number(rates.output)) / 1_000_000;
+  return { costUsd, creditUsd, credits: Math.round((costUsd / creditUsd) * 10) / 10 };
+}
+
+export async function recordMessageUsage(userId, idempotencyKey, usage, callId = randomUUID(), now = new Date()) {
+  const ownerId = String(userId);
+  const key = String(idempotencyKey || "").trim();
+  const inputTokens = Number(usage?.inputTokens);
+  const outputTokens = Number(usage?.outputTokens);
+  if (!key || !Number.isSafeInteger(inputTokens) || inputTokens < 0 ||
+      !Number.isSafeInteger(outputTokens) || outputTokens < 0) {
+    throw creditError("INVALID_AI_USAGE", "The provider returned invalid token usage.", 502);
+  }
+  const priced = calculateMessageUsageCost({ ...usage, inputTokens, outputTokens });
+  const connection = await getDatabasePool().getConnection();
+  try {
+    await connection.beginTransaction();
+    await connection.execute("SELECT id FROM users WHERE id = ? FOR UPDATE", [ownerId]);
+    const [sessions] = await connection.execute(
+      `SELECT id, period_start, metadata FROM credit_ledger
+       WHERE user_id = ? AND credit_type = 'message' AND entry_type = 'session'
+         AND idempotency_key = ? LIMIT 1 FOR UPDATE`,
+      [ownerId, key],
+    );
+    if (!sessions.length) throw creditError("AI_USAGE_SESSION_MISSING", "The AI usage session is missing or expired. Start a new request.", 409);
+    const session = sessions[0];
+    const metadata = parseJson(session.metadata);
+    if (metadata.finalized) throw creditError("AI_USAGE_SESSION_FINALIZED", "This AI usage session is already complete.", 409);
+    const inputTotal = Number(metadata.input_tokens || 0) + inputTokens;
+    const outputTotal = Number(metadata.output_tokens || 0) + outputTokens;
+    const costTotal = Number(metadata.cost_usd || 0) + priced.costUsd;
+    const targetCredits = Math.round((costTotal / priced.creditUsd) * 10) / 10;
+    const previousCredits = Number(metadata.charged_credits || 0);
+    const delta = Math.max(0, Math.round((targetCredits - previousCredits) * 10) / 10);
+    const periods = getUtcCreditPeriods(now);
+    const [periodRows] = await connection.execute(
+      `SELECT granted_credits, used_credits FROM user_credit_periods
+       WHERE user_id = ? AND credit_type = 'message' AND period_start = ? FOR UPDATE`,
+      [ownerId, session.period_start],
+    );
+    if (!periodRows.length) throw creditError("MESSAGE_CREDIT_PERIOD_MISSING", "The message credit period could not be found.", 500);
+    const usedAfter = Number(periodRows[0].used_credits) + delta;
+    await connection.execute(
+      `UPDATE user_credit_periods SET used_credits = ?
+       WHERE user_id = ? AND credit_type = 'message' AND period_start = ?`,
+      [usedAfter, ownerId, session.period_start],
+    );
+    if (delta > 0) {
+      await connection.execute(
+        `UPDATE daily_message_usage SET messages_used = messages_used + ?
+         WHERE user_id = ? AND usage_date = ?`,
+        [delta, ownerId, metadata.usage_date || periods.usageDate],
+      );
+      await connection.execute(
+        `INSERT INTO credit_ledger
+         (id, user_id, credit_type, period_start, entry_type, amount, balance_after,
+          idempotency_key, reference_type, reference_id, metadata)
+         VALUES (?, ?, 'message', ?, 'consume', ?, ?, ?, 'ai_completion', ?, CAST(? AS JSON))`,
+        [randomUUID(), ownerId, session.period_start, delta,
+          Number(periodRows[0].granted_credits) - usedAfter,
+          `usage:${key}:${callId}`, key,
+          JSON.stringify({ provider: usage.providerKey, model: usage.model, input_tokens: inputTokens,
+            output_tokens: outputTokens, cost_usd: priced.costUsd, credit_usd_value: priced.creditUsd })],
+      );
+    }
+    const nextMetadata = {
+      ...metadata, input_tokens: inputTotal, output_tokens: outputTotal,
+      total_tokens: inputTotal + outputTotal, cost_usd: costTotal,
+      charged_credits: targetCredits, last_provider: usage.providerKey,
+      last_model: usage.model, last_usage_at: now.toISOString(),
+    };
+    await connection.execute("UPDATE credit_ledger SET metadata = CAST(? AS JSON) WHERE id = ? AND user_id = ?",
+      [JSON.stringify(nextMetadata), session.id, ownerId]);
+    await connection.commit();
+    return { inputTokens: inputTotal, outputTokens: outputTotal, costUsd: costTotal, chargedCredits: targetCredits };
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
+export async function finalizeMessageUsage(userId, idempotencyKey, now = new Date()) {
+  const ownerId = String(userId);
+  const key = String(idempotencyKey || "").trim();
+  if (!key || key.length > 128) return false;
+  const connection = await getDatabasePool().getConnection();
+  try {
+    await connection.beginTransaction();
+    const [rows] = await connection.execute(
+      `SELECT id, metadata FROM credit_ledger
+       WHERE user_id = ? AND credit_type = 'message' AND entry_type = 'session'
+         AND idempotency_key = ? LIMIT 1 FOR UPDATE`,
+      [ownerId, key],
+    );
+    if (!rows.length) { await connection.commit(); return false; }
+    const metadata = parseJson(rows[0].metadata);
+    if (!metadata.finalized) {
+      await connection.execute("UPDATE credit_ledger SET metadata = JSON_SET(COALESCE(metadata, JSON_OBJECT()), '$.finalized', TRUE, '$.finalized_at', ?) WHERE id = ?",
+        [now.toISOString(), rows[0].id]);
+    }
+    await connection.commit();
+    return true;
   } catch (error) {
     await connection.rollback();
     throw error;
@@ -287,7 +399,7 @@ export async function claimGenerationFileBatch(userId, idempotencyKey, batchPath
     const plannedPaths = Array.isArray(metadata.planned_paths) ? metadata.planned_paths : [];
     const attempts = metadata.file_attempts && typeof metadata.file_attempts === "object" ? metadata.file_attempts : {};
     if (
-      metadata.operation !== "/plan" ||
+      metadata.operation !== "/plan" || metadata.finalized ||
       !Number.isFinite(ageMs) ||
       ageMs < 0 ||
       ageMs > 30 * 60 * 1000 ||

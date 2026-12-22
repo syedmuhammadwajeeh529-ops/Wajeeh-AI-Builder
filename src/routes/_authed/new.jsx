@@ -54,6 +54,7 @@ function NewProjectPage() {
   const [form, setForm] = useState(INITIAL);
   const [provider] = useState({ key: "gemini", model: "gemini-3.8-flash", baseUrl: "" });
   const [plan, setPlan] = useState(null);
+  const [estimate, setEstimate] = useState(null);
   const [generating, setGenerating] = useState(false);
   const [progress, setProgress] = useState(null);
   const [error, setError] = useState("");
@@ -74,6 +75,7 @@ function NewProjectPage() {
 
   const patch = (values) => {
     setPlan(null);
+    setEstimate(null);
     setError("");
     setForm((previous) => ({ ...previous, ...values }));
   };
@@ -96,6 +98,7 @@ function NewProjectPage() {
   const handleGenerate = async () => {
     setError("");
     setPlan(null);
+    setEstimate(null);
     if (form.idea.trim().length < 20) {
       setError("Describe the project in at least a couple of sentences so the engine has something to build.");
       return;
@@ -123,6 +126,7 @@ function NewProjectPage() {
       if (!result.usageKey) throw new Error("The server did not issue a generation session. Please create the plan again.");
       setUsageKey(result.usageKey);
       setPlan(result.plan);
+      setEstimate(result.estimate ?? null);
       setProgress({
         phase: "planned",
         message: `Plan ready: ${result.plan.files.length} files to review`,
@@ -304,6 +308,15 @@ function NewProjectPage() {
                 <p className="text-[12px] font-semibold text-foreground">Review your implementation plan</p>
                 <p className="mt-1 max-h-24 overflow-y-auto text-[11px] leading-5 text-muted-foreground">{plan.architecture}</p>
                 <p className="mt-2 font-mono text-[10.5px] text-foreground">{plan.files.length} planned files</p>
+                {estimate && (
+                  <div className="mt-2 space-y-1 text-[11px] text-muted-foreground">
+                    <p>Estimated generation: {estimate.estimatedTotalTokens.toLocaleString()} tokens</p>
+                    <p>{estimate.estimatedInputTokens.toLocaleString()} input / {estimate.estimatedOutputTokens.toLocaleString()} output tokens</p>
+                    <p>{estimate.estimatedMessageCredits} message credit for this generation (including planning)</p>
+                    <p>{estimate.estimatedCostUsd == null ? "Provider cost unavailable" : `Estimated provider cost: ${estimate.estimatedCostUsd.toFixed(4)}`}</p>
+                    <p>Approximate; retries and provider usage may vary.</p>
+                  </div>
+                )}
                 <ul className="mt-1 max-h-36 space-y-1 overflow-y-auto font-mono text-[10px] text-muted-foreground">
                   {plan.files.slice(0, 12).map((file) => <li key={file.path}>{file.path}</li>)}
                   {plan.files.length > 12 && <li>…and {plan.files.length - 12} more</li>}

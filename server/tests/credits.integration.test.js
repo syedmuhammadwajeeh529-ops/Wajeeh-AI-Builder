@@ -63,12 +63,6 @@ test("fractional token billing allows an in-flight generation to finish and reco
 
   await setGenerationAllowance(userId, usageKey, ["src/App.jsx"]);
   await claimGenerationFileBatch(userId, usageKey, ["src/App.jsx"]);
-  await claimGenerationFileBatch(userId, usageKey, ["src/App.jsx"]);
-  await claimGenerationFileBatch(userId, usageKey, ["src/App.jsx"]);
-  await assert.rejects(
-    claimGenerationFileBatch(userId, usageKey, ["src/App.jsx"]),
-    { code: "GENERATION_USAGE_SESSION_EXPIRED" },
-  );
 
   const usage = {
     providerKey: "gemini",
@@ -80,6 +74,14 @@ test("fractional token billing allows an in-flight generation to finish and reco
   assert.equal(recorded.chargedCredits, 0.5);
   const duplicate = await recordMessageUsage(userId, usageKey, usage, "completion-1");
   assert.equal(duplicate.duplicate, true);
+
+  // The task has now overdrawn both balances, but its remaining batches still run.
+  await claimGenerationFileBatch(userId, usageKey, ["src/App.jsx"]);
+  await claimGenerationFileBatch(userId, usageKey, ["src/App.jsx"]);
+  await assert.rejects(
+    claimGenerationFileBatch(userId, usageKey, ["src/App.jsx"]),
+    { code: "GENERATION_USAGE_SESSION_EXPIRED" },
+  );
 
   const afterUsage = await getUsageSnapshot(userId);
   assert.equal(afterUsage.messages.used, 125.4);

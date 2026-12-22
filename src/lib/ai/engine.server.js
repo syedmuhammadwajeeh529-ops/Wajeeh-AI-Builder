@@ -1,4 +1,4 @@
-import { getProvider } from "./providers.js";
+import { selectProviders, isRetryableProviderError } from "./routing.server.js";
 import { RESPONSE_FORMATS, finalizeResponse, resolveResponseFormat } from "./response.js";
 import { shouldRetryWithoutResponseFormat } from "./transport.js";
 
@@ -83,7 +83,9 @@ async function postChat({ provider, baseUrl, apiKey, body }) {
       body: JSON.stringify(body),
     });
   } catch {
-    throw new Error("Could not reach " + provider.name + ". Check the base URL and that the endpoint is online.");
+    const error = new Error("Could not reach " + provider.name + ".");
+    error.retryable = true;
+    throw error;
   }
 
   if (response.ok) return response;
@@ -99,7 +101,9 @@ async function postChat({ provider, baseUrl, apiKey, body }) {
     delete fallback.response_format;
     return postChat({ provider, baseUrl, apiKey, body: fallback });
   }
-  throw new Error(provider.name + " returned " + response.status + ": " + (detail.slice(0, 300) || "no details"));
+  const error = new Error(provider.name + " returned HTTP " + response.status + ".");
+  error.status = response.status;
+  throw error;
 }
 
 async function readChatContent(response, provider) {
@@ -120,7 +124,7 @@ async function readChatContent(response, provider) {
 async function invokeOpenAiCompatible({ provider, baseUrl, model, prompt, system, schema, responseFormat }) {
   const apiKey = readApiKey(provider);
   const body = buildChatBody({ provider, model, prompt, system, schema, responseFormat });
-  const response = await postChat({ provider, baseUrl: provider.defaultBaseUrl, apiKey, body });
+  const response = await postChat({ provider, baseUrl: baseUrl || provider.defaultBaseUrl, apiKey, body });
   return readChatContent(response, provider);
 }
 
@@ -135,15 +139,19 @@ export async function runCompletion({
   schema,
 }) {
   const format = resolveResponseFormat(responseFormat);
-  const provider = getProvider(providerKey);
-  const raw = await invokeOpenAiCompatible({
-    provider,
-    baseUrl,
-    model: provider.defaultModel,
-    prompt,
-    system,
-    schema,
-    responseFormat: format,
-  });
-  return finalizeResponse(raw, { responseFormat: format, schema });
+  const candidates = selectProviders(providerKey, model);
+  let lastError;
+  for (const provider of candidates) {
+    try {
+      const raw = await invokeOpenAiCompatible({
+        provider, baseUrl, model: model || provider.defaultModel,
+        prompt, system, schema, responseFormat: format,
+      });
+      return finalizeResponse(raw, { responseFormat: format, schema });
+    } catch (error) {
+      lastError = error;
+      if (!isRetryableProviderError(error)) throw error;
+    }
+  }
+  throw lastError || new Error("No AI provider is available.");
 }

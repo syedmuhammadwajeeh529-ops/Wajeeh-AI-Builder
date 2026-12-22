@@ -2,6 +2,7 @@ import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { claimGenerationFileBatch, consumeMessageCredit, refundMessageCredit, setGenerationAllowance } from "../billing/credits.js";
 import { z, ZodError } from "zod";
+import { estimateGeneration } from "../../src/lib/ai/generation-estimate.server.js";
 import { runCompletion } from "../../src/lib/ai/engine.server.js";
 import {
   FILES_SCHEMA,
@@ -185,6 +186,7 @@ router.post("/plan", async (request, response, next) => {
       return response.status(502).json({ error: "The AI provider did not return a file plan. Try again.", code: "EMPTY_FILE_PLAN" });
     }
     return response.json({
+      estimate: estimateGeneration({ files, architecture: String(raw?.architecture ?? "").slice(0, 8000) }),
       plan: {
         project_name: String(raw?.project_name ?? data.name ?? "").slice(0, 120),
         architecture: String(raw?.architecture ?? "").slice(0, 8000),

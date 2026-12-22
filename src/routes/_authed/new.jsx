@@ -198,6 +198,7 @@ function NewProjectPage() {
         providerKey: "auto",
         durationMs: Date.now() - startedAt,
         startedAt,
+        usageKey,
         checkpoint: true,
       });
 

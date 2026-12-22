@@ -267,7 +267,7 @@ export async function recordMessageUsage(userId, idempotencyKey, usage, callId =
       !Number.isSafeInteger(cachedInputTokens) || cachedInputTokens < 0 || cachedInputTokens > inputTokens) {
     throw creditError("INVALID_AI_USAGE", "The provider returned invalid token usage.", 502);
   }
-  const priced = calculateMessageUsageCost({ ...usage, inputTokens, outputTokens, cachedInputTokens });
+  const priced = calculateMessageUsageCost({ ...usage, inputTokens, outputTokens, cachedInputTokens }, process.env, now);
   const connection = await getDatabasePool().getConnection();
   try {
     await connection.beginTransaction();

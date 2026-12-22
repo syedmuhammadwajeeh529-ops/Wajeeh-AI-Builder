@@ -4,6 +4,7 @@ import test from "node:test";
 import express from "express";
 import { closeDatabasePool, getDatabasePool } from "../db.js";
 import router from "../routes/sdk.js";
+import { createClient } from "../../sdk/index.js";
 
 test("SDK entity API persists validated records within the owning project", async (t) => {
   const db = getDatabasePool();
@@ -69,4 +70,15 @@ test("SDK entity API persists validated records within the owning project", asyn
   assert.equal((await request(entityPath() + "/" + created.data.id, "GET", undefined, otherOwner)).status, 404);
   assert.equal((await request(entityPath() + "/" + created.data.id, "DELETE")).status, 204);
   assert.equal((await request(entityPath() + "/" + created.data.id)).status, 404);
+
+  // Exercise the actual SDK against the HTTP API and MySQL, not a fetch stub.
+  const products = createClient({ baseUrl: base + "/api/sdk", projectId: project }).entities.of("Product");
+  const product = await products.create({ title: "Coffee", price: 5 });
+  assert.equal(product.title, "Coffee");
+  assert.equal((await products.get(product.id)).price, 5);
+  assert.ok((await products.list({ limit: 10 })).items.some((item) => item.id === product.id));
+  assert.equal((await products.update(product.id, { price: 6 })).price, 6);
+  assert.equal(await products.delete(product.id), null);
+  await assert.rejects(products.get(product.id), (error) => error.status === 404);
+  await assert.rejects(products.create({ price: 3 }), (error) => error.status === 400);
 });

@@ -215,11 +215,25 @@ export async function consumeMessageCredit(userId, idempotencyKey, metadata = {}
   }
 }
 
-export function calculateMessageUsageCost({ providerKey, model, inputTokens, outputTokens }, env = process.env) {
-  let pricing;
-  try { pricing = JSON.parse(env.AI_TOKEN_PRICING_JSON || "{}"); }
+const DEFAULT_TOKEN_PRICING = {
+  gemini: {
+    "gemini-3.8-flash": [
+      { effectiveUntil: "2026-12-31", input: 0.75, output: 3.75 },
+      { effectiveFrom: "2027-01-01", input: 1.5, output: 7.5 },
+    ],
+  },
+};
+
+export function calculateMessageUsageCost({ providerKey, model, inputTokens, outputTokens }, env = process.env, now = new Date()) {
+  let configured = {};
+  try { configured = JSON.parse(env.AI_TOKEN_PRICING_JSON || "{}"); }
   catch { throw creditError("AI_TOKEN_PRICING_INVALID", "AI token pricing configuration is invalid.", 503); }
-  const rates = pricing?.[providerKey]?.[model];
+  const candidate = configured?.[providerKey]?.[model] ?? DEFAULT_TOKEN_PRICING?.[providerKey]?.[model];
+  const date = now.toISOString().slice(0, 10);
+  const rates = Array.isArray(candidate)
+    ? candidate.find((entry) => (!entry.effectiveFrom || date >= entry.effectiveFrom) &&
+        (!entry.effectiveUntil || date <= entry.effectiveUntil))
+    : candidate;
   if (!rates || !Number.isFinite(Number(rates.input)) || !Number.isFinite(Number(rates.output)) ||
       Number(rates.input) < 0 || Number(rates.output) < 0) {
     throw creditError("AI_TOKEN_PRICING_UNAVAILABLE", `Token pricing is not configured for ${providerKey}/${model}. Configure AI_TOKEN_PRICING_JSON before using this model.`, 503);
@@ -229,7 +243,7 @@ export function calculateMessageUsageCost({ providerKey, model, inputTokens, out
     throw creditError("MESSAGE_CREDIT_VALUE_INVALID", "MESSAGE_CREDIT_USD_VALUE must be a positive USD amount.", 503);
   }
   const costUsd = (inputTokens * Number(rates.input) + outputTokens * Number(rates.output)) / 1_000_000;
-  return { costUsd, creditUsd, credits: Math.round((costUsd / creditUsd) * 10) / 10 };
+  return { costUsd, creditUsd, credits: Math.round((costUsd / creditUsd) * 10) / 10, rates };
 }
 
 export async function recordMessageUsage(userId, idempotencyKey, usage, callId = randomUUID(), now = new Date()) {

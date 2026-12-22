@@ -1,10 +1,10 @@
 # Generation estimates
 
-The plan review shows a heuristic estimate for the planned file generation, not a provider invoice. The estimate assumes three files per batch, 1,200 input tokens per batch plus one token per four architecture characters, and 800 output tokens per file. Planning and all file batches share one usage session. The estimate is not a fixed charge: actual credits are calculated from every provider completion's reported input and output tokens, including retries.
+The plan review shows a heuristic estimate for the planned file generation, not a provider invoice. The estimate assumes three files per batch, 1,200 input tokens per batch plus one token per four architecture characters, and 800 output tokens per file. Planning and all file batches share one usage session. The estimate is not a fixed charge: actual token counts are metered for every provider completion, including retries, and converted using the configured model's published standard rate card. This is a token-based estimate of provider cost, not a read of the provider's invoice.
 
 ## Message-credit conversion
 
-The initial conversion is **1 message credit = USD $0.01 of provider API cost**. The conversion is configurable with the server-only `MESSAGE_CREDIT_USD_VALUE` environment variable. Actual usage is rounded to the nearest tenth of a credit. For example, a provider cost of $0.0045 becomes 0.5 credits.
+The initial conversion is **1 message credit = USD $0.01 of modeled provider API cost**. Standard public paid-tier rates are used for internal metering even if the platform operator happens to have free-tier API quota; this keeps credit consumption consistent across accounts and prevents free-tier eligibility from changing user balances. The conversion is configurable with the server-only `MESSAGE_CREDIT_USD_VALUE` environment variable. Actual usage is rounded to the nearest tenth of a credit. For example, a provider cost of $0.0045 becomes 0.5 credits.
 
 The Free plan remains 125 monthly message credits and 25 daily message credits. Both balances are measured in fractional credits. Integration credits are separate and are not affected by this conversion.
 
@@ -22,4 +22,4 @@ Other providers, or custom model pricing, use the server-only `AI_TOKEN_PRICING_
 
 Configured rates override the built-in schedule for that provider/model. A request is rejected before contacting the provider if no valid pricing is configured, so a successful model call is never silently treated as free. Never put API keys in pricing configuration.
 
-The provider must return billable input and output token counts. If token usage metadata is missing or invalid, the response is not delivered and the server reports a usage error rather than inventing a flat charge. Provider prices can change, so review the built-in schedule and configured overrides whenever provider rate cards change.
+The provider must return input and output token counts. Those counts are priced at the configured standard rate card; they are not claimed to be an exact provider invoice amount. If token usage metadata is missing or invalid, the response is not delivered and the server reports a usage error rather than inventing a flat charge. Provider prices can change, so review the built-in schedule and configured overrides whenever provider rate cards change.

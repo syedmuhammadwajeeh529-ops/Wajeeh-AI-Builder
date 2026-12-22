@@ -76,6 +76,23 @@ function DashboardPage() {
   }, []);
 
   useEffect(() => {
+    if (!usage?.period?.daily_resets_at || !usage?.period?.monthly_resets_at) return undefined;
+    const nextReset = Math.min(
+      new Date(usage.period.daily_resets_at).getTime(),
+      new Date(usage.period.monthly_resets_at).getTime(),
+    );
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch("/api/usage", { credentials: "include" });
+        if (response.ok) setUsage(await response.json());
+      } catch {
+        // The next page load will refresh the balance if this refresh fails.
+      }
+    }, Math.max(0, nextReset - Date.now() + 250));
+    return () => window.clearTimeout(timer);
+  }, [usage?.period?.daily_resets_at, usage?.period?.monthly_resets_at]);
+
+  useEffect(() => {
     let cancelled = false;
     fetch("/api/usage", { credentials: "include" })
       .then(async (response) => {

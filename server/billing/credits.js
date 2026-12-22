@@ -223,13 +223,13 @@ export async function consumeMessageCredit(userId, idempotencyKey, metadata = {}
 const DEFAULT_TOKEN_PRICING = {
   gemini: {
     "gemini-3.8-flash": [
-      { effectiveUntil: "2026-12-31", input: 0.75, output: 3.75 },
-      { effectiveFrom: "2027-01-01", input: 1.5, output: 7.5 },
+      { effectiveUntil: "2026-12-31", input: 0.75, cachedInput: 0.075, output: 3.75 },
+      { effectiveFrom: "2027-01-01", input: 1.5, cachedInput: 0.15, output: 7.5 },
     ],
   },
 };
 
-export function calculateMessageUsageCost({ providerKey, model, inputTokens, outputTokens }, env = process.env, now = new Date()) {
+export function calculateMessageUsageCost({ providerKey, model, inputTokens, outputTokens, cachedInputTokens = 0 }, env = process.env, now = new Date()) {
   let configured = {};
   try { configured = JSON.parse(env.AI_TOKEN_PRICING_JSON || "{}"); }
   catch { throw creditError("AI_TOKEN_PRICING_INVALID", "AI token pricing configuration is invalid.", 503); }
@@ -247,7 +247,11 @@ export function calculateMessageUsageCost({ providerKey, model, inputTokens, out
   if (!Number.isFinite(creditUsd) || creditUsd <= 0) {
     throw creditError("MESSAGE_CREDIT_VALUE_INVALID", "MESSAGE_CREDIT_USD_VALUE must be a positive USD amount.", 503);
   }
-  const costUsd = (inputTokens * Number(rates.input) + outputTokens * Number(rates.output)) / 1_000_000;
+  const cachedTokens = Math.min(inputTokens, Math.max(0, Number(cachedInputTokens) || 0));
+  const uncachedInputTokens = inputTokens - cachedTokens;
+  const costUsd = (uncachedInputTokens * Number(rates.input) +
+    cachedTokens * Number(rates.cachedInput ?? rates.input) +
+    outputTokens * Number(rates.output)) / 1_000_000;
   return { costUsd, creditUsd, credits: Math.round((costUsd / creditUsd) * 10) / 10, rates };
 }
 
@@ -256,11 +260,13 @@ export async function recordMessageUsage(userId, idempotencyKey, usage, callId =
   const key = String(idempotencyKey || "").trim();
   const inputTokens = Number(usage?.inputTokens);
   const outputTokens = Number(usage?.outputTokens);
+  const cachedInputTokens = Number(usage?.cachedInputTokens ?? 0);
   if (!key || !Number.isSafeInteger(inputTokens) || inputTokens < 0 ||
-      !Number.isSafeInteger(outputTokens) || outputTokens < 0) {
+      !Number.isSafeInteger(outputTokens) || outputTokens < 0 ||
+      !Number.isSafeInteger(cachedInputTokens) || cachedInputTokens < 0 || cachedInputTokens > inputTokens) {
     throw creditError("INVALID_AI_USAGE", "The provider returned invalid token usage.", 502);
   }
-  const priced = calculateMessageUsageCost({ ...usage, inputTokens, outputTokens });
+  const priced = calculateMessageUsageCost({ ...usage, inputTokens, outputTokens, cachedInputTokens });
   const connection = await getDatabasePool().getConnection();
   try {
     await connection.beginTransaction();
@@ -282,6 +288,7 @@ export async function recordMessageUsage(userId, idempotencyKey, usage, callId =
         costUsd: Number(metadata.cost_usd || 0), chargedCredits: Number(metadata.charged_credits || 0), duplicate: true };
     }
     const inputTotal = Number(metadata.input_tokens || 0) + inputTokens;
+    const cachedInputTotal = Number(metadata.cached_input_tokens || 0) + cachedInputTokens;
     const outputTotal = Number(metadata.output_tokens || 0) + outputTokens;
     const costTotal = Number(metadata.cost_usd || 0) + priced.costUsd;
     const targetCredits = Math.round((costTotal / priced.creditUsd) * 10) / 10;
@@ -315,12 +322,13 @@ export async function recordMessageUsage(userId, idempotencyKey, usage, callId =
           Number(periodRows[0].granted_credits) - usedAfter,
           `usage:${key}:${callId}`, key,
           JSON.stringify({ provider: usage.providerKey, model: usage.model, input_tokens: inputTokens,
-            output_tokens: outputTokens, cost_usd: priced.costUsd, credit_usd_value: priced.creditUsd })],
+            output_tokens: outputTokens, cached_input_tokens: cachedInputTokens,
+          cost_usd: priced.costUsd, credit_usd_value: priced.creditUsd })],
       );
     }
     const nextMetadata = {
-      ...metadata, input_tokens: inputTotal, output_tokens: outputTotal,
-      total_tokens: inputTotal + outputTotal, cost_usd: costTotal,
+      ...metadata, input_tokens: inputTotal, cached_input_tokens: cachedInputTotal,
+      output_tokens: outputTotal, total_tokens: inputTotal + outputTotal, cost_usd: costTotal,
       charged_credits: targetCredits, last_provider: usage.providerKey,
       last_model: usage.model, last_usage_at: now.toISOString(),
       usage_call_ids: [...callIds, String(callId)].slice(-5000),

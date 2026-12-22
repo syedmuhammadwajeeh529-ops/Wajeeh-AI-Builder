@@ -26,7 +26,7 @@ test("entity operations use the project-scoped SDK API", async () => {
 });
 
 test("requires a project ID and validates entity names", () => {
-  assert.throws(() => createClient(), /baseUrl/);
+  assert.throws(() => createClient({ baseUrl: "" }), /baseUrl/);
   assert.throws(() => createClient({ baseUrl: "/api/sdk" }), /projectId/);
   const client = createClient({ projectId: "project-1" });
   assert.throws(() => client.entities.of("bad name"), /Entity name/);

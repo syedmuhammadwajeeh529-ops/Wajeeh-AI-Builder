@@ -1,3 +1,4 @@
+import { checkpointFiles, pendingCheckpointFiles } from "@/lib/generation-checkpoint";
 import { recordVersion } from "@/lib/projectData";
 import { appData } from "@/api/appData";
 import { generateFileBatch } from "@/lib/ai-fns";
@@ -30,10 +31,8 @@ export async function generateProjectContent({ project, plan, providerKey, model
   });
 
   const saved = checkpoint ? await loadProjectFiles(project.id) : [];
-  const plannedPaths = new Set(plan.files.map((file) => file.path));
-  const generated = saved.filter((file) => file.kind === "file" && plannedPaths.has(file.path) && typeof file.content === "string" && file.content.trim());
-  const completedPaths = new Set(generated.map((file) => file.path));
-  const batches = chunk(plan.files.filter((file) => !completedPaths.has(file.path)), BATCH_SIZE);
+  const generated = checkpointFiles(plan.files, saved);
+  const batches = chunk(pendingCheckpointFiles(plan.files, saved), BATCH_SIZE);
   const allPaths = plan.files.map((file) => file.path);
 
   for (let index = 0; index < batches.length; index += 1) {
@@ -134,7 +133,6 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
   const updated = await appData.entities.Project.update(project.id, {
     name: project.name,
     status: "generated",
-    generation_checkpoint: null,
     architecture: plan.architecture,
     assumptions: plan.assumptions,
     incompatibilities: plan.incompatibilities,
@@ -167,6 +165,9 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
     files_count: files.length,
   });
 
+  if (checkpoint) {
+    await appData.entities.Project.update(project.id, { generation_checkpoint: null });
+  }
   return updated;
 }
 

@@ -122,13 +122,17 @@ async function readChatResponse(response, provider) {
   const usage = payload?.usage ?? payload?.usageMetadata ?? null;
   const inputTokens = Number(usage?.prompt_tokens ?? usage?.input_tokens ?? usage?.promptTokenCount);
   const outputTokens = Number(usage?.completion_tokens ?? usage?.output_tokens ?? usage?.candidatesTokenCount);
-  if (!Number.isSafeInteger(inputTokens) || inputTokens < 0 || !Number.isSafeInteger(outputTokens) || outputTokens < 0) {
+  const cachedInputTokens = Number(usage?.prompt_tokens_details?.cached_tokens ??
+    usage?.input_tokens_details?.cached_tokens ?? usage?.cached_tokens ??
+    usage?.cachedContentTokenCount ?? 0);
+  if (!Number.isSafeInteger(inputTokens) || inputTokens < 0 || !Number.isSafeInteger(outputTokens) || outputTokens < 0 ||
+      !Number.isSafeInteger(cachedInputTokens) || cachedInputTokens < 0 || cachedInputTokens > inputTokens) {
     const error = new Error(provider.name + " did not return billable input and output token usage. The response was not delivered so usage cannot be undercounted.");
     error.code = "AI_USAGE_METADATA_MISSING";
     error.status = 502;
     throw error;
   }
-  return { text, usage: { inputTokens, outputTokens, totalTokens: inputTokens + outputTokens } };
+  return { text, usage: { inputTokens, outputTokens, cachedInputTokens, totalTokens: inputTokens + outputTokens } };
 }
 
 async function invokeOpenAiCompatible({ provider, baseUrl, model, prompt, system, schema, responseFormat }) {

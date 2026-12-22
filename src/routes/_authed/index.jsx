@@ -38,7 +38,8 @@ function DashboardPage() {
   const [projects, setProjects] = useState([]);
   const [stats, setStats] = useState({ total: 0, stacks: 0, calls: 0, exports: 0 });
   const [loading, setLoading] = useState(true);
-  const [usage, setUsage] = useState(null);\n  const [clock, setClock] = useState(Date.now());
+  const [usage, setUsage] = useState(null);
+  const [clock, setClock] = useState(Date.now());
 
   useEffect(() => {
     let cancelled = false;

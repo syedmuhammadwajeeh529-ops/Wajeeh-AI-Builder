@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
-import { claimGenerationFileBatch, consumeMessageCredit, refundMessageCredit, setGenerationAllowance } from "../billing/credits.js";
+import { claimGenerationFileBatch, consumeMessageCredit, finalizeMessageUsage, recordMessageUsage, calculateMessageUsageCost, setGenerationAllowance } from "../billing/credits.js";
 import { z, ZodError } from "zod";
 import { selectProviders } from "../../src/lib/ai/routing.server.js";
 import { estimateWithPricing } from "../../src/lib/ai/generation-estimate.server.js";
@@ -17,11 +17,10 @@ import {
 
 const router = Router();
 
-// One credit represents one user-initiated AI action. Generation planning and
-// every file batch share the same usageKey, so retries and batches are not
-// charged as separate user messages. Provider connection tests are free.
+// A user task opens one usage session. Every model call records its actual token
+// usage into that session; internal file batches remain authorized until finalization.
 router.use(async (request, response, next) => {
-  if (request.method !== "POST" || request.path === "/test-provider") return next();
+  if (request.method !== "POST" || request.path === "/test-provider" || request.path === "/finalize") return next();
   // The server issues fresh keys for user actions. Only /files may reuse
   // the short-lived key returned by /plan, and its retry allowance is bounded.
   const isFileBatch = request.path === "/files";
@@ -37,13 +36,6 @@ router.use(async (request, response, next) => {
     }
     request.aiUsageKey = usageKey;
     response.setHeader("X-Usage-Key", usageKey);
-    response.on("finish", () => {
-      // A successful plan remains charged when a file batch fails: its saved
-      // checkpoint can be resumed within the existing session limits.
-      if (response.statusCode >= 400 && !isFileBatch) {
-        refundMessageCredit(request.user.id, usageKey).catch(() => {});
-      }
-    });
     next();
   } catch (error) {
     next(error);
@@ -165,12 +157,28 @@ function parseBody(schema, request) {
   }
 }
 
-async function completion(data, options) {
+async function completion(data, options, request) {
+  if (request?.aiUsageKey) {
+    const candidates = selectProviders(data.providerKey, data.model);
+    for (const provider of candidates) {
+      calculateMessageUsageCost({
+        providerKey: provider.key,
+        model: data.model || provider.defaultModel,
+        inputTokens: 0,
+        outputTokens: 0,
+      });
+    }
+  }
   return runCompletion({
     providerKey: data.providerKey,
     model: data.model,
     baseUrl: data.baseUrl,
     ...options,
+    ...(request?.aiUsageKey ? {
+      onUsage: (usage) => recordMessageUsage(
+        request.user.id, request.aiUsageKey, usage, randomUUID(),
+      ),
+    } : {}),
   });
 }
 
@@ -182,10 +190,11 @@ router.post("/plan", async (request, response, next) => {
       prompt: buildPlanPrompt(data),
       responseFormat: "json",
       schema: PLAN_SCHEMA,
-    });
+    }, request);
     const files = normaliseFiles(raw?.files);
     if (files.length) await setGenerationAllowance(request.user.id, request.aiUsageKey, files.map((file) => file.path));
     if (!files.length) {
+      await finalizeMessageUsage(request.user.id, request.aiUsageKey);
       return response.status(502).json({ error: "The AI provider did not return a file plan. Try again.", code: "EMPTY_FILE_PLAN" });
     }
     const provider = selectProviders(data.providerKey, data.model)[0];
@@ -204,6 +213,7 @@ router.post("/plan", async (request, response, next) => {
       },
     });
   } catch (error) {
+    await finalizeMessageUsage(request.user.id, request.aiUsageKey).catch(() => {});
     next(error);
   }
 });
@@ -215,7 +225,7 @@ router.post("/files", async (request, response, next) => {
       prompt: buildFilesPrompt(data),
       responseFormat: "json",
       schema: FILES_SCHEMA,
-    });
+    }, request);
     const files = (Array.isArray(raw?.files) ? raw.files : [])
       .map((file) => ({
         path: resolvePlannedPath(file?.path, data.batch),
@@ -235,7 +245,7 @@ router.post("/modify", async (request, response, next) => {
       prompt: buildModifyPrompt(data),
       responseFormat: "json",
       schema: MODIFY_SCHEMA,
-    });
+    }, request);
     const changes = (Array.isArray(raw?.changes) ? raw.changes : [])
       .map((change) => ({
         path: String(change?.path ?? "").replace(/^\/+/, "").split("\\").join("/").trim(),
@@ -249,6 +259,8 @@ router.post("/modify", async (request, response, next) => {
     });
   } catch (error) {
     next(error);
+  } finally {
+    await finalizeMessageUsage(request.user.id, request.aiUsageKey).catch(() => {});
   }
 });
 
@@ -278,9 +290,25 @@ router.post("/complete-text", async (request, response, next) => {
       system: data.system,
       prompt: data.prompt,
       responseFormat: "text",
-    });
+    }, request);
     const limit = data.maxChars ?? 60000;
     return response.json({ text: result.slice(0, limit), truncated: result.length > limit });
+  } catch (error) {
+    next(error);
+  } finally {
+    await finalizeMessageUsage(request.user.id, request.aiUsageKey).catch(() => {});
+  }
+});
+
+router.post("/finalize", async (request, response, next) => {
+  try {
+    const usageKey = String(request.body?.usageKey || "");
+    if (!usageKey || usageKey.length > 128) {
+      return response.status(400).json({ error: "A valid generation usage key is required.", code: "INVALID_USAGE_KEY" });
+    }
+    const finalized = await finalizeMessageUsage(request.user.id, usageKey);
+    if (!finalized) return response.status(404).json({ error: "The generation usage session was not found.", code: "AI_USAGE_SESSION_MISSING" });
+    return response.json({ finalized: true });
   } catch (error) {
     next(error);
   }

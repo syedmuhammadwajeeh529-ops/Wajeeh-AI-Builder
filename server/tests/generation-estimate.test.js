@@ -1,14 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { estimateGeneration } from "../../src/lib/ai/generation-estimate.server.js";
+import { estimateGeneration, estimateWithPricing } from "../../src/lib/ai/generation-estimate.server.js";
 
-test("estimates batches, tokens and one message credit", () => {
+test("estimates batches and tokens without pretending every task costs one credit", () => {
   const estimate = estimateGeneration({ files: Array(4).fill({}), architecture: "abcd" });
   assert.equal(estimate.batches, 2);
   assert.equal(estimate.estimatedInputTokens, 2401);
   assert.equal(estimate.estimatedOutputTokens, 3200);
   assert.equal(estimate.estimatedTotalTokens, 5601);
-  assert.equal(estimate.estimatedMessageCredits, 1);
+  assert.equal(estimate.estimatedMessageCredits, null);
   assert.equal(estimate.estimatedCostUsd, null);
 });
 
@@ -20,4 +20,20 @@ test("optional per-million rates calculate estimated cost", () => {
 
 test("empty plans cannot be estimated", () => {
   assert.throws(() => estimateGeneration({ files: [] }));
+});
+
+test("priced estimates convert provider cost into tenths of a message credit", () => {
+  const estimate = estimateWithPricing(
+    { files: [{}], architecture: "" },
+    "gemini",
+    "gemini-3.8-flash",
+    {
+      MESSAGE_CREDIT_USD_VALUE: "0.01",
+      AI_TOKEN_PRICING_JSON: JSON.stringify({
+        gemini: { "gemini-3.8-flash": { input: 0.75, output: 3.75 } },
+      }),
+    },
+  );
+  assert.equal(estimate.estimatedCostUsd, (1200 * 0.75 + 800 * 3.75) / 1_000_000);
+  assert.equal(estimate.estimatedMessageCredits, 0.4);
 });

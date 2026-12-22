@@ -23,3 +23,5 @@ export const generateFileBatch = ({ data }) => request("/api/ai/files", data);
 export const modifyProjectFiles = ({ data }) => request("/api/ai/modify", data);
 export const testProvider = ({ data }) => request("/api/ai/test-provider", data);
 export const completeText = ({ data }) => request("/api/ai/complete-text", data);
+
+export const finalizeGenerationUsage = ({ data }) => request("/api/ai/finalize", data);

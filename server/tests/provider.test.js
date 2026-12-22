@@ -64,3 +64,65 @@ test("fails clearly when the Gemini server key is missing", async () => {
     else process.env.GEMINI_API_KEY = originalKey;
   }
 });
+
+test("returns provider token usage to the billing callback", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalKey = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = "test-gemini-key";
+  globalThis.fetch = async () => Response.json({
+    choices: [{ message: { content: "hello" } }],
+    usage: {
+      prompt_tokens: 120,
+      completion_tokens: 30,
+      prompt_tokens_details: { cached_tokens: 20 },
+    },
+  });
+  let capturedUsage;
+  try {
+    const result = await runCompletion({
+      providerKey: "gemini",
+      model: "gemini-3.8-flash",
+      prompt: "Say hello.",
+      responseFormat: "text",
+      onUsage: async (usage) => { capturedUsage = usage; },
+    });
+    assert.equal(result, "hello");
+    assert.deepEqual(capturedUsage, {
+      providerKey: "gemini",
+      model: "gemini-3.8-flash",
+      inputTokens: 120,
+      outputTokens: 30,
+      cachedInputTokens: 20,
+      totalTokens: 150,
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = originalKey;
+  }
+});
+
+test("does not deliver a billable response when token usage metadata is missing", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalKey = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = "test-gemini-key";
+  globalThis.fetch = async () => Response.json({
+    choices: [{ message: { content: "unmetered response" } }],
+  });
+  try {
+    await assert.rejects(
+      runCompletion({
+        providerKey: "gemini",
+        model: "gemini-3.8-flash",
+        prompt: "Say hello.",
+        responseFormat: "text",
+        onUsage: async () => {},
+      }),
+      { code: "AI_USAGE_METADATA_MISSING" },
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = originalKey;
+  }
+});

@@ -13,6 +13,25 @@ export const Route = createFileRoute("/_authed/")({
   component: DashboardPage,
 });
 
+function formatResetDateTime(value) {
+  if (!value) return "not scheduled";
+  return new Intl.DateTimeFormat(undefined, {
+    day: "numeric", month: "short", year: "numeric",
+    hour: "numeric", minute: "2-digit", second: "2-digit",
+    timeZoneName: "short",
+  }).format(new Date(value));
+}
+
+function formatCountdown(value, now) {
+  if (!value) return "countdown unavailable";
+  const totalSeconds = Math.max(0, Math.floor((new Date(value).getTime() - now) / 1000));
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  return `${days}d ${hours}h ${minutes}m ${seconds}s`;
+}
+
 function DashboardPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -20,6 +39,9 @@ function DashboardPage() {
   const [stats, setStats] = useState({ total: 0, stacks: 0, calls: 0, exports: 0 });
   const [loading, setLoading] = useState(true);
   const [usage, setUsage] = useState(null);
+  const [clock, setClock] = useState(Date.now());
+  const dailyResetAt = usage?.period?.daily_resets_at;
+  const monthlyResetAt = usage?.period?.monthly_resets_at;
 
   useEffect(() => {
     let cancelled = false;
@@ -49,6 +71,28 @@ function DashboardPage() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!dailyResetAt || !monthlyResetAt) return undefined;
+    const nextReset = Math.min(
+      new Date(dailyResetAt).getTime(),
+      new Date(monthlyResetAt).getTime(),
+    );
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch("/api/usage", { credentials: "include" });
+        if (response.ok) setUsage(await response.json());
+      } catch {
+        // The next page load will refresh the balance if this refresh fails.
+      }
+    }, Math.max(0, nextReset - Date.now() + 250));
+    return () => window.clearTimeout(timer);
+  }, [dailyResetAt, monthlyResetAt]);
 
   useEffect(() => {
     let cancelled = false;
@@ -99,15 +143,15 @@ function DashboardPage() {
               <h2 className="mt-1 text-[14px] font-medium text-foreground">{usage.plan?.name || "Current plan"} credits</h2>
             </div>
             <span className="rounded-full border border-border px-2.5 py-1 font-mono text-[10px] text-muted-foreground">
-              Resets {usage.period?.end || "monthly"}
+              Monthly reset: {formatResetDateTime(usage.period?.monthly_resets_at)} · {formatCountdown(usage.period?.monthly_resets_at, clock)}
             </span>
           </div>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <div>
               <div className="mb-2 flex items-center justify-between gap-2 text-[12px]">
-                <span className="text-muted-foreground">Monthly AI messages</span>
+                <span className="text-muted-foreground">Monthly message credits</span>
                 <strong className="font-mono font-medium text-foreground">
-                  {usage.messages?.remaining ?? 0} / {usage.messages?.granted ?? 0} left
+                  {Number(usage.messages?.remaining ?? 0).toFixed(1)} / {Number(usage.messages?.granted ?? 0).toFixed(1)} left
                 </strong>
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-muted">
@@ -117,14 +161,14 @@ function DashboardPage() {
                 />
               </div>
               <p className="mt-1.5 text-[10.5px] text-muted-foreground">
-                {usage.messages?.used ?? 0} used this month
+                {Number(usage.messages?.used ?? 0).toFixed(1)} credits used this month
               </p>
             </div>
             <div>
               <div className="mb-2 flex items-center justify-between gap-2 text-[12px]">
-                <span className="text-muted-foreground">Daily AI messages</span>
+                <span className="text-muted-foreground">Daily message credits</span>
                 <strong className="font-mono font-medium text-foreground">
-                  {usage.messages?.remaining_today ?? 0} / {usage.messages?.daily_limit ?? 0} left
+                  {Number(usage.messages?.remaining_today ?? 0).toFixed(1)} / {Number(usage.messages?.daily_limit ?? 0).toFixed(1)} left
                 </strong>
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-muted">
@@ -134,7 +178,8 @@ function DashboardPage() {
                 />
               </div>
               <p className="mt-1.5 text-[10.5px] text-muted-foreground">
-                {usage.messages?.used_today ?? 0} used today · resets at midnight UTC
+                {Number(usage.messages?.used_today ?? 0).toFixed(1)} credits used today
+                <span className="block">Daily reset: {formatResetDateTime(usage.period?.daily_resets_at)} · {formatCountdown(usage.period?.daily_resets_at, clock)}</span>
               </p>
             </div>
           </div>

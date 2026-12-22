@@ -1,7 +1,7 @@
 import { checkpointFiles, pendingCheckpointFiles } from "@/lib/generation-checkpoint";
 import { recordVersion } from "@/lib/projectData";
 import { appData } from "@/api/appData";
-import { generateFileBatch } from "@/lib/ai-fns";
+import { generateFileBatch, finalizeGenerationUsage } from "@/lib/ai-fns";
 import { stackBrief } from "@/lib/stackPreset";
 import { detectLanguage } from "@/lib/languages";
 import { baseName } from "@/lib/tree";
@@ -112,7 +112,7 @@ export async function generateProjectContent({ project, plan, providerKey, model
   return { plan, files };
 }
 
-export async function persistGeneration({ project, plan, files, providerKey, model, durationMs, startedAt, checkpoint = false }) {
+export async function persistGeneration({ project, plan, files, providerKey, model, durationMs, startedAt, usageKey, checkpoint = false }) {
   if (!checkpoint) {
   await appData.entities.ProjectFile.deleteMany({ project_id: project.id });
   await appData.entities.ProjectFile.bulkCreate(
@@ -165,6 +165,9 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
     files_count: files.length,
   });
 
+  // Close the billing session only after all project data and history are saved.
+  // If persistence fails, the checkpoint remains resumable within its session window.
+  if (usageKey) await finalizeGenerationUsage({ data: { usageKey } });
   if (checkpoint) {
     await appData.entities.Project.update(project.id, { generation_checkpoint: null });
   }

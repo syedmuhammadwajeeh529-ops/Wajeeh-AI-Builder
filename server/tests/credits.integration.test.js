@@ -5,16 +5,22 @@ import { closeDatabasePool, getDatabasePool } from "../db.js";
 import {
   claimGenerationFileBatch,
   consumeMessageCredit,
+  finalizeMessageUsage,
   getUsageHistory,
   getUsageSnapshot,
-  refundMessageCredit,
+  getUtcCreditPeriods,
+  recordMessageUsage,
   setGenerationAllowance,
 } from "../billing/credits.js";
 
-test("credit usage is provisioned, idempotent, bounded, and refundable", async (t) => {
+test("fractional token billing allows an in-flight generation to finish and records overage", async (t) => {
   const pool = getDatabasePool();
   const userId = randomUUID();
   const email = `credits-${userId}@example.test`;
+  const originalPricing = process.env.AI_TOKEN_PRICING_JSON;
+  process.env.AI_TOKEN_PRICING_JSON = JSON.stringify({
+    gemini: { "gemini-3.8-flash": { input: 0.75, output: 3.75 } },
+  });
 
   await pool.execute(
     "INSERT INTO users (id, email, email_normalized, status) VALUES (?, ?, ?, 'active')",
@@ -23,6 +29,8 @@ test("credit usage is provisioned, idempotent, bounded, and refundable", async (
 
   t.after(async () => {
     await pool.execute("DELETE FROM users WHERE id = ?", [userId]);
+    if (originalPricing === undefined) delete process.env.AI_TOKEN_PRICING_JSON;
+    else process.env.AI_TOKEN_PRICING_JSON = originalPricing;
     await closeDatabasePool();
   });
 
@@ -32,36 +40,67 @@ test("credit usage is provisioned, idempotent, bounded, and refundable", async (
   assert.equal(initial.messages.daily_limit, 25);
   assert.equal(initial.integrations.granted, 500);
 
+  const periods = getUtcCreditPeriods();
+  await pool.execute(
+    "UPDATE user_credit_periods SET used_credits = 124.9 WHERE user_id = ? AND credit_type = 'message' AND period_start = ?",
+    [userId, periods.periodStart],
+  );
+  await pool.execute(
+    "UPDATE daily_message_usage SET messages_used = 24.9 WHERE user_id = ? AND usage_date = ?",
+    [userId, periods.usageDate],
+  );
+
   const usageKey = randomUUID();
   const results = await Promise.all([
     consumeMessageCredit(userId, usageKey, { operation: "/plan" }),
     consumeMessageCredit(userId, usageKey, { operation: "/plan" }),
   ]);
-  assert.equal(results.filter((result) => result.charged).length, 1);
+  assert.equal(results.filter((result) => result.sessionCreated).length, 1);
 
-  const afterCharge = await getUsageSnapshot(userId);
-  assert.equal(afterCharge.messages.used, 1);
-  assert.equal(afterCharge.messages.used_today, 1);
+  const beforeProviderUsage = await getUsageSnapshot(userId);
+  assert.equal(beforeProviderUsage.messages.remaining, 0.1);
+  assert.equal(beforeProviderUsage.messages.remaining_today, 0.1);
 
   await setGenerationAllowance(userId, usageKey, ["src/App.jsx"]);
   await claimGenerationFileBatch(userId, usageKey, ["src/App.jsx"]);
+
+  const usage = {
+    providerKey: "gemini",
+    model: "gemini-3.8-flash",
+    inputTokens: 1000,
+    outputTokens: 1000,
+  };
+  const recorded = await recordMessageUsage(userId, usageKey, usage, "completion-1");
+  assert.equal(recorded.chargedCredits, 0.5);
+  const duplicate = await recordMessageUsage(userId, usageKey, usage, "completion-1");
+  assert.equal(duplicate.duplicate, true);
+
+  // The task has now overdrawn both balances, but its remaining batches still run.
   await claimGenerationFileBatch(userId, usageKey, ["src/App.jsx"]);
   await claimGenerationFileBatch(userId, usageKey, ["src/App.jsx"]);
   await assert.rejects(
     claimGenerationFileBatch(userId, usageKey, ["src/App.jsx"]),
     { code: "GENERATION_USAGE_SESSION_EXPIRED" },
   );
+
+  const afterUsage = await getUsageSnapshot(userId);
+  assert.equal(afterUsage.messages.used, 125.4);
+  assert.equal(afterUsage.messages.remaining, -0.4);
+  assert.equal(afterUsage.messages.used_today, 25.4);
+  assert.equal(afterUsage.messages.remaining_today, -0.4);
+  assert.equal(afterUsage.integrations.granted, 500);
+
+  await finalizeMessageUsage(userId, usageKey);
   await assert.rejects(
-    claimGenerationFileBatch(userId, usageKey, ["package.json"]),
+    claimGenerationFileBatch(userId, usageKey, ["src/App.jsx"]),
     { code: "GENERATION_USAGE_SESSION_EXPIRED" },
   );
+  await assert.rejects(
+    consumeMessageCredit(userId, randomUUID(), { operation: "/modify" }),
+    { code: "MESSAGE_CREDITS_EXHAUSTED" },
+  );
 
-  assert.equal(await refundMessageCredit(userId, usageKey), true);
-  const afterRefund = await getUsageSnapshot(userId);
-  assert.equal(afterRefund.messages.used, 0);
-  assert.equal(afterRefund.messages.used_today, 0);
-
-  const history = await getUsageHistory(userId, 10);
-  assert.ok(history.some((entry) => entry.entry_type === "consume"));
-  assert.ok(history.some((entry) => entry.entry_type === "refund"));
+  const history = await getUsageHistory(userId, 20);
+  assert.ok(history.some((entry) => entry.entry_type === "session"));
+  assert.ok(history.some((entry) => entry.entry_type === "consume" && entry.amount === 0.5));
 });

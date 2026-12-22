@@ -1,3 +1,4 @@
+import { versionRequest } from "@/api/versions";
 import { appData } from "@/api/appData";
 import { detectLanguage } from "@/lib/languages";
 import { baseName } from "@/lib/tree";
@@ -77,20 +78,9 @@ export async function applyFileChanges(projectId, changes) {
   return { created, updated, deleted };
 }
 
-export async function recordVersion(project, { label, summary, changedFiles = [], source = "manual" }) {
-  const nextVersion = (project.version || 0) + 1;
-  const filesCount = await appData.entities.ProjectFile.count({ project_id: project.id });
-  await appData.entities.ProjectVersion.create({
-    project_id: project.id,
-    version_number: nextVersion,
-    label,
-    summary,
-    files_count: filesCount,
-    changed_files: changedFiles.slice(0, 40),
-    source,
-  });
-  await appData.entities.Project.update(project.id, { version: nextVersion });
-  return nextVersion;
+export async function recordVersion(project, details) {
+  const result = await versionRequest("snapshot", project.id, undefined, details);
+  return result.version_number;
 }
 
 export async function duplicateProject(project) {
@@ -139,13 +129,11 @@ export async function duplicateProject(project) {
           size: file.size ?? (file.content ?? "").length,
         })),
     );
-    await appData.entities.ProjectVersion.create({
-      project_id: copy.id,
-      version_number: 1,
+    await appData.entities.Project.update(copy.id, { version: 0 });
+    await recordVersion(copy, {
       label: "Duplicated",
       summary: `Copied from ${project.name}`,
-      files_count: files.length,
-      changed_files: files.slice(0, 40).map((file) => file.path),
+      changedFiles: files.map((file) => file.path),
       source: "generation",
     });
   }

@@ -1,3 +1,4 @@
+import { recordVersion } from "@/lib/projectData";
 import { appData } from "@/api/appData";
 import { generateFileBatch } from "@/lib/ai-fns";
 import { stackBrief } from "@/lib/stackPreset";
@@ -127,19 +128,16 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
     previewable: plan.previewable,
     tech_tags: tags,
     file_count: files.length,
-    version: 1,
+    version: 0,
     ai_provider: providerKey || "gemini",
     ai_model: model || "gemini-3.8-flash",
     last_generated_at: new Date().toISOString(),
   });
 
-  await appData.entities.ProjectVersion.create({
-    project_id: project.id,
-    version_number: 1,
+  await recordVersion(updated, {
     label: "Initial generation",
     summary: plan.architecture?.slice(0, 500) ?? "",
-    files_count: files.length,
-    changed_files: files.slice(0, 40).map((file) => file.path),
+    changedFiles: files.map((file) => file.path),
     source: "generation",
   });
 

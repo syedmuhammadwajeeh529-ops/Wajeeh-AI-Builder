@@ -10,6 +10,7 @@ import authRouter from "./routes/auth.js";
 import dataRouter from "./routes/data.js";
 import aiRouter from "./routes/ai.js";
 import usageRouter from "./routes/usage.js";
+import versionsRouter from "./routes/versions.js";
 
 const app = express();
 const port = Number.parseInt(process.env.API_PORT || process.env.PORT || "3001", 10);
@@ -44,6 +45,7 @@ app.get("/api/health/database", async (_request, response) => {
 app.use("/api/auth", authRouter);
 app.use("/api/data", requireSessionUser, dataRouter);
 app.use("/api/usage", requireSessionUser, usageRouter);
+app.use("/api/versions", requireSessionUser, versionsRouter);
 app.use("/api/ai", requireSessionUser, aiLimiter, aiRouter);
 
 app.use("/api", (_request, response) => {

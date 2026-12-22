@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { creditError, getUtcCreditPeriods } from "../billing/credits.js";
+import { calculateMessageUsageCost, creditError, getUtcCreditPeriods } from "../billing/credits.js";
 
 test("UTC credit period uses the first and last calendar day of the month", () => {
   assert.deepEqual(
@@ -40,4 +40,37 @@ test("credit errors preserve machine-readable status and code", () => {
   assert.equal(error.code, "DAILY_MESSAGE_LIMIT");
   assert.equal(error.status, 429);
   assert.equal(error.message, "Daily limit reached");
+});
+
+test("converts Gemini token usage to tenths of a credit at the configured value", () => {
+  const result = calculateMessageUsageCost({
+    providerKey: "gemini",
+    model: "gemini-3.8-flash",
+    inputTokens: 1000,
+    outputTokens: 1000,
+  }, { MESSAGE_CREDIT_USD_VALUE: "0.01" }, new Date("2026-12-22T00:00:00.000Z"));
+  assert.equal(result.costUsd, 0.0045);
+  assert.equal(result.credits, 0.5);
+});
+
+test("uses the scheduled Gemini rate increase from January 1, 2027", () => {
+  const result = calculateMessageUsageCost({
+    providerKey: "gemini",
+    model: "gemini-3.8-flash",
+    inputTokens: 1000,
+    outputTokens: 1000,
+  }, { MESSAGE_CREDIT_USD_VALUE: "0.01" }, new Date("2027-01-01T00:00:00.000Z"));
+  assert.equal(result.costUsd, 0.009);
+  assert.equal(result.credits, 0.9);
+});
+
+test("applies the cached input rate when provider usage reports cached tokens", () => {
+  const result = calculateMessageUsageCost({
+    providerKey: "gemini",
+    model: "gemini-3.8-flash",
+    inputTokens: 1000,
+    cachedInputTokens: 500,
+    outputTokens: 1000,
+  }, { MESSAGE_CREDIT_USD_VALUE: "0.01" }, new Date("2026-12-22T00:00:00.000Z"));
+  assert.equal(result.costUsd, 0.0041625);
 });

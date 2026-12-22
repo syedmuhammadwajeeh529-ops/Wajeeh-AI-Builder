@@ -39,6 +39,7 @@ function DashboardPage() {
   const [stats, setStats] = useState({ total: 0, stacks: 0, calls: 0, exports: 0 });
   const [loading, setLoading] = useState(true);
   const [usage, setUsage] = useState(null);
+  const [exportUsage, setExportUsage] = useState(null);
   const [clock, setClock] = useState(Date.now());
   const dailyResetAt = usage?.period?.daily_resets_at;
   const monthlyResetAt = usage?.period?.monthly_resets_at;
@@ -59,7 +60,7 @@ function DashboardPage() {
           total,
           stacks: new Set(items.flatMap((project) => project.tech_tags ?? [])).size,
           calls,
-          exports: Number(window.localStorage.getItem("wajeei:exports") || 0),
+          exports: 0,
         });
       } catch {
         /* the dashboard still renders with zeroed metrics */
@@ -112,12 +113,21 @@ function DashboardPage() {
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/exports", { credentials: "include" })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => { if (!cancelled) setExportUsage(data); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
   const firstName = (user?.full_name || "").split(" ")[0];
   const metrics = [
     { label: "Total projects", value: stats.total, hint: "in your workspace", icon: FolderCode },
     { label: "Active stacks", value: stats.stacks, hint: "technologies in use", icon: Layers },
     { label: "AI generation calls", value: stats.calls, hint: "completed generations", icon: Wand2 },
-    { label: "Exported ZIPs", value: stats.exports, hint: "downloads on this device", icon: Download },
+    { label: "Exported ZIPs", value: exportUsage?.used ?? 0, hint: "this month, account-wide", icon: Download },
   ];
 
   return (
@@ -134,6 +144,17 @@ function DashboardPage() {
 
       <HeroBanner />
       <MetricStrip items={metrics} />
+
+      {exportUsage && (
+        <section className="rounded-lg border border-border bg-card p-4">
+          <h2 className="text-[14px] font-medium text-foreground">Project library and exports</h2>
+          <p className="mt-1 text-[12px] text-muted-foreground">
+            {usage?.plan?.code === "free" ? `${stats.total} / 25 projects in your library. ` : ""}
+            {exportUsage.limit === null ? `${exportUsage.used} exports this month.` : `${exportUsage.remaining} / ${exportUsage.limit} exports remaining this month.`}
+          </p>
+          <p className="mt-1 text-[10.5px] text-muted-foreground">Exports reset: {formatResetDateTime(exportUsage.resets_at)} · {formatCountdown(exportUsage.resets_at, clock)}</p>
+        </section>
+      )}
 
       {usage && (
         <section className="rounded-lg border border-border bg-card p-4 sm:p-5">

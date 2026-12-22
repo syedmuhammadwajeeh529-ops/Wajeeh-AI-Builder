@@ -11,6 +11,7 @@ import dataRouter from "./routes/data.js";
 import aiRouter from "./routes/ai.js";
 import usageRouter from "./routes/usage.js";
 import versionsRouter from "./routes/versions.js";
+import entityDefinitionsRouter from "./routes/entity-definitions.js";
 
 const app = express();
 const port = Number.parseInt(process.env.API_PORT || process.env.PORT || "3001", 10);
@@ -46,6 +47,7 @@ app.use("/api/auth", authRouter);
 app.use("/api/data", requireSessionUser, dataRouter);
 app.use("/api/usage", requireSessionUser, usageRouter);
 app.use("/api/versions", requireSessionUser, versionsRouter);
+app.use("/api/entity-definitions", requireSessionUser, entityDefinitionsRouter);
 app.use("/api/ai", requireSessionUser, aiLimiter, aiRouter);
 
 app.use("/api", (_request, response) => {

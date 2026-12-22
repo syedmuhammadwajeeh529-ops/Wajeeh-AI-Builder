@@ -106,7 +106,7 @@ async function postChat({ provider, baseUrl, apiKey, body }) {
   throw error;
 }
 
-async function readChatResponse(response, provider) {
+async function readChatResponse(response, provider, requireUsage = false) {
   let payload;
   try {
     payload = await response.json();
@@ -125,22 +125,27 @@ async function readChatResponse(response, provider) {
   const cachedInputTokens = Number(usage?.prompt_tokens_details?.cached_tokens ??
     usage?.input_tokens_details?.cached_tokens ?? usage?.cached_tokens ??
     usage?.cachedContentTokenCount ?? 0);
-  if (!Number.isSafeInteger(inputTokens) || inputTokens < 0 || !Number.isSafeInteger(outputTokens) || outputTokens < 0 ||
-      !Number.isSafeInteger(cachedInputTokens) || cachedInputTokens < 0 || cachedInputTokens > inputTokens) {
+  const validUsage = Number.isSafeInteger(inputTokens) && inputTokens >= 0 &&
+    Number.isSafeInteger(outputTokens) && outputTokens >= 0 &&
+    Number.isSafeInteger(cachedInputTokens) && cachedInputTokens >= 0 && cachedInputTokens <= inputTokens;
+  if (!validUsage && requireUsage) {
     const error = new Error(provider.name + " did not return billable input and output token usage. The response was not delivered so usage cannot be undercounted.");
     error.code = "AI_USAGE_METADATA_MISSING";
     error.status = 502;
     throw error;
   }
-  return { text, usage: { inputTokens, outputTokens, cachedInputTokens, totalTokens: inputTokens + outputTokens } };
+  return {
+    text,
+    usage: validUsage ? { inputTokens, outputTokens, cachedInputTokens, totalTokens: inputTokens + outputTokens } : null,
+  };
 }
 
-async function invokeOpenAiCompatible({ provider, baseUrl, model, prompt, system, schema, responseFormat }) {
+async function invokeOpenAiCompatible({ provider, baseUrl, model, prompt, system, schema, responseFormat, requireUsage }) {
   const apiKey = readApiKey(provider);
   const resolvedModel = model || provider.defaultModel;
   const body = buildChatBody({ provider, model: resolvedModel, prompt, system, schema, responseFormat });
   const response = await postChat({ provider, baseUrl: provider.defaultBaseUrl, apiKey, body });
-  return { ...(await readChatResponse(response, provider)), providerKey: provider.key, model: resolvedModel };
+  return { ...(await readChatResponse(response, provider, requireUsage)), providerKey: provider.key, model: resolvedModel };
 }
 
 /** Single server-side entry point for every model call. */
@@ -162,6 +167,7 @@ export async function runCompletion({
       const result = await invokeOpenAiCompatible({
         provider, baseUrl, model: model || provider.defaultModel,
         prompt, system, schema, responseFormat: format,
+        requireUsage: typeof onUsage === "function",
       });
       if (typeof onUsage === "function") {
         await onUsage({

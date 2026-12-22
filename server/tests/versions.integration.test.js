@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import test from "node:test";
+import express from "express";
+import { closeDatabasePool, getDatabasePool } from "../db.js";
+import versionsRouter from "../routes/versions.js";
+
+test("project snapshots restore files and preserve a backup", async (t) => {
+  const pool = getDatabasePool();
+  const owner = randomUUID();
+  const project = randomUUID();
+  const file = randomUUID();
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => { req.user = { id: req.headers["x-test-owner"] }; next(); });
+  app.use("/versions", versionsRouter);
+  app.use((err, _req, res, _next) => res.status(err.status || 500).json({ error: err.message }));
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    await pool.execute("DELETE FROM project_version_snapshots WHERE owner_id = ?", [owner]);
+    await pool.execute("DELETE FROM app_records WHERE owner_id = ?", [owner]);
+    await closeDatabasePool();
+  });
+  await pool.execute(
+    "INSERT INTO app_records (id, entity, owner_id, project_id, data) VALUES (?, 'Project', ?, ?, CAST(? AS JSON))",
+    [project, owner, project, JSON.stringify({ version: 0 })],
+  );
+  await pool.execute(
+    "INSERT INTO app_records (id, entity, owner_id, project_id, data) VALUES (?, 'ProjectFile', ?, ?, CAST(? AS JSON))",
+    [file, owner, project, JSON.stringify({ project_id: project, path: "index.html", content: "first" })],
+  );
+  const call = async (action, versionId, who = owner) => {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/versions`, {
+      method: "POST", headers: { "content-type": "application/json", "x-test-owner": who },
+      body: JSON.stringify({ action, projectId: project, versionId }),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+  const first = await call("snapshot");
+  assert.equal(first.status, 200);
+  assert.equal(first.body.version_number, 1);
+  assert.equal((await call("preview", first.body.id, randomUUID())).status, 404);
+  assert.equal((await call("preview", first.body.id)).body.files[0].content, "first");
+  await pool.execute("UPDATE app_records SET data = CAST(? AS JSON) WHERE entity = 'ProjectFile' AND id = ?", [
+    JSON.stringify({ project_id: project, path: "index.html", content: "second" }), file,
+  ]);
+  const restored = await call("restore", first.body.id);
+  assert.equal(restored.status, 200);
+  assert.equal(restored.body.backupVersion, 2);
+  const [rows] = await pool.execute("SELECT data FROM app_records WHERE entity = 'ProjectFile' AND project_id = ? AND owner_id = ?", [project, owner]);
+  assert.equal(rows[0].data.content, "first");
+  const [backups] = await pool.execute("SELECT files FROM project_version_snapshots WHERE project_id = ? AND owner_id = ? AND version_id <> ?", [project, owner, first.body.id]);
+  assert.equal(backups[0].files[0].content, "second");
+});

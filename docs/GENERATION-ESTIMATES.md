@@ -1,11 +1,25 @@
 # Generation estimates
 
-The plan review shows a heuristic estimate for the planned file generation, not a provider invoice. The estimate assumes three files per batch, 1,200 input tokens per batch plus one token per four architecture characters, and 800 output tokens per file. Planning and file generation share one message credit. Actual usage, retries and provider charges may differ.
+The plan review shows a heuristic estimate for the planned file generation, not a provider invoice. The estimate assumes three files per batch, 1,200 input tokens per batch plus one token per four architecture characters, and 800 output tokens per file. Planning and all file batches share one usage session. The estimate is not a fixed charge: actual credits are calculated from every provider completion's reported input and output tokens, including retries.
 
-Pricing is optional. Set the server-only environment variable `AI_TOKEN_PRICING_JSON` to a JSON object keyed by provider and model, with numeric `input` and `output` rates in USD per million tokens. Example (illustrative rates, not actual provider prices):
+## Message-credit conversion
+
+The initial conversion is **1 message credit = USD $0.01 of provider API cost**. The conversion is configurable with the server-only `MESSAGE_CREDIT_USD_VALUE` environment variable. Actual usage is rounded to the nearest tenth of a credit. For example, a provider cost of $0.0045 becomes 0.5 credits.
+
+The Free plan remains 125 monthly message credits and 25 daily message credits. Both balances are measured in fractional credits. Integration credits are separate and are not affected by this conversion.
+
+A task may start whenever both monthly and daily balances are above zero. Once started, the task and its internal file batches are allowed to finish. The complete actual cost is then recorded, even if it takes either balance below zero. New tasks are blocked while either balance is zero or negative, until its normal scheduled reset. There is no per-message credit cap.
+
+## Provider token prices
+
+For Gemini 3.8 Flash, the built-in standard-rate schedule is $0.75 input / $3.75 output per million tokens through December 31, 2026, then $1.50 input / $7.50 output per million tokens starting January 1, 2027. The schedule is stored in the server billing code. Cached input is not currently separated from ordinary input in the OpenAI-compatible usage response.
+
+Other providers, or custom model pricing, use the server-only `AI_TOKEN_PRICING_JSON` environment variable. It accepts USD per million token rates keyed by provider and model:
 
 ```json
 {"openai":{"gpt-4.1-mini":{"input":1,"output":2}}}
 ```
 
-When pricing is absent or invalid, the cost is unavailable. Automatic routing uses the first configured provider for the estimate; failover may change actual costs. This is not a charge to the user or a billing guarantee. Never put API keys in pricing configuration.
+Configured rates override the built-in schedule for that provider/model. A request is rejected before contacting the provider if no valid pricing is configured, so a successful model call is never silently treated as free. Never put API keys in pricing configuration.
+
+The provider must return billable input and output token counts. If token usage metadata is missing or invalid, the response is not delivered and the server reports a usage error rather than inventing a flat charge. Provider prices can change, so review the built-in schedule and configured overrides whenever provider rate cards change.

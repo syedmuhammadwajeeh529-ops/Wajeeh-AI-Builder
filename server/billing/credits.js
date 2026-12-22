@@ -43,17 +43,17 @@ async function ensureActivePlan(connection, userId, now) {
   if (!rows[0]) {
     // New accounts created after the plan migration still receive the Free plan.
     await connection.execute(
-      `INSERT INTO user_subscriptions (id, user_id, plan_id, status)
-       SELECT ?, ?, p.id, 'active'
+      `INSERT INTO user_subscriptions (id, user_id, plan_id, status, starts_at)
+       SELECT ?, ?, p.id, 'active', ?
        FROM subscription_plans p
        WHERE p.code = 'free' AND p.is_active = TRUE
          AND NOT EXISTS (
            SELECT 1 FROM user_subscriptions s
            WHERE s.user_id = ? AND s.status = 'active'
-             AND s.starts_at <= CURRENT_TIMESTAMP(3)
-             AND (s.ends_at IS NULL OR s.ends_at > CURRENT_TIMESTAMP(3))
+             AND s.starts_at <= ?
+             AND (s.ends_at IS NULL OR s.ends_at > ?)
          )`,
-      [randomUUID(), userId, userId],
+      [randomUUID(), userId, now, userId, now, now],
     );
     [rows] = await connection.execute(
       `SELECT p.id, p.code, p.name, p.monthly_message_credits, p.daily_message_limit,

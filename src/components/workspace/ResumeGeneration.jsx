@@ -10,7 +10,7 @@ export default function ResumeGeneration({ project, onComplete }) {
   const [progress, setProgress] = useState(null);
   const [error, setError] = useState("");
   const checkpoint = project.generation_checkpoint;
-  if (!checkpoint?.plan?.files?.length || !checkpoint.usageKey) return null;
+  if (project.status === "generated" || !checkpoint?.plan?.files?.length || !checkpoint.usageKey) return null;
 
   const resume = async () => {
     if (busy) return;
@@ -26,7 +26,7 @@ export default function ResumeGeneration({ project, onComplete }) {
         project, plan: checkpoint.plan, files,
         providerKey: checkpoint.providerKey || "auto", model: checkpoint.model,
         startedAt: checkpoint.startedAt,
-        durationMs: Date.now() - checkpoint.startedAt, checkpoint: true,
+        durationMs: Date.now() - checkpoint.startedAt, usageKey: checkpoint.usageKey, checkpoint: true,
       });
       toast.success("Generation completed");
       await onComplete();

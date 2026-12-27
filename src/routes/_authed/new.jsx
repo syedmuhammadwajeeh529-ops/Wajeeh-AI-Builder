@@ -14,6 +14,7 @@ import { askProjectQuestions, planProject, approveGenerationPlan } from "@/lib/a
 import { stackBrief } from "@/lib/stackPreset";
 import { getProvider } from "@/lib/ai/providers";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { notifyAudioNotification } from "@/lib/audioNotifications";
 
 export const Route = createFileRoute("/_authed/new")({
   head: () => ({ meta: [{ title: "New project · builder.wajeehcode.com" }] }),
@@ -178,6 +179,7 @@ function NewProjectPage() {
         checkpoint: true,
       });
 
+      notifyAudioNotification("complete");
       toast.success(`Generated ${files.length} files in ${Math.round((Date.now() - startedAt) / 1000)}s`);
       navigate({ to: "/workspace/$projectId", params: { projectId: project.id } });
     } catch (generationError) {
@@ -226,6 +228,7 @@ function NewProjectPage() {
           throw new Error("The AI could not identify useful clarification questions. Please try again.");
         }
         setQuestions(result.questions);
+        notifyAudioNotification("attention");
         setProgress(null);
         return;
       }
@@ -280,6 +283,7 @@ function NewProjectPage() {
       if (!result.usageKey) throw new Error("The server did not issue a generation session. Please create the plan again.");
       setUsageKey(result.usageKey);
       setPlan(result.plan);
+      notifyAudioNotification("attention");
       setEstimate(result.estimate ?? null);
       setProgress({
         phase: "planned",

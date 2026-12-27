@@ -247,3 +247,21 @@ test("provider catalog exposes supported model capabilities and rejects unknown 
   assert.ok(hydrogen.inputModalities.includes("image"));
   assert.deepEqual(hydrogen.builderInputModalities, ["text"]);
 });
+
+
+test("automatic routing honors the server-computed billable provider allowlist", () => {
+  const env = {
+    AI_PROVIDER_ORDER: "gemini,openrouter,openai",
+    GEMINI_API_KEY: "test",
+    OPENROUTER_API_KEY: "test",
+    OPENAI_API_KEY: "test",
+  };
+  assert.deepEqual(
+    selectProviders("auto", undefined, env, [], ["gemini", "openai"]).map((provider) => provider.key),
+    ["gemini", "openai"],
+  );
+  assert.throws(
+    () => selectProviders("openrouter", undefined, env, [], ["gemini"]),
+    { code: "AI_TOKEN_PRICING_UNAVAILABLE" },
+  );
+});

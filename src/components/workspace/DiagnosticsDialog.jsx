@@ -60,7 +60,7 @@ export default function DiagnosticsDialog({ project, open, onOpenChange, onOpenF
 
   const applyRepairs = async () => {
     if (!project?.id || !repairProposal || repairBusy) return;
-    if (!window.confirm("Apply the reviewed AI changes to this project? A version snapshot will be created first.")) return;
+    if (!window.confirm("Apply the reviewed AI changes to this project? Before-and-after version snapshots will be created.")) return;
     setRepairBusy(true);
     setRepairError("");
     try {
@@ -170,7 +170,7 @@ export default function DiagnosticsDialog({ project, open, onOpenChange, onOpenF
                     </details>
                   ))}
                 </div>
-                <p className="text-[9.5px] leading-4 text-muted-foreground">Review each file. Applying creates a version snapshot first and rejects changes if the project files have moved on since this proposal was generated.</p>
+                <p className="text-[9.5px] leading-4 text-muted-foreground">Review each file. Applying creates before-and-after version snapshots and rejects changes if the project files have moved on since this proposal was generated.</p>
                 <div className="flex flex-wrap justify-end gap-1.5">
                   <button type="button" disabled={repairBusy} onClick={() => setRepairProposal(null)}
                     className="inline-flex h-8 items-center gap-1 rounded border border-border px-2.5 text-[10.5px] text-muted-foreground hover:text-foreground disabled:opacity-50">

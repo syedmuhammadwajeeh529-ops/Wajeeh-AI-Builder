@@ -126,3 +126,17 @@ test("does not deliver a billable response when token usage metadata is missing"
     else process.env.GEMINI_API_KEY = originalKey;
   }
 });
+
+
+test("live Gemini API smoke test", {
+  skip: !process.env.GEMINI_API_KEY && "GEMINI_API_KEY secret is not configured",
+}, async () => {
+  const result = await runCompletion({
+    providerKey: "gemini",
+    model: "gemini-3.8-flash",
+    system: "You are running a short provider connectivity smoke test.",
+    prompt: "Reply with exactly this marker and no other text: WAJEEH_AI_BUILDER_LIVE_SMOKE_OK",
+    responseFormat: "text",
+  });
+  assert.match(String(result), /WAJEEH_AI_BUILDER_LIVE_SMOKE_OK/);
+});

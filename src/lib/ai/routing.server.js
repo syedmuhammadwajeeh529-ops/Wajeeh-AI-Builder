@@ -1,8 +1,8 @@
 import { getProvider, PROVIDER_CATALOG } from "./providers.js";
 
-// Explicit selections are pinned. Automatic routing only uses server-configured
-// credentials, in the operator's configured order.
-export function selectProviders(providerKey, model, env = process.env) {
+// Explicit selections are pinned. Automatic routing uses deployment credentials
+// and owner-scoped credentials in the operator's configured order.
+export function selectProviders(providerKey, model, env = process.env, userCredentialKeys = []) {
   if (providerKey && providerKey !== "auto") {
     const provider = getProvider(providerKey);
     if (model && !provider.models.includes(model)) throw new Error("Unsupported model for this provider.");
@@ -12,7 +12,7 @@ export function selectProviders(providerKey, model, env = process.env) {
   const keys = (env.AI_PROVIDER_ORDER || "gemini,openrouter,openai")
     .split(",").map((key) => key.trim()).filter(Boolean);
   const candidates = [...new Set(keys)].map((key) => getProvider(key))
-    .filter((provider) => !provider.requiresKey || Boolean(env[provider.apiKeyEnv]?.trim()));
+    .filter((provider) => !provider.requiresKey || Boolean(env[provider.apiKeyEnv]?.trim()) || userCredentialKeys.includes(provider.key));
   if (!candidates.length) throw new Error("No AI provider is configured.");
   return candidates;
 }

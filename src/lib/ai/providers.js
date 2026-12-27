@@ -18,7 +18,7 @@ const geminiModelMetadata = {
     supportsFunctionCalling: true,
     supportsTemperature: false,
     reasoningEfforts: ["low", "medium", "high", "xhigh"],
-    defaultReasoningEffort: "medium",
+    defaultReasoningEffort: "low",
     pricing: { input: 3, cachedInput: 0.15, output: 15 },
   },
   "gemini-4-carbon": {
@@ -33,7 +33,7 @@ const geminiModelMetadata = {
     supportsFunctionCalling: true,
     supportsTemperature: false,
     reasoningEfforts: ["low", "medium", "high", "xhigh"],
-    defaultReasoningEffort: "medium",
+    defaultReasoningEffort: "low",
     pricing: { input: 4, cachedInput: 0.2, output: 20 },
   },
 
@@ -48,7 +48,7 @@ const geminiModelMetadata = {
     supportsStructuredOutputs: true,
     supportsFunctionCalling: true,
     supportsTemperature: false,
-    reasoningEfforts: ["low", "medium", "high"],
+    reasoningEfforts: ["low", "medium", "high", "xhigh"],
     defaultReasoningEffort: "low",
     pricing: { input: 1.5, cachedInput: 0.075, output: 7.5 },
   },

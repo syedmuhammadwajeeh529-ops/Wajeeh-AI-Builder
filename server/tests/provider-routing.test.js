@@ -168,3 +168,52 @@ test("billing callback failures never trigger another provider request", async (
     }
   }
 });
+
+test("provider failover records usage once from the successful provider only", async () => {
+  const oldFetch = globalThis.fetch;
+  const old = {
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
+    AI_PROVIDER_ORDER: process.env.AI_PROVIDER_ORDER,
+  };
+  process.env.GEMINI_API_KEY = "test";
+  process.env.OPENROUTER_API_KEY = "test";
+  process.env.AI_PROVIDER_ORDER = "gemini,openrouter";
+  const requests = [];
+  const usageRecords = [];
+  globalThis.fetch = async (url) => {
+    requests.push(String(url));
+    if (requests.length === 1) return new Response("temporarily unavailable", { status: 503 });
+    return Response.json({
+      choices: [{ message: { content: "successful completion" } }],
+      usage: {
+        prompt_tokens: 15,
+        completion_tokens: 7,
+        prompt_tokens_details: { cached_tokens: 5 },
+      },
+    });
+  };
+  try {
+    const result = await runCompletion({
+      providerKey: "auto",
+      prompt: "test",
+      responseFormat: "text",
+      onUsage: async (usage) => { usageRecords.push(usage); },
+    });
+    assert.equal(result, "successful completion");
+    assert.equal(requests.length, 2);
+    assert.match(requests[0], /googleapis/);
+    assert.match(requests[1], /openrouter/);
+    assert.equal(usageRecords.length, 1);
+    assert.equal(usageRecords[0].providerKey, "openrouter");
+    assert.equal(usageRecords[0].inputTokens, 15);
+    assert.equal(usageRecords[0].outputTokens, 7);
+    assert.equal(usageRecords[0].cachedInputTokens, 5);
+    assert.equal(usageRecords[0].totalTokens, 22);
+  } finally {
+    globalThis.fetch = oldFetch;
+    for (const [key, value] of Object.entries(old)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});

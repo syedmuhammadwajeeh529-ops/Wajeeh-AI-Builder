@@ -5,7 +5,7 @@ import path from "node:path";
 const MAX_FILES = 500;
 const MAX_TOTAL_BYTES = 8 * 1024 * 1024;
 const MAX_SOURCE_BYTES = 512 * 1024;
-const MODULE_EXTENSIONS = [".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".json", ".css", ".scss", ".sass"];
+const MODULE_EXTENSIONS = [".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".json", ".css", ".scss", ".sass", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".woff", ".woff2", ".ttf", ".vue", ".svelte", ".astro"];
 const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"]);
 const IMPORT_PATTERNS = [
   /\b(?:import|export)\s+(?:[^'"]*?\s+from\s+)?["']([^"']+)["']/g,
@@ -60,8 +60,19 @@ function checkJavaScriptSyntax(source, filePath, packageType) {
 export function analyzeProject(project, sourceFiles) {
   const diagnostics = [];
   const allFiles = Array.isArray(sourceFiles) ? sourceFiles.filter((file) => file?.kind !== "folder") : [];
-  const files = allFiles.slice(0, MAX_FILES);
-  const totalBytes = files.reduce((total, file) => total + Buffer.byteLength(String(file.content ?? ""), "utf8"), 0);
+  const candidates = allFiles.slice(0, MAX_FILES);
+  const files = [];
+  let totalBytes = 0;
+  let sizeSkipped = 0;
+  for (const file of candidates) {
+    const bytes = Buffer.byteLength(String(file.content ?? ""), "utf8");
+    if (totalBytes + bytes > MAX_TOTAL_BYTES) {
+      sizeSkipped += 1;
+      continue;
+    }
+    files.push(file);
+    totalBytes += bytes;
+  }
   const filePaths = new Set();
   const byPath = new Map();
   let checksRun = 0;
@@ -72,16 +83,17 @@ export function analyzeProject(project, sourceFiles) {
   if (allFiles.length > MAX_FILES) {
     diagnostics.push(issue("warning", "FILE_LIMIT", "Analysis file limit reached", `Only the first ${MAX_FILES} files were analyzed.`));
   }
-  if (totalBytes > MAX_TOTAL_BYTES) {
-    diagnostics.push(issue("warning", "SIZE_LIMIT", "Analysis size limit reached", "The project exceeds the 8 MB static-analysis limit. Large files may be skipped."));
+  if (sizeSkipped > 0) {
+    diagnostics.push(issue("warning", "SIZE_LIMIT", "Analysis size limit reached", `${sizeSkipped} file(s) were skipped to keep static analysis within the 8 MB limit.`));
   }
 
   for (const file of files) {
-    const filePath = String(file.path || "").replaceAll("\\", "/");
-    if (!filePath || filePath.startsWith("/") || filePath.split("/").includes("..")) {
-      diagnostics.push(issue("error", "INVALID_FILE_PATH", "Unsafe file path", "The file path must be a relative project path without parent-directory segments.", filePath || null));
+    const rawPath = String(file.path || "").replaceAll("\\", "/");
+    if (!rawPath || rawPath.startsWith("/") || rawPath.split("/").includes("..")) {
+      diagnostics.push(issue("error", "INVALID_FILE_PATH", "Unsafe file path", "The file path must be a relative project path without parent-directory segments.", rawPath || null));
       continue;
     }
+    const filePath = path.posix.normalize(rawPath);
     if (filePaths.has(filePath)) {
       diagnostics.push(issue("error", "DUPLICATE_FILE_PATH", "Duplicate file path", "More than one saved file uses this path.", filePath));
       continue;

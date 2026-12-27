@@ -44,7 +44,7 @@ export default function ResumeGeneration({ project, onComplete }) {
   return (
     <section className="border-b border-border bg-card px-3 py-2">
       <p className="text-sm font-medium">Generation checkpoint available</p>
-      <p className="text-xs text-muted-foreground">Resume from saved files. The original generation session must still be valid.</p>
+      <p className="text-xs text-muted-foreground">Resume from saved files. Your generation session stays available for up to 7 days.</p>
       <button type="button" disabled={busy} onClick={resume}
         className="mt-2 rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-60">
         {busy ? "Resuming…" : "Resume generation"}

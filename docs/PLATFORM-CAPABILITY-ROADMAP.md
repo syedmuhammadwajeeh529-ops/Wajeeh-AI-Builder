@@ -59,7 +59,7 @@ These are product requirements, not cosmetic extras:
 - [x] Keep generation planning and all file batches in one idempotent usage session.
 - [x] Add authenticated usage summary and ledger-history APIs.
 - [x] Show fractional monthly/daily balances plus exact local reset times and live countdowns.
-- [ ] Run CI and database-backed concurrency/idempotency tests; merge only after they pass.
+- [x] Run CI and database-backed concurrency/idempotency tests; latest verified CI and export workflows passed on the merged main commit.
 - [ ] Add integration-credit consumption when actual connector/integration actions are introduced.
 
 ### P1: AI engine and project reliability
@@ -80,6 +80,14 @@ These are product requirements, not cosmetic extras:
 - Add generated-app analytics and builder product analytics.
 - Add project sharing, team roles, collaboration, and audit history.
 - Add visual data/schema tools and API documentation/testing.
+
+### Test and production-build verification completed in Change 10
+
+- [x] Apply all MySQL migrations in CI before tests.
+- [x] Run the complete Node.js automated and database-integration test suite.
+- [x] Run ESLint and the production Vite build in CI.
+- [x] Run the dedicated project-export verification workflow.
+- [x] Add an optional live Gemini API smoke test, automatically exercised when the `GEMINI_API_KEY` GitHub Actions secret is configured; otherwise it is explicitly reported as skipped.
 
 ### Security verification completed in Change 9
 

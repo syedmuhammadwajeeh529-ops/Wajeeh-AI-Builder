@@ -148,6 +148,7 @@ export default function ProviderCard({ config, credential, storageAvailable, isD
           <span>{modelMetadata.maxOutputTokens ? `${modelMetadata.maxOutputTokens.toLocaleString()} max output` : "dynamic output limit"}</span>
           <span>{modelMetadata.supportsStructuredOutputs ? "structured output" : "no structured output"}</span>
           {modelMetadata.defaultReasoningEffort && <span>reasoning: {modelMetadata.defaultReasoningEffort}</span>}
+          {!modelMetadata.pricing && <span className="text-amber-600 dark:text-amber-400">server pricing override required</span>}
         </div>
         <p className="mt-1 text-[9px] leading-4 text-muted-foreground">
           Model input: {modelMetadata.inputModalities.join(", ")}. Builder currently sends: {modelMetadata.builderInputModalities.join(", ")}.

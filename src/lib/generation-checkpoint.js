@@ -15,3 +15,18 @@ export function pendingCheckpointFiles(planFiles, savedFiles) {
   const completed = new Set(checkpointFiles(planFiles, savedFiles).map((file) => file.path));
   return planFiles.filter((file) => !completed.has(file.path));
 }
+
+
+// Split a newly completed batch into updates and inserts so a retry after a
+// partial database write cannot create duplicate ProjectFile records.
+export function checkpointBatchOperations(batchFiles, savedFiles) {
+  const byPath = new Map(savedFiles.filter((file) => file.kind === "file" && file.path).map((file) => [file.path, file]));
+  const updates = [];
+  const creates = [];
+  for (const file of batchFiles) {
+    const existing = byPath.get(file.path);
+    if (existing) updates.push({ id: existing.id, file });
+    else creates.push(file);
+  }
+  return { updates, creates };
+}

@@ -1,4 +1,4 @@
-import { checkpointFiles, pendingCheckpointFiles } from "@/lib/generation-checkpoint";
+import { checkpointFiles, pendingCheckpointFiles, checkpointBatchOperations } from "@/lib/generation-checkpoint";
 import { recordVersion } from "@/lib/projectData";
 import { appData } from "@/api/appData";
 import { generateFileBatch, finalizeGenerationUsage } from "@/lib/ai-fns";
@@ -84,10 +84,23 @@ export async function generateProjectContent({ project, plan, providerKey, model
 
     const written = batch.map((file) => ({ path: file.path, content: completed.get(file.path) }));
     if (checkpoint) {
-      await appData.entities.ProjectFile.bulkCreate(written.map((file) => ({
-        project_id: project.id, path: file.path, name: baseName(file.path), kind: "file",
-        language: detectLanguage(file.path), content: file.content, size: file.content.length,
-      })));
+      // Re-read immediately before writing. If a previous attempt was interrupted
+      // halfway through persistence, update its saved paths and insert only the
+      // paths that are still missing.
+      const savedNow = await loadProjectFiles(project.id);
+      const { updates, creates } = checkpointBatchOperations(written, savedNow);
+      for (const { id, file } of updates) {
+        await appData.entities.ProjectFile.update(id, {
+          content: file.content, size: file.content.length, kind: "file",
+          language: detectLanguage(file.path), name: baseName(file.path),
+        });
+      }
+      if (creates.length) {
+        await appData.entities.ProjectFile.bulkCreate(creates.map((file) => ({
+          project_id: project.id, path: file.path, name: baseName(file.path), kind: "file",
+          language: detectLanguage(file.path), content: file.content, size: file.content.length,
+        })));
+      }
     }
     generated.push(...written);
     onProgress({

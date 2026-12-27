@@ -74,3 +74,63 @@ test("applies the cached input rate when provider usage reports cached tokens", 
   }, { MESSAGE_CREDIT_USD_VALUE: "0.01" }, new Date("2026-12-22T00:00:00.000Z"));
   assert.equal(result.costUsd, 0.0041625);
 });
+
+
+test("prices GPT-6 models from the built-in catalog", () => {
+  const result = calculateMessageUsageCost({
+    providerKey: "openai",
+    model: "gpt-6.2-sol",
+    inputTokens: 1000,
+    outputTokens: 1000,
+  }, { MESSAGE_CREDIT_USD_VALUE: "0.01" });
+  assert.equal(result.costUsd, 0.012);
+  assert.equal(result.credits, 1.2);
+});
+
+test("applies GPT-6.3 Astra long-context pricing above its published threshold", () => {
+  const result = calculateMessageUsageCost({
+    providerKey: "openai",
+    model: "gpt-6.3-astra",
+    inputTokens: 300_000,
+    outputTokens: 1000,
+  }, { MESSAGE_CREDIT_USD_VALUE: "0.01" });
+  assert.equal(result.costUsd, 4.86);
+});
+
+test("prices lower-cost Gemini models from the shared catalog", () => {
+  const result = calculateMessageUsageCost({
+    providerKey: "gemini",
+    model: "gemini-3.5-flash-lite",
+    inputTokens: 1000,
+    outputTokens: 1000,
+  }, { MESSAGE_CREDIT_USD_VALUE: "0.01" });
+  assert.equal(result.costUsd, 0.0028);
+  assert.equal(result.credits, 0.3);
+});
+
+test("operator pricing overrides take precedence over model catalog defaults", () => {
+  const result = calculateMessageUsageCost({
+    providerKey: "openai",
+    model: "gpt-6-luna",
+    inputTokens: 1000,
+    outputTokens: 1000,
+  }, {
+    MESSAGE_CREDIT_USD_VALUE: "0.01",
+    AI_TOKEN_PRICING_JSON: JSON.stringify({
+      openai: { "gpt-6-luna": { input: 1, output: 2 } },
+    }),
+  });
+  assert.equal(result.costUsd, 0.003);
+});
+
+test("models without a configured price remain unavailable rather than free", () => {
+  assert.throws(
+    () => calculateMessageUsageCost({
+      providerKey: "openrouter",
+      model: "openrouter/free",
+      inputTokens: 100,
+      outputTokens: 100,
+    }, {}),
+    { code: "AI_TOKEN_PRICING_UNAVAILABLE" },
+  );
+});

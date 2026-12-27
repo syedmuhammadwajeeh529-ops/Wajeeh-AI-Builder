@@ -67,6 +67,7 @@ function NewProjectPage() {
   const [jobId, setJobId] = useState("");
   const [canceling, setCanceling] = useState(false);
   const generationAbortRef = useRef(null);
+  const pauseRequestedRef = useRef(false);
 
   useEffect(() => {
     const defaults = user?.defaults;
@@ -148,6 +149,7 @@ function NewProjectPage() {
     const activeJobId = crypto.randomUUID();
     const abortController = new AbortController();
     generationAbortRef.current = abortController;
+    pauseRequestedRef.current = false;
     setJobId(activeJobId);
     let project;
 
@@ -169,6 +171,7 @@ function NewProjectPage() {
         usageKey: approvedUsageKey,
         jobId: activeJobId,
         signal: abortController.signal,
+        shouldPause: () => pauseRequestedRef.current,
         checkpoint: true,
         onProgress: setProgress,
       });
@@ -194,7 +197,7 @@ function NewProjectPage() {
       toast.success(`Generated ${files.length} files in ${Math.round((Date.now() - startedAt) / 1000)}s`);
       navigate({ to: "/workspace/$projectId", params: { projectId: project.id } });
     } catch (generationError) {
-      const cancelled = abortController.signal.aborted ||
+      const cancelled = abortController.signal.aborted || pauseRequestedRef.current ||
         generationError?.code === "AI_GENERATION_CANCELLED" ||
         generationError?.name === "AbortError";
       if (project && cancelled) {
@@ -224,8 +227,9 @@ function NewProjectPage() {
     if (!jobId || !generationAbortRef.current || canceling) return;
     setCanceling(true);
     try {
-      await cancelGenerationJob({ data: { jobId } });
-      generationAbortRef.current.abort();
+      const result = await cancelGenerationJob({ data: { jobId } });
+      pauseRequestedRef.current = true;
+      if (result.active) generationAbortRef.current.abort();
     } catch (cancelError) {
       setCanceling(false);
       toast.error(cancelError?.message ?? "Could not pause generation. It is still running.");

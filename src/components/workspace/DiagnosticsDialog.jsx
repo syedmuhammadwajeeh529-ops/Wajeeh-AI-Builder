@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { Activity, AlertCircle, AlertTriangle, FileCode2, Info, Loader2, RefreshCw } from "lucide-react";
-import { runProjectDiagnostics } from "@/api/diagnostics";
+import { Activity, AlertCircle, AlertTriangle, Check, FileCode2, Info, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
+import { applyProjectRepair, proposeProjectRepairs, runProjectDiagnostics } from "@/api/diagnostics";
+import { versionRequest } from "@/api/versions";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { toast } from "sonner";
 
 const SEVERITY = {
   error: { icon: AlertCircle, label: "Error", className: "border-destructive/30 bg-destructive/5 text-destructive" },
@@ -13,20 +15,29 @@ export default function DiagnosticsDialog({ project, open, onOpenChange, onOpenF
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [repairProposal, setRepairProposal] = useState(null);
+  const [repairBusy, setRepairBusy] = useState(false);
+  const [repairError, setRepairError] = useState("");
 
   useEffect(() => {
     if (!open) {
       setError("");
+      setRepairError("");
+      setRepairProposal(null);
       return;
     }
     setResult(null);
     setError("");
+    setRepairError("");
+    setRepairProposal(null);
   }, [open, project?.id]);
 
   const run = async () => {
     if (!project?.id || busy) return;
     setBusy(true);
     setError("");
+    setRepairError("");
+    setRepairProposal(null);
     try {
       setResult(await runProjectDiagnostics(project.id));
     } catch (err) {
@@ -36,8 +47,44 @@ export default function DiagnosticsDialog({ project, open, onOpenChange, onOpenF
     }
   };
 
+  const suggestRepairs = async () => {
+    if (!project?.id || repairBusy) return;
+    setRepairBusy(true);
+    setRepairError("");
+    try {
+      setRepairProposal(await proposeProjectRepairs(project.id));
+    } catch (err) {
+      setRepairError(err?.message || "Could not prepare AI repair suggestions.");
+    } finally {
+      setRepairBusy(false);
+    }
+  };
+
+  const applyRepairs = async () => {
+    if (!project?.id || !repairProposal || repairBusy) return;
+    if (!window.confirm("Apply the reviewed AI changes to this project? Before-and-after version snapshots will be created.")) return;
+    setRepairBusy(true);
+    setRepairError("");
+    try {
+      const backup = await versionRequest("snapshot", project.id, undefined, {
+        label: "Before AI repair",
+        summary: repairProposal.summary,
+        source: "ai-repair",
+        changedFiles: repairProposal.changes.map((change) => change.path),
+      });
+      await applyProjectRepair(project.id, repairProposal.proposalId, backup.id);
+      toast.success("AI repair applied. Before-and-after version snapshots saved.");
+      setRepairProposal(null);
+      await run();
+    } catch (err) {
+      setRepairError(err?.message || "Could not apply the repair proposal.");
+    } finally {
+      setRepairBusy(false);
+    }
+  };
+
   return (
-    <Dialog open={open} onOpenChange={(value) => { if (!busy) onOpenChange(value); }}>
+    <Dialog open={open} onOpenChange={(value) => { if (!busy && !repairBusy) onOpenChange(value); }}>
       <DialogContent className="max-h-[85vh] overflow-hidden sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-[15px]">
@@ -49,6 +96,7 @@ export default function DiagnosticsDialog({ project, open, onOpenChange, onOpenF
         </DialogHeader>
 
         {error && <p role="alert" className="rounded border border-destructive/30 bg-destructive/5 p-2 text-[12px] text-destructive">{error}</p>}
+        {repairError && <p role="alert" className="rounded border border-destructive/30 bg-destructive/5 p-2 text-[12px] text-destructive">{repairError}</p>}
 
         {!result ? (
           <div className="space-y-3">
@@ -78,12 +126,72 @@ export default function DiagnosticsDialog({ project, open, onOpenChange, onOpenF
             </div>
             <div className="flex items-center justify-between gap-2">
               <p className="font-mono text-[10px] text-muted-foreground">{result.summary.checksRun} checks · {new Date(result.generatedAt).toLocaleString()}</p>
-              <button type="button" disabled={busy} onClick={run}
-                className="inline-flex h-7 items-center gap-1 rounded border border-border px-2 text-[10.5px] text-muted-foreground hover:text-foreground disabled:opacity-50">
-                {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
-                Re-run
-              </button>
+              <div className="flex items-center gap-1.5">
+                {(result.summary.errors > 0 || result.summary.warnings > 0) && (
+                  <button type="button" disabled={repairBusy || busy || Boolean(repairProposal)} onClick={suggestRepairs}
+                    className="inline-flex h-7 items-center gap-1 rounded border border-primary/30 bg-primary/5 px-2 text-[10.5px] text-primary hover:bg-primary/10 disabled:opacity-50">
+                    {repairBusy && !repairProposal ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
+                    Suggest AI fixes
+                  </button>
+                )}
+                <button type="button" disabled={busy || repairBusy} onClick={run}
+                  className="inline-flex h-7 items-center gap-1 rounded border border-border px-2 text-[10.5px] text-muted-foreground hover:text-foreground disabled:opacity-50">
+                  {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
+                  Re-run
+                </button>
+              </div>
             </div>
+            {repairProposal && (
+              <section className="space-y-2 rounded border border-primary/30 bg-primary/5 p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-foreground">
+                      <Sparkles className="h-3.5 w-3.5 text-primary" /> AI repair proposal
+                    </p>
+                    <p className="mt-1 text-[11px] leading-4 text-muted-foreground">{repairProposal.summary}</p>
+                  </div>
+                  <button type="button" disabled={repairBusy} onClick={() => setRepairProposal(null)}
+                    className="rounded p-1 text-muted-foreground hover:text-foreground disabled:opacity-50" aria-label="Discard proposal">
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <div className="max-h-[34vh] space-y-2 overflow-y-auto">
+                  {repairProposal.changes.map((change) => (
+                    <details key={change.path} className="rounded border border-border bg-background/70">
+                      <summary className="cursor-pointer px-2.5 py-2 font-mono text-[10.5px] text-foreground">{change.path}</summary>
+                      {change.reason && <p className="px-2.5 pb-2 text-[10px] text-muted-foreground">{change.reason}</p>}
+                      <div className="grid gap-2 border-t border-border p-2 md:grid-cols-2">
+                        <div className="min-w-0">
+                          <p className="mb-1 font-mono text-[9px] uppercase tracking-wider text-muted-foreground">Original</p>
+                          <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-secondary/60 p-2 font-mono text-[9px] leading-4 text-muted-foreground">{change.originalContent}</pre>
+                        </div>
+                        <div className="min-w-0">
+                          <p className="mb-1 font-mono text-[9px] uppercase tracking-wider text-primary">Proposed</p>
+                          <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-primary/5 p-2 font-mono text-[9px] leading-4 text-foreground">{change.proposedContent}</pre>
+                        </div>
+                      </div>
+                    </details>
+                  ))}
+                </div>
+                <p className="text-[9.5px] leading-4 text-muted-foreground">Review each file. Applying creates before-and-after version snapshots and rejects changes if the project files have moved on since this proposal was generated.</p>
+                <div className="flex flex-wrap justify-end gap-1.5">
+                  <button type="button" disabled={repairBusy} onClick={() => setRepairProposal(null)}
+                    className="inline-flex h-8 items-center gap-1 rounded border border-border px-2.5 text-[10.5px] text-muted-foreground hover:text-foreground disabled:opacity-50">
+                    <X className="h-3 w-3" /> Discard
+                  </button>
+                  <button type="button" disabled={repairBusy} onClick={applyRepairs}
+                    className="inline-flex h-8 items-center gap-1 rounded bg-primary px-2.5 text-[10.5px] font-medium text-primary-foreground disabled:opacity-50">
+                    {repairBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
+                    Apply reviewed changes
+                  </button>
+                </div>
+              </section>
+            )}
+            {repairBusy && !repairProposal && (
+              <p className="flex items-center gap-2 rounded border border-primary/20 bg-primary/5 p-2 text-[10.5px] text-muted-foreground">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" /> Preparing a repair proposal. This uses AI message credits.
+              </p>
+            )}
             <div className="max-h-[48vh] space-y-2 overflow-y-auto pr-1">
               {result.diagnostics.map((item, index) => {
                 const config = SEVERITY[item.severity] || SEVERITY.info;
@@ -117,7 +225,7 @@ export default function DiagnosticsDialog({ project, open, onOpenChange, onOpenF
                 );
               })}
             </div>
-            <p className="text-[10px] text-muted-foreground">Static analysis is a first-pass review, not a successful build or test run. JSX/TSX and external dependencies may require separate tooling.</p>
+            <p className="text-[10px] text-muted-foreground">Static analysis is a first-pass review, not a successful build or test run. AI repair suggestions are optional and metered; affected text files that pass built-in secret-file checks are sent to your configured provider, and changes are never applied without your approval.</p>
           </div>
         )}
       </DialogContent>

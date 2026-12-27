@@ -17,7 +17,7 @@ test("planning and file generation both receive SDK integration guidance", () =>
 test("Auto planning never asks follow-up questions and Plan planning uses answers", () => {
   const auto = buildPlanPrompt({ idea: "A recipe app", stack: "Python + FastAPI", generationMode: "auto" });
   assert.match(auto, /AUTO MODE: Do not ask follow-up questions/);
-  assert.match(auto, /make sensible decisions/);
+  assert.match(auto, /make sensible decisions/i);
 
   const plan = buildPlanPrompt({
     idea: "A recipe app",

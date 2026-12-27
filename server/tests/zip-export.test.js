@@ -36,6 +36,27 @@ test("project ZIP contains every source path, including Unicode names", async ()
 
 test("project ZIP rejects empty archives and unsafe relative paths", () => {
   assert.throws(() => createZip([]), /At least one file/);
-  assert.throws(() => createZip([{ path: "../secrets.txt", content: "no" }]), /safe, relative file path/);
-  assert.throws(() => createZip([{ path: "src\\..\\secrets.txt", content: "no" }]), /safe, relative file path/);
+  for (const path of [
+    "../secrets.txt",
+    "src\\..\\secrets.txt",
+    "/etc/passwd",
+    "\\server\\share\\file.txt",
+    "C:\\Windows\\win.ini",
+    "src//App.jsx",
+    "src/./App.jsx",
+    "src/file.txt/",
+    "src/\0file.txt",
+  ]) {
+    assert.throws(() => createZip([{ path, content: "no" }]), /safe, relative file path/, path);
+  }
+});
+
+test("project ZIP rejects duplicate paths instead of creating ambiguous archive entries", () => {
+  assert.throws(
+    () => createZip([
+      { path: "src/App.jsx", content: "first" },
+      { path: "src\\App.jsx", content: "second" },
+    ]),
+    /Duplicate ZIP entry path: src\/App.jsx/,
+  );
 });

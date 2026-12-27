@@ -94,7 +94,7 @@ function runDocker(args, { spawnImpl = spawn, timeoutMs, maxLogBytes = MAX_LOG_B
           const killer = spawnImpl("docker", ["kill", containerName], { stdio: "ignore", windowsHide: true });
           killer?.once("error", () => undefined);
         } catch (error) {
-          append(\`Could not stop timed-out sandbox container: ${error.message}\n\`);
+          append(`Could not stop timed-out sandbox container: ${error.message}\n`);
         }
       }
       child?.kill("SIGKILL");
@@ -117,14 +117,14 @@ function validateProjectFiles(files) {
   }
   const sourceFiles = files.filter((file) => file && file.kind !== "folder" && typeof file.path === "string");
   if (sourceFiles.length > MAX_FILES) {
-    throw Object.assign(new Error(\`Projects are limited to \${MAX_FILES} files per sandbox run.\`), { status: 400, code: "PROJECT_RUN_FILE_LIMIT" });
+    throw Object.assign(new Error(`Projects are limited to \${MAX_FILES} files per sandbox run.`), { status: 400, code: "PROJECT_RUN_FILE_LIMIT" });
   }
   const included = [];
   const seenPaths = new Set();
   let totalBytes = 0;
   for (const file of sourceFiles) {
     if (seenPaths.has(file.path)) {
-      throw Object.assign(new Error(\`Project contains duplicate file path: \${file.path}\`), { status: 400, code: "PROJECT_RUN_DUPLICATE_PATH" });
+      throw Object.assign(new Error(`Project contains duplicate file path: \${file.path}`), { status: 400, code: "PROJECT_RUN_DUPLICATE_PATH" });
     }
     seenPaths.add(file.path);
     if (!safeRelativePath(file.path)) continue;

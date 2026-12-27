@@ -37,3 +37,25 @@ test("priced estimates convert provider cost into tenths of a message credit", (
   assert.equal(estimate.estimatedCostUsd, (1200 * 0.75 + 800 * 3.75) / 1_000_000);
   assert.equal(estimate.estimatedMessageCredits, 0.4);
 });
+
+
+test("estimates supported OpenAI models using built-in catalog pricing", () => {
+  const estimate = estimateWithPricing(
+    { files: [{}], architecture: "" },
+    "openai",
+    "gpt-6.3-astra",
+    { MESSAGE_CREDIT_USD_VALUE: "0.01" },
+  );
+  assert.equal(estimate.estimatedCostUsd, (1200 * 8 + 800 * 40) / 1_000_000);
+  assert.equal(estimate.pricingModel, "gpt-6.3-astra");
+});
+
+test("invalid optional pricing overrides fall back to the built-in model schedule for estimates", () => {
+  const estimate = estimateWithPricing(
+    { files: [{}], architecture: "" },
+    "openai",
+    "gpt-6-luna",
+    { MESSAGE_CREDIT_USD_VALUE: "0.01", AI_TOKEN_PRICING_JSON: "not-json" },
+  );
+  assert.equal(estimate.estimatedCostUsd, (1200 * 0.1 + 800 * 0.5) / 1_000_000);
+});

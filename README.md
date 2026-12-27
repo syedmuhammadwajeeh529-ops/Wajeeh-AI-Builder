@@ -75,9 +75,13 @@ Express serves the built frontend from `dist/` and exposes the API on the same o
 ## Quality checks
 
 ```bash
+npm run db:migrate
+npm test
 npm run lint
 npm run build
 ```
+
+GitHub Actions runs these checks against MySQL 8.4. When the repository secret `GEMINI_API_KEY` is configured, the test suite also makes a short live request to Gemini 3.8 Flash and verifies the returned marker. Without that secret, the live-provider test is explicitly skipped; mocked provider tests still run.
 
 ## Environment and secrets
 

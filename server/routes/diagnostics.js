@@ -8,6 +8,7 @@ import { analyzeProject } from "../diagnostics/analyze-project.js";
 
 const router = Router();
 const MAX_REPAIR_FILES = 6;
+const MAX_REPAIR_DIAGNOSTICS = 30;
 const MAX_REPAIR_SOURCE_CHARS = 24_000;
 const MAX_REPAIR_OUTPUT_CHARS = 30_000;
 
@@ -168,7 +169,7 @@ router.post("/:projectId/repair", async (request, response, next) => {
       }),
       "",
       "Diagnostics:",
-      JSON.stringify(diagnostics.filter((item) => !item.filePath || targetFiles.some((file) => file.path === item.filePath))),
+      JSON.stringify(diagnostics.filter((item) => !item.filePath || targetFiles.some((file) => file.path === item.filePath)).slice(0, MAX_REPAIR_DIAGNOSTICS)),
       "",
       "Affected files:",
       JSON.stringify(targetFiles.map((file) => ({ path: file.path, content: file.content }))),

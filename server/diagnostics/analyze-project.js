@@ -5,7 +5,7 @@ import path from "node:path";
 const MAX_FILES = 500;
 const MAX_TOTAL_BYTES = 8 * 1024 * 1024;
 const MAX_SOURCE_BYTES = 512 * 1024;
-const MAX_SYNTAX_FILES = 80;
+const MAX_SYNTAX_FILES = 40;
 const MODULE_EXTENSIONS = [".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".json", ".css", ".scss", ".sass", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".woff", ".woff2", ".ttf", ".vue", ".svelte", ".astro"];
 const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"]);
 const IMPORT_PATTERNS = [
@@ -49,7 +49,7 @@ function checkJavaScriptSyntax(source, filePath, packageType) {
   const result = spawnSync(process.execPath, args, {
     input,
     encoding: "utf8",
-    timeout: 3000,
+    timeout: 1500,
     maxBuffer: 1024 * 1024,
   });
   if (result.error) {

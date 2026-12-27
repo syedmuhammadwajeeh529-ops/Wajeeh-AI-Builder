@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normaliseFiles, resolvePlannedPath } from "../routes/ai.js";
+import { normaliseFiles, normaliseQuestions, resolvePlannedPath } from "../routes/ai.js";
 
 test("normaliseFiles cleans paths, removes duplicates and blocks traversal", () => {
   const files = normaliseFiles([
@@ -31,4 +31,17 @@ test("resolvePlannedPath accepts only a path in the planned batch", () => {
   const ambiguous = [{ path: "src/index.js" }, { path: "test/index.js" }];
   assert.equal(resolvePlannedPath("index.js", ambiguous), null);
   assert.equal(resolvePlannedPath("test/index.js", ambiguous), "test/index.js");
+});
+
+test("normaliseQuestions returns distinct, bounded clarification questions", () => {
+  const questions = normaliseQuestions([
+    { id: "audience", question: "Who will use this app?", context: "Shapes roles", suggested_answers: ["Students", "Teams"] },
+    { id: "data", question: "What should users save?" },
+    { id: "audience", question: "Duplicate question id" },
+    { id: "empty", question: "   " },
+  ]);
+  assert.equal(questions.length, 2);
+  assert.equal(questions[0].id, "audience");
+  assert.deepEqual(questions[0].suggested_answers, ["Students", "Teams"]);
+  assert.equal(questions[1].context, "");
 });

@@ -3,6 +3,7 @@ import { Activity, AlertCircle, AlertTriangle, Check, FileCode2, Info, Loader2, 
 import { applyProjectRepair, proposeProjectRepairs, runProjectDiagnostics } from "@/api/diagnostics";
 import { versionRequest } from "@/api/versions";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { toast } from "sonner";
 
 const SEVERITY = {
   error: { icon: AlertCircle, label: "Error", className: "border-destructive/30 bg-destructive/5 text-destructive" },
@@ -72,6 +73,7 @@ export default function DiagnosticsDialog({ project, open, onOpenChange, onOpenF
         changedFiles: repairProposal.changes.map((change) => change.path),
       });
       await applyProjectRepair(project.id, repairProposal.proposalId, backup.id);
+      toast.success("AI repair applied. Before-and-after version snapshots saved.");
       setRepairProposal(null);
       await run();
     } catch (err) {

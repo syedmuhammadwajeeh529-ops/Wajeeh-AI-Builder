@@ -167,10 +167,15 @@ export async function runProjectBuildTests(projectFiles, options = {}) {
     throw Object.assign(new Error("PROJECT_RUNNER_IMAGE is invalid."), { status: 503, code: "PROJECT_RUNNER_CONFIG_INVALID" });
   }
 
-  const workspace = await mkdtemp(path.join(options.tempRoot || tmpdir(), "wajeeh-project-run-"));
+  if (activeRuns >= MAX_ACTIVE_RUNS) {
+    throw Object.assign(new Error("The project sandbox is busy. Wait for another run to finish."), { status: 429, code: "PROJECT_RUNNER_BUSY" });
+  }
+  activeRuns += 1;
+  let workspace;
   const stages = [];
   let logs = "";
   try {
+    workspace = await mkdtemp(path.join(options.tempRoot || tmpdir(), "wajeeh-project-run-"));
     for (const file of validated.files) {
       const destination = path.resolve(workspace, ...file.path.split("/"));
       if (!destination.startsWith(`${workspace}${path.sep}`)) {
@@ -239,7 +244,8 @@ export async function runProjectBuildTests(projectFiles, options = {}) {
     error.errorGroups = groupBuildErrors(error.logs);
     throw error;
   } finally {
-    await rm(workspace, { recursive: true, force: true }).catch(() => {});
+    activeRuns -= 1;
+    if (workspace) await rm(workspace, { recursive: true, force: true }).catch(() => {});
   }
 }
 

@@ -397,7 +397,7 @@ export async function setGenerationAllowance(userId, idempotencyKey, plannedPath
        '$.planned_paths', CAST(? AS JSON),
        '$.file_attempts', CAST(? AS JSON),
        '$.plan_fingerprint', ?,
-       '$.plan_approved', FALSE
+       '$.plan_approved', CAST('false' AS JSON)
      )
      WHERE user_id = ? AND credit_type = 'message' AND entry_type = 'session'
        AND idempotency_key = ?`,
@@ -441,7 +441,7 @@ export async function approveGenerationPlan(userId, idempotencyKey, planFingerpr
     if (!metadata.plan_approved) {
       await connection.execute(
         `UPDATE credit_ledger
-         SET metadata = JSON_SET(COALESCE(metadata, JSON_OBJECT()), '$.plan_approved', TRUE, '$.plan_approved_at', ?)
+         SET metadata = JSON_SET(COALESCE(metadata, JSON_OBJECT()), '$.plan_approved', CAST('true' AS JSON), '$.plan_approved_at', ?)
          WHERE id = ? AND user_id = ?`,
         [now.toISOString(), rows[0].id, ownerId],
       );

@@ -69,7 +69,9 @@ These are product requirements, not cosmetic extras:
 - [x] Add provider selection, connection health checks, retry policy, and configurable automatic failover for transient provider failures.
 - [x] Add encrypted per-user provider credentials with AES-256-GCM, owner/provider authenticated encryption, a dedicated MySQL table, and owner-scoped credential APIs.
 - [ ] Expand model capability metadata and the supported model catalog.
-- Add generation cost estimation, resumable generation jobs, and explicit cancellation.
+- [x] Show heuristic token, provider-cost, and message-credit estimates in Plan review and Auto generation progress.
+- [x] Save project file checkpoints and resume only missing/incomplete planned files using the existing usage session.
+- [x] Add explicit generation pause/cancel controls that abort active provider requests, preserve checkpoints, and allow safe resume with a fresh job ID.
 - [x] Add version diff/restore with per-file change status, line-level text diffs, owner-scoped comparison, and backup-protected restoration.
 - [ ] Add a generated-project test/diagnostics center.
 

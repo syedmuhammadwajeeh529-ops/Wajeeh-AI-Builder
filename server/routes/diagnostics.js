@@ -211,6 +211,12 @@ router.post("/:projectId/repair", async (request, response, next) => {
       throw fail(502, "The AI could not identify a safe change for the reported issues.", "NO_REPAIR_CHANGES");
     }
 
+    const [stillOwnedProjects] = await pool.execute(
+      "SELECT id FROM app_records WHERE entity = 'Project' AND id = ? AND owner_id = ? LIMIT 1",
+      [projectId, ownerId],
+    );
+    if (!stillOwnedProjects.length) throw fail(404, "Project not found", "PROJECT_NOT_FOUND");
+
     const proposalId = randomUUID();
     const createdAt = new Date().toISOString();
     const proposalData = {

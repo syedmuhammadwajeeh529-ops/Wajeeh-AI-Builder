@@ -48,7 +48,11 @@ router.put("/:providerKey", async (request, response, next) => {
       return response.status(400).json({ error: "This provider does not accept an API key", code: "PROVIDER_KEY_NOT_REQUIRED" });
     }
     const apiKey = typeof request.body?.apiKey === "string" ? request.body.apiKey.trim() : "";
-    if (apiKey.length < 8 || Buffer.byteLength(apiKey, "utf8") > 4096 || /[\u0000-\u001f\u007f]/.test(apiKey)) {
+    const hasControlCharacters = [...apiKey].some((character) => {
+      const code = character.charCodeAt(0);
+      return code < 32 || code === 127;
+    });
+    if (apiKey.length < 8 || Buffer.byteLength(apiKey, "utf8") > 4096 || hasControlCharacters) {
       return response.status(400).json({ error: "Enter a valid provider API key", code: "INVALID_PROVIDER_KEY" });
     }
     await saveUserProviderCredential(String(request.user.id), provider.key, apiKey);

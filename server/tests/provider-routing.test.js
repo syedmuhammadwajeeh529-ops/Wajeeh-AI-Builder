@@ -63,7 +63,12 @@ test("automatic completion fails over when a provider request times out", async 
     urls.push(String(url));
     if (urls.length === 1) {
       return new Promise((resolve, reject) => {
-        options.signal.addEventListener("abort", () => reject(options.signal.reason), { once: true });
+        // Keep the test event loop alive while AbortSignal.timeout's unref'd timer fires.
+        const keepAlive = setTimeout(() => {}, 50);
+        options.signal.addEventListener("abort", () => {
+          clearTimeout(keepAlive);
+          reject(options.signal.reason);
+        }, { once: true });
       });
     }
     return Response.json({ choices: [{ message: { content: '{"recovered":true}' } }] });

@@ -72,7 +72,7 @@ function buildChatBody({ provider, model, prompt, system, schema, responseFormat
       {
         role: "user",
         content: jsonMode && schema
-          ? prompt + "\\n\\nRespond with JSON matching this schema:\\n" + JSON.stringify(schema)
+          ? prompt + "\n\nRespond with JSON matching this schema:\n" + JSON.stringify(schema)
           : prompt,
       },
     ],

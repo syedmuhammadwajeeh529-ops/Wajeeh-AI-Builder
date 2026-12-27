@@ -185,6 +185,7 @@ function NewProjectPage() {
         durationMs: Date.now() - startedAt,
         startedAt,
         usageKey: approvedUsageKey,
+        signal: abortController.signal,
         checkpoint: true,
       });
 

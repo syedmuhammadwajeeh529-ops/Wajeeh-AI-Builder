@@ -211,6 +211,7 @@ async function completion(data, options, request, signal) {
   const userProviderCredentials = request?.user?.id
     ? await getUserProviderCredentials(String(request.user.id))
     : {};
+  let providerAllowlist;
   if (request?.aiUsageKey) {
     const candidates = selectProviders(
       data.providerKey,
@@ -218,12 +219,26 @@ async function completion(data, options, request, signal) {
       process.env,
       Object.keys(userProviderCredentials),
     );
+    providerAllowlist = [];
+    let unavailablePricingError;
     for (const provider of candidates) {
-      calculateMessageUsageCost({
-        providerKey: provider.key,
-        model: data.model || provider.defaultModel,
-        inputTokens: 0,
-        outputTokens: 0,
+      try {
+        calculateMessageUsageCost({
+          providerKey: provider.key,
+          model: data.model || provider.defaultModel,
+          inputTokens: 0,
+          outputTokens: 0,
+        });
+        providerAllowlist.push(provider.key);
+      } catch (error) {
+        if (error?.code !== "AI_TOKEN_PRICING_UNAVAILABLE") throw error;
+        unavailablePricingError ??= error;
+      }
+    }
+    if (!providerAllowlist.length) {
+      throw unavailablePricingError || Object.assign(new Error("No configured provider has billable token pricing."), {
+        code: "AI_TOKEN_PRICING_UNAVAILABLE",
+        status: 503,
       });
     }
   }
@@ -232,6 +247,7 @@ async function completion(data, options, request, signal) {
     model: data.model,
     baseUrl: data.baseUrl,
     userProviderCredentials,
+    providerAllowlist,
     signal,
     ...options,
     ...(request?.aiUsageKey ? {

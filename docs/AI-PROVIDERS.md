@@ -76,7 +76,7 @@ Built-in prices are USD per million tokens for the standard endpoint. The curren
 | GPT-6 Luna | $0.10 | $0.01 | $0.50 |
 | GPT-4.1 mini | $0.40 | $0.10 | $1.60 |
 
-GPT-6.3 Astra uses long-context rates when the input exceeds 272,000 tokens: $16.00 input, $0.80 cached input, and $60.00 output per million tokens. The pricing resolver applies that tier to the entire request once the threshold is crossed.
+All four GPT-6 models use a long-context tier when input exceeds 272,000 tokens. The long rates per million tokens are: GPT-6.3 Astra $16.00 input / $0.80 cached input / $60.00 output; GPT-6.2 Sol $4.00 / $0.20 / $15.00; GPT-6.1 Terra $2.00 / $0.10 / $7.50; and GPT-6 Luna $0.20 / $0.02 / $0.75. The pricing resolver applies the model's long tier to the entire request once the threshold is crossed.
 
 The model catalog supplies default prices. Operators can override or add rates with the server-only `AI_TOKEN_PRICING_JSON` variable, keyed by provider and model. Overrides take precedence over built-in rates. If a model has no built-in price and no valid override, billing rejects the request rather than treating the model as free.
 

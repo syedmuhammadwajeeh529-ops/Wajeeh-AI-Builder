@@ -170,3 +170,15 @@ test("applies the model-specific long-context tier to every GPT-6 model", () => 
     assert.equal(result.costUsd, expectedCost);
   }
 });
+
+
+test("prices Gemini Helium using its published standard API rates", () => {
+  const result = calculateMessageUsageCost({
+    providerKey: "gemini",
+    model: "gemini-helium",
+    inputTokens: 1000,
+    outputTokens: 1000,
+  }, { MESSAGE_CREDIT_USD_VALUE: "0.01" });
+  assert.equal(result.costUsd, 0.009);
+  assert.equal(result.credits, 0.9);
+});

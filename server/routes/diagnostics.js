@@ -119,7 +119,7 @@ router.post("/:projectId/repair", async (request, response, next) => {
       [projectId, ownerId],
     );
     const project = parse(projects[0].data);
-    const files = fileRows.map((row) => ({ id: String(row.id), ...parse(row.data) }));
+    const files = fileRows.map((row) => ({ ...parse(row.data), id: String(row.id) }));
     const diagnostics = analyzeProject(project, files).diagnostics
       .filter((item) => item.severity === "error" || item.severity === "warning");
     const affectedPaths = [...new Set(diagnostics.map((item) => item.filePath).filter(Boolean))];
@@ -279,11 +279,12 @@ router.post("/:projectId/repair/apply", async (request, response, next) => {
       "SELECT id, data FROM app_records WHERE entity = 'ProjectFile' AND project_id = ? AND owner_id = ? ORDER BY id FOR UPDATE",
       [projectId, ownerId],
     );
-    const currentById = new Map(currentRows.map((row) => [String(row.id), { id: String(row.id), ...parse(row.data) }]));
+    const currentById = new Map(currentRows.map((row) => [String(row.id), { recordId: String(row.id), data: parse(row.data) }]));
     const appliedPaths = [];
 
     for (const change of proposal.changes) {
-      const current = currentById.get(String(change.file_id));
+      const currentEntry = currentById.get(String(change.file_id));
+      const current = currentEntry?.data;
       const backup = backupByPath.get(change.path);
       if (!current || current.path !== change.path ||
           hashContent(current.content) !== change.base_hash ||
@@ -296,10 +297,9 @@ router.post("/:projectId/repair/apply", async (request, response, next) => {
         throw fail(400, `The proposed content for ${change.path} is invalid.`, "INVALID_REPAIR_CONTENT");
       }
       const updatedData = { ...current, content: change.proposed_content };
-      delete updatedData.id;
       await db.execute(
         "UPDATE app_records SET data = CAST(? AS JSON) WHERE id = ? AND entity = 'ProjectFile' AND owner_id = ? AND project_id = ?",
-        [JSON.stringify(updatedData), current.id, ownerId, projectId],
+        [JSON.stringify(updatedData), currentEntry.recordId, ownerId, projectId],
       );
       appliedPaths.push(change.path);
     }

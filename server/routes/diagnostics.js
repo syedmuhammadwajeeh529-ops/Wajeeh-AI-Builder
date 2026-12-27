@@ -272,7 +272,7 @@ router.post("/:projectId/repair/apply", async (request, response, next) => {
     );
     if (!proposalRows.length) throw fail(404, "Repair proposal not found", "REPAIR_PROPOSAL_NOT_FOUND");
     const proposal = parse(proposalRows[0].data);
-    if (proposal.status !== "pending" || !Array.isArray(proposal.changes) || !proposal.changes.length) {
+    if (proposal.status !== "pending" || !Array.isArray(proposal.changes) || !proposal.changes.length || proposal.changes.length > MAX_REPAIR_FILES) {
       throw fail(409, "This repair proposal is no longer pending.", "REPAIR_PROPOSAL_NOT_PENDING");
     }
 

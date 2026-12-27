@@ -5,6 +5,7 @@ import path from "node:path";
 const MAX_FILES = 500;
 const MAX_TOTAL_BYTES = 8 * 1024 * 1024;
 const MAX_SOURCE_BYTES = 512 * 1024;
+const MAX_SYNTAX_FILES = 80;
 const MODULE_EXTENSIONS = [".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".json", ".css", ".scss", ".sass", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".woff", ".woff2", ".ttf", ".vue", ".svelte", ".astro"];
 const SOURCE_EXTENSIONS = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"]);
 const IMPORT_PATTERNS = [
@@ -76,6 +77,8 @@ export function analyzeProject(project, sourceFiles) {
   const filePaths = new Set();
   const byPath = new Map();
   let checksRun = 0;
+  let syntaxFilesChecked = 0;
+  let jsxSkipReported = false;
 
   if (!files.length) {
     diagnostics.push(issue("error", "PROJECT_EMPTY", "No project files", "Generate or add at least one file before running diagnostics."));
@@ -150,16 +153,24 @@ export function analyzeProject(project, sourceFiles) {
     }
 
     if (SOURCE_EXTENSIONS.has(extension)) {
-      checksRun += 1;
-      try {
-        const syntax = checkJavaScriptSyntax(content, filePath, packageManifest?.type);
-        if (syntax.error) {
-          diagnostics.push(issue("error", "SYNTAX_ERROR", "Source syntax error", syntax.error, filePath));
-        } else if (syntax.skipped) {
-          diagnostics.push(issue("info", "SYNTAX_CHECK_SKIPPED", "JSX/TSX syntax check skipped", syntax.reason, filePath));
+      if (syntaxFilesChecked >= MAX_SYNTAX_FILES) {
+        if (!diagnostics.some((item) => item.code === "SYNTAX_LIMIT")) {
+          diagnostics.push(issue("warning", "SYNTAX_LIMIT", "Syntax check limit reached", `Only the first ${MAX_SYNTAX_FILES} source files received a syntax check.`));
         }
-      } catch (error) {
-        diagnostics.push(issue("error", "SYNTAX_ERROR", "Source syntax error", error.message, filePath));
+      } else {
+        syntaxFilesChecked += 1;
+        checksRun += 1;
+        try {
+          const syntax = checkJavaScriptSyntax(content, filePath, packageManifest?.type);
+          if (syntax.error) {
+            diagnostics.push(issue("error", "SYNTAX_ERROR", "Source syntax error", syntax.error, filePath));
+          } else if (syntax.skipped && !jsxSkipReported) {
+            jsxSkipReported = true;
+            diagnostics.push(issue("info", "SYNTAX_CHECK_SKIPPED", "JSX/TSX syntax check skipped", syntax.reason, filePath));
+          }
+        } catch (error) {
+          diagnostics.push(issue("error", "SYNTAX_ERROR", "Source syntax error", error.message, filePath));
+        }
       }
     }
 

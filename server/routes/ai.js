@@ -5,6 +5,7 @@ import { z, ZodError } from "zod";
 import { selectProviders } from "../../src/lib/ai/routing.server.js";
 import { estimateWithPricing } from "../../src/lib/ai/generation-estimate.server.js";
 import { runCompletion } from "../../src/lib/ai/engine.server.js";
+import { getDatabasePool } from "../db.js";
 import {
   FILES_SCHEMA,
   MODIFY_SCHEMA,
@@ -102,6 +103,8 @@ const modifySchema = z.object({
     content: z.string().max(24000).optional(),
   })),
   request: z.string().min(2).max(4000),
+  projectId: z.string().min(1).max(128).optional(),
+  attachmentIds: z.array(z.string().uuid()).default([]),
   ...providerFields,
 });
 
@@ -330,8 +333,36 @@ router.post("/files", async (request, response, next) => {
 router.post("/modify", async (request, response, next) => {
   try {
     const data = parseBody(modifySchema, request);
+    let attachments = [];
+    if (data.attachmentIds.length) {
+      if (!data.projectId) {
+        const error = new Error("A project is required when attaching files.");
+        error.status = 400;
+        throw error;
+      }
+      const ids = [...new Set(data.attachmentIds)];
+      const placeholders = ids.map(() => "?").join(", ");
+      const [rows] = await getDatabasePool().execute(
+        "SELECT id, original_name, mime_type, byte_size, text_content, text_truncated FROM user_uploads WHERE owner_id = ? AND project_id = ? AND id IN (" + placeholders + ")",
+        [request.user.id, data.projectId, ...ids],
+      );
+      if (rows.length !== ids.length) {
+        const error = new Error("One or more attached files could not be found in this project.");
+        error.status = 404;
+        error.code = "ATTACHMENT_NOT_FOUND";
+        throw error;
+      }
+      attachments = rows.map((row) => ({
+        id: row.id,
+        name: row.original_name,
+        mimeType: row.mime_type,
+        size: Number(row.byte_size),
+        text: row.text_content,
+        textTruncated: Boolean(row.text_truncated),
+      }));
+    }
     const raw = await completion(data, {
-      prompt: buildModifyPrompt(data),
+      prompt: buildModifyPrompt({ ...data, attachments }),
       responseFormat: "json",
       schema: MODIFY_SCHEMA,
     }, request);

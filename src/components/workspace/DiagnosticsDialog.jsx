@@ -35,6 +35,7 @@ export default function DiagnosticsDialog({ project, open, onOpenChange, onOpenF
     if (!project?.id || busy) return;
     setBusy(true);
     setError("");
+    setRepairError("");
     setRepairProposal(null);
     try {
       setResult(await runProjectDiagnostics(project.id));

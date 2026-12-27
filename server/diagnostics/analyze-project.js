@@ -175,7 +175,7 @@ export function analyzeProject(project, sourceFiles) {
             diagnostics.push(issue("error", "SYNTAX_ERROR", "Source syntax error", syntax.error, filePath));
           } else if (syntax.skipped && !jsxSkipReported) {
             jsxSkipReported = true;
-            diagnostics.push(issue("info", "SYNTAX_CHECK_SKIPPED", "JSX/TSX syntax check skipped", syntax.reason, filePath));
+            diagnostics.push(issue("info", "SYNTAX_CHECK_SKIPPED", "Source syntax check skipped", syntax.reason, filePath));
           }
         } catch (error) {
           diagnostics.push(issue("error", "SYNTAX_ERROR", "Source syntax error", error.message, filePath));

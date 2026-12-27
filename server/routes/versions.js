@@ -62,7 +62,7 @@ router.post("/", async (req, res, next) => {
     if (action === "snapshot") {
       const files = await filesForProject(db, projectId, ownerId);
       result = await saveSnapshot(db, projectId, ownerId, project, files, details);
-    } else if (action === "preview" || action === "restore") {
+    } else if (action === "preview" || action === "restore" || action === "compare") {
       if (typeof versionId !== "string" || !versionId || versionId.length > 128) throw fail(400, "Invalid version");
       const [rows] = await db.execute(
         "SELECT files FROM project_version_snapshots WHERE version_id = ? AND project_id = ? AND owner_id = ?",
@@ -73,6 +73,19 @@ router.post("/", async (req, res, next) => {
       if (!Array.isArray(files)) throw fail(500, "Invalid snapshot");
       if (action === "preview") {
         result = { files };
+      } else if (action === "compare") {
+        const { compareVersionId } = req.body || {};
+        if (typeof compareVersionId !== "string" || !compareVersionId || compareVersionId.length > 128 || compareVersionId === versionId) {
+          throw fail(400, "Choose two different versions to compare");
+        }
+        const [otherRows] = await db.execute(
+          "SELECT files FROM project_version_snapshots WHERE version_id = ? AND project_id = ? AND owner_id = ?",
+          [compareVersionId, projectId, ownerId],
+        );
+        if (!otherRows.length) throw fail(404, "The other version has no saved snapshot");
+        const otherFiles = parse(otherRows[0].files);
+        if (!Array.isArray(otherFiles)) throw fail(500, "Invalid snapshot");
+        result = { files, compareFiles: otherFiles };
       } else {
         // Preserve the current state before replacing it, in the same transaction.
         const current = await filesForProject(db, projectId, ownerId);

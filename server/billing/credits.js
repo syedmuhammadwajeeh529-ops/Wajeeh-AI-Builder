@@ -493,7 +493,7 @@ export async function claimGenerationFileBatch(userId, idempotencyKey, batchPath
       metadata.operation !== "/plan" || metadata.finalized || metadata.plan_approved !== true ||
       !Number.isFinite(ageMs) ||
       ageMs < 0 ||
-      ageMs > 30 * 60 * 1000 ||
+      ageMs > GENERATION_SESSION_TTL_MS ||
       maxRequests < 1 ||
       usedRequests >= maxRequests ||
       paths.some((path) => !plannedPaths.includes(path) || Number(attempts[path] || 0) >= MAX_FILE_ATTEMPTS)

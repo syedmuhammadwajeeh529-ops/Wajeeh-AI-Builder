@@ -77,7 +77,7 @@ These are product requirements, not cosmetic extras:
 - [x] Add version diff/restore with per-file change status, line-level text diffs, owner-scoped comparison, and backup-protected restoration.
 - [x] Add a safe static diagnostics center for JSON, JavaScript/plain-TypeScript syntax, relative imports, project manifests, file paths, and setup warnings, with owner-scoped API access and workspace editor navigation.
 - [x] Add metered AI repair proposals limited to existing non-sensitive files, user review, snapshot-backed apply, and stale-file conflict detection.
-- [ ] Verify and harden isolated Node.js/npm build/test execution, execution logs, and grouped build/test errors.
+- [x] Implement and verify isolated Node.js/npm build/test execution, execution logs, and grouped build/test errors.
 - [ ] Add long-running generated-app runtime logs and error grouping.
 
 ### P2: Production app lifecycle

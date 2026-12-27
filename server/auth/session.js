@@ -6,7 +6,7 @@ export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
 
 export const hashToken = (token) => createHash("sha256").update(token).digest("hex");
 
-function readCookie(request, name) {
+export function readCookie(request, name) {
   const cookieHeader = request.headers.cookie || "";
   for (const part of cookieHeader.split(";")) {
     const separator = part.indexOf("=");
@@ -26,17 +26,23 @@ export function readSessionToken(request) {
   return readCookie(request, SESSION_COOKIE);
 }
 
+export function appendSetCookie(response, cookie) {
+  const existing = response.getHeader("Set-Cookie");
+  const cookies = existing ? (Array.isArray(existing) ? existing : [existing]) : [];
+  response.setHeader("Set-Cookie", [...cookies, cookie]);
+}
+
 function setSessionCookie(response, token) {
   const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
-  response.setHeader(
-    "Set-Cookie",
+  appendSetCookie(
+    response,
     `${SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_TTL_SECONDS}${secure}`,
   );
 }
 
 export function clearSessionCookie(response) {
   const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
-  response.setHeader("Set-Cookie", `${SESSION_COOKIE}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${secure}`);
+  appendSetCookie(response, `${SESSION_COOKIE}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${secure}`);
 }
 
 export async function createSession(request, response, userId) {

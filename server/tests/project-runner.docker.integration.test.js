@@ -38,7 +38,8 @@ test("runs a minimal Node project inside the real isolated Docker runner", { ski
   try {
     result = await runProjectBuildTests(files);
   } catch (error) {
-    assert.fail(`${error.message}\n${error.logs || error.output || "No sandbox output"}`);\n  }
+    assert.fail(`${error.message}\n${error.logs || error.output || "No sandbox output"}`);
+  }
   assert.equal(result.status, "passed");
   assert.deepEqual(result.stages.map((stage) => stage.status), ["passed", "passed", "passed"]);
   assert.match(result.logs, /sandbox build passed/);

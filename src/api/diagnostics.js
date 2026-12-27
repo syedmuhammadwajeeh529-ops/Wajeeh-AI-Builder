@@ -26,3 +26,6 @@ export function proposeProjectRepairs(projectId) {
 export function applyProjectRepair(projectId, proposalId, backupVersionId) {
   return diagnosticsRequest(projectId, "repair/apply", { proposalId, backupVersionId });
 }
+export function runProjectBuildTests(projectId) {
+  return diagnosticsRequest(projectId, "execute");
+}

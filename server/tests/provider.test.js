@@ -333,3 +333,35 @@ test("uses Gemini 4 Hydrogen reasoning settings and accounts for hidden thinking
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("supports Gemini Helium with the stable API model ID and configured thinking level", async () => {
+  const originalFetch = globalThis.fetch;
+  let requestBody;
+  let usage;
+  globalThis.fetch = async (_url, options) => {
+    requestBody = JSON.parse(options.body);
+    return Response.json({
+      choices: [{ message: { content: "Helium ready" } }],
+      usage: { prompt_tokens: 80, completion_tokens: 25, total_tokens: 120 },
+    });
+  };
+  try {
+    const result = await runCompletion({
+      providerKey: "gemini",
+      model: "gemini-helium",
+      prompt: "Return a short confirmation.",
+      responseFormat: "text",
+      userProviderCredentials: { gemini: "test-gemini-private-key" },
+      onUsage: async (value) => { usage = value; },
+    });
+    assert.equal(result, "Helium ready");
+    assert.equal(requestBody.model, "gemini-helium");
+    assert.equal(requestBody.reasoning_effort, "medium");
+    assert.equal("temperature" in requestBody, false);
+    assert.equal(usage.outputTokens, 40);
+    assert.equal(usage.totalTokens, 120);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

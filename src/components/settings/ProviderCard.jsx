@@ -145,7 +145,7 @@ export default function ProviderCard({ config, credential, storageAvailable, isD
         <p className="text-[10.5px] leading-4 text-muted-foreground">{modelMetadata.description}</p>
         <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[9px] text-muted-foreground">
           <span>{modelMetadata.contextWindow ? `${(modelMetadata.contextWindow / 1_000_000).toFixed(2)}M context` : "dynamic context"}</span>
-          <span>{modelMetadata.maxOutputTokens ? `${modelMetadata.maxOutputTokens.toLocaleString()} max output` : "dynamic output limit"}</span>
+          <span>{modelMetadata.maxOutputTokens ? `${modelMetadata.maxOutputTokens.toLocaleString()} max output/request` : "dynamic output limit"}</span>
           <span>{modelMetadata.supportsStructuredOutputs ? "structured output" : "no structured output"}</span>
           {modelMetadata.defaultReasoningEffort && <span>reasoning: {modelMetadata.defaultReasoningEffort}</span>}
           {modelMetadata.accessLabel && <span>{modelMetadata.accessLabel}</span>}

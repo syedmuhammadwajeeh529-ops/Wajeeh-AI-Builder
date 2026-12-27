@@ -12,9 +12,10 @@ Provider credentials can come from deployment-level environment variables or enc
 
 Supported model IDs:
 
+- `gemini-4-carbon`
+- `gemini-4-neon`
 - `gemini-4-hydrogen`
 - `gemini-3.8-flash`
-- `gemini-3.6-flash`
 - `gemini-3.5-flash`
 - `gemini-3.5-flash-lite`
 - `gemini-3.1-flash-lite`
@@ -61,9 +62,11 @@ Built-in prices are USD per million tokens for the standard endpoint. The curren
 
 | Model | Input | Cached input | Output |
 |---|---:|---:|---:|
+| Gemini 4 Carbon | $4.00 | $0.20 | $20.00 |
+| Gemini 4 Neon | $3.00 | $0.15 | $15.00 |
 | Gemini 4 Hydrogen | $1.50 | $0.075 | $7.50 |
-| Gemini 3.8 / 3.6 Flash through 31-12-2026 | $0.75 | $0.075 | $3.75 |
-| Gemini 3.8 / 3.6 Flash from 01-01-2027 | $1.50 | $0.15 | $7.50 |
+| Gemini 3.8 Flash through 31-12-2026 | $0.75 | $0.075 | $3.75 |
+| Gemini 3.8 Flash from 01-01-2027 | $1.50 | $0.15 | $7.50 |
 | Gemini 3.5 Flash | $1.50 | $0.15 | $9.00 |
 | Gemini 3.5 Flash-Lite | $0.30 | $0.03 | $2.50 |
 | Gemini 3.1 Flash-Lite | $0.25 | $0.025 | $1.50 |

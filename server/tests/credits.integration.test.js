@@ -63,7 +63,18 @@ test("fractional token billing allows an in-flight generation to finish and reco
   assert.equal(beforeProviderUsage.messages.remaining_today, 0.1);
 
   const planFingerprint = "a".repeat(64);
-  await setGenerationAllowance(userId, usageKey, ["src/App.jsx"], planFingerprint);
+  const allowance = await setGenerationAllowance(userId, usageKey, ["src/App.jsx"], planFingerprint);
+  assert.equal(allowance.maxFileRequests, 6);
+
+  // A checkpoint can be resumed for seven days, but not indefinitely.
+  const staleUsageKey = randomUUID();
+  await consumeMessageCredit(userId, staleUsageKey, { operation: "/plan" });
+  await setGenerationAllowance(userId, staleUsageKey, ["src/Stale.jsx"], "c".repeat(64));
+  await approveGenerationPlan(userId, staleUsageKey, "c".repeat(64));
+  await assert.rejects(
+    claimGenerationFileBatch(userId, staleUsageKey, ["src/Stale.jsx"], new Date(Date.now() + 8 * 24 * 60 * 60 * 1000)),
+    { code: "GENERATION_USAGE_SESSION_EXPIRED" },
+  );
   await assert.rejects(
     claimGenerationFileBatch(userId, usageKey, ["src/App.jsx"]),
     { code: "GENERATION_USAGE_SESSION_EXPIRED" },
@@ -95,8 +106,10 @@ test("fractional token billing allows an in-flight generation to finish and reco
   assert.equal(secondCall.chargedCredits, 0.9);
 
   // The task has now overdrawn both balances, but its remaining batches still run.
-  await claimGenerationFileBatch(userId, usageKey, ["src/App.jsx"]);
-  await claimGenerationFileBatch(userId, usageKey, ["src/App.jsx"]);
+  // Three original attempts plus three recovery attempts are permitted.
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    await claimGenerationFileBatch(userId, usageKey, ["src/App.jsx"]);
+  }
   await assert.rejects(
     claimGenerationFileBatch(userId, usageKey, ["src/App.jsx"]),
     { code: "GENERATION_USAGE_SESSION_EXPIRED" },

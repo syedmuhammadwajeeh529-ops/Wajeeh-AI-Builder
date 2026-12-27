@@ -161,8 +161,7 @@ async function readChatResponse(response, provider, requireUsage = false, signal
   };
 }
 
-async function invokeOpenAiCompatible({ provider, baseUrl, model, prompt, system, schema, responseFormat, requireUsage }) {
-  const apiKey = readApiKey(provider);
+async function invokeOpenAiCompatible({ provider, baseUrl, apiKey, model, prompt, system, schema, responseFormat, requireUsage }) {
   const resolvedModel = model || provider.defaultModel;
   const body = buildChatBody({ provider, model: resolvedModel, prompt, system, schema, responseFormat });
   const controller = AbortSignal.timeout(getProviderTimeoutMs());
@@ -190,15 +189,18 @@ export async function runCompletion({
   responseFormat,
   schema,
   onUsage,
+  userProviderCredentials = {},
 }) {
   const format = resolveResponseFormat(responseFormat);
-  const candidates = selectProviders(providerKey, model);
+  const credentials = userProviderCredentials && typeof userProviderCredentials === "object" ? userProviderCredentials : {};
+  const candidates = selectProviders(providerKey, model, process.env, Object.keys(credentials));
   let lastError;
   for (const provider of candidates) {
     let result;
     try {
       result = await invokeOpenAiCompatible({
-        provider, baseUrl, model: model || provider.defaultModel,
+        provider, baseUrl, apiKey: credentials[provider.key] || readApiKey(provider),
+        model: model || provider.defaultModel,
         prompt, system, schema, responseFormat: format,
         requireUsage: typeof onUsage === "function",
       });

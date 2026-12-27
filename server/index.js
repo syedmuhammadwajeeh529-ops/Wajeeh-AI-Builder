@@ -16,6 +16,7 @@ import versionsRouter from "./routes/versions.js";
 import entityDefinitionsRouter from "./routes/entity-definitions.js";
 import uploadsRouter from "./routes/uploads.js";
 import sdkRouter from "./routes/sdk.js";
+import providerCredentialsRouter from "./routes/provider-credentials.js";
 
 const app = express();
 const port = Number.parseInt(process.env.API_PORT || process.env.PORT || "3001", 10);
@@ -51,6 +52,7 @@ app.get("/api/health/database", async (_request, response) => {
 app.use("/api/auth", authRouter);
 app.use("/api/data", requireSessionUser, dataRouter);
 app.use("/api/usage", requireSessionUser, usageRouter);
+app.use("/api/provider-credentials", requireSessionUser, providerCredentialsRouter);
 app.use("/api/exports", requireSessionUser, exportsRouter);
 app.use("/api/versions", requireSessionUser, versionsRouter);
 app.use("/api/entity-definitions", requireSessionUser, entityDefinitionsRouter);

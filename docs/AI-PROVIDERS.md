@@ -44,6 +44,21 @@ Copy `.env.example` to `.env`. Set at least `GEMINI_API_KEY` for the default set
 
 For a deployed Node.js service, add each key using the hosting provider's encrypted environment-variable or secret settings, then restart/redeploy the service.
 
+
+## Personal provider keys
+
+Users can save their own Gemini, OpenRouter, or OpenAI API key in Settings → AI providers. A personal key takes precedence over the deployment-level environment key for that account. Removing the personal key returns that provider to the deployment-level key, if one is configured.
+
+Before enabling personal keys, configure `PROVIDER_CREDENTIALS_ENCRYPTION_KEY` on the Node.js server. Generate a 32-byte key once:
+
+```bash
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+```
+
+The server accepts a 32-byte base64 value or a 64-character hexadecimal value. It encrypts each API key with AES-256-GCM using a fresh 12-byte nonce and authenticated owner/provider context before writing it to MySQL. The database stores ciphertext, nonce, authentication tag, and key version. The API returns only whether a key is configured and its update time; it never returns the key or ciphertext.
+
+Keep the encryption key in the hosting platform's secret manager, back it up securely, and keep it stable. Changing or losing it without first re-encrypting saved credentials makes those credentials unreadable. Server environment keys continue to work if personal credential storage is not configured.
+
 ## Models and pricing
 
 The model allowlist and default IDs are defined in `src/lib/ai/providers.js`. Add a model there before selecting it in the UI. Token usage is read from the provider response and recorded by the server. Add or update token prices through the server-side `AI_TOKEN_PRICING_JSON` setting when a provider/model does not have built-in pricing.

@@ -85,7 +85,7 @@ GitHub Actions runs these checks against MySQL 8.4. When the repository secret `
 
 ## Environment and secrets
 
-- Keep database credentials and all provider API keys in the Node.js server environment. Gemini uses `GEMINI_API_KEY`; optional OpenRouter and OpenAI use `OPENROUTER_API_KEY` and `OPENAI_API_KEY`.
+- Keep database credentials and deployment-level provider API keys in the Node.js server environment. Gemini uses `GEMINI_API_KEY`; optional OpenRouter and OpenAI use `OPENROUTER_API_KEY` and `OPENAI_API_KEY`. Personal provider keys saved by users are encrypted with AES-256-GCM before storage; configure a stable `PROVIDER_CREDENTIALS_ENCRYPTION_KEY` on the Node.js server to enable this feature.
 - Never put secrets in `VITE_*` variables or generated source code. Provider keys must remain server-side.
 - `.env` is ignored by Git. Only the placeholder `.env.example` is committed.
 

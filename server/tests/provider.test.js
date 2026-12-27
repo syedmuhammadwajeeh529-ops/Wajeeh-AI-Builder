@@ -218,3 +218,32 @@ test("routes OpenRouter requests with gateway attribution headers", async () => 
     else process.env.OPENROUTER_API_KEY = originalKey;
   }
 });
+
+
+test("uses an authenticated user's provider key when no deployment key is configured", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalKey = process.env.OPENAI_API_KEY;
+  delete process.env.OPENAI_API_KEY;
+  let authorization;
+  globalThis.fetch = async (_url, options) => {
+    authorization = options.headers.Authorization;
+    return Response.json({
+      choices: [{ message: { content: "personal credential used" } }],
+    });
+  };
+  try {
+    const result = await runCompletion({
+      providerKey: "openai",
+      model: "gpt-4.1-mini",
+      prompt: "Return a short confirmation.",
+      responseFormat: "text",
+      userProviderCredentials: { openai: "sk-user-private-key-123" },
+    });
+    assert.equal(result, "personal credential used");
+    assert.equal(authorization, "Bearer sk-user-private-key-123");
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = originalKey;
+  }
+});

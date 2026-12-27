@@ -217,3 +217,12 @@ test("provider failover records usage once from the successful provider only", a
     }
   }
 });
+
+
+test("automatic routing includes providers configured with a user's encrypted key", () => {
+  const env = { AI_PROVIDER_ORDER: "openai,openrouter,gemini" };
+  assert.deepEqual(
+    selectProviders("auto", undefined, env, ["openrouter"]).map((provider) => provider.key),
+    ["openrouter"],
+  );
+});

@@ -3,6 +3,7 @@ import { Check, Loader2, PlugZap } from "lucide-react";
 import { toast } from "sonner";
 import { appData } from "@/api/appData";
 import { testProvider } from "@/lib/ai-fns";
+import { deleteProviderCredential, saveProviderCredential } from "@/api/providerCredentials";
 import { CATEGORY_LABELS, getProvider } from "@/lib/ai/providers";
 import { cn } from "@/lib/utils";
 
@@ -12,13 +13,16 @@ const STATUS_STYLES = {
   unconfigured: "border-border bg-secondary text-muted-foreground",
 };
 
-export default function ProviderCard({ config, isDefault, onSetDefault, onSaved }) {
+export default function ProviderCard({ config, credential, storageAvailable, isDefault, onSetDefault, onSaved, onCredentialSaved }) {
   const provider = getProvider(config.provider_key);
   const [model, setModel] = useState(config.model ?? "");
   const [baseUrl, setBaseUrl] = useState(config.base_url ?? "");
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState(null);
+  const [apiKey, setApiKey] = useState("");
+  const [savingCredential, setSavingCredential] = useState(false);
+  const [removingCredential, setRemovingCredential] = useState(false);
 
   const save = async () => {
     setSaving(true);
@@ -33,6 +37,38 @@ export default function ProviderCard({ config, isDefault, onSetDefault, onSaved 
       toast.error(error?.message ?? "Could not save this provider");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const saveCredential = async () => {
+    if (!apiKey.trim()) {
+      toast.error("Enter an API key first");
+      return;
+    }
+    setSavingCredential(true);
+    try {
+      await saveProviderCredential(config.provider_key, apiKey.trim());
+      setApiKey("");
+      toast.success(`${provider.name} API key encrypted and saved`);
+      onCredentialSaved?.();
+    } catch (error) {
+      toast.error(error?.message ?? "Could not save this API key");
+    } finally {
+      setSavingCredential(false);
+    }
+  };
+
+  const removeCredential = async () => {
+    setRemovingCredential(true);
+    try {
+      await deleteProviderCredential(config.provider_key);
+      setApiKey("");
+      toast.success(`${provider.name} personal API key removed`);
+      onCredentialSaved?.();
+    } catch (error) {
+      toast.error(error?.message ?? "Could not remove this API key");
+    } finally {
+      setRemovingCredential(false);
     }
   };
 
@@ -120,9 +156,47 @@ export default function ProviderCard({ config, isDefault, onSetDefault, onSaved 
       ) : null}
 
       {provider.requiresKey && (
-        <p className="mt-2 font-mono text-[10px] leading-4 text-muted-foreground">
-          server environment variable: {provider.apiKeyEnv} — never stored in MySQL or sent to the browser
-        </p>
+        <div className="mt-3 space-y-2 rounded border border-border bg-background/50 p-2.5">
+          <label className="block">
+            <span className="font-mono text-[10px] text-muted-foreground">personal API key</span>
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={apiKey}
+              onChange={(event) => setApiKey(event.target.value)}
+              placeholder={credential?.userConfigured ? "Saved securely · enter a new key to replace" : "Paste provider API key"}
+              disabled={!storageAvailable || savingCredential || removingCredential}
+              className="mt-1 h-8 w-full rounded border border-border bg-background px-2 font-mono text-[11.5px] text-foreground placeholder:text-muted-foreground/60 focus:border-primary/50 focus:outline-none disabled:opacity-50"
+            />
+          </label>
+          <p className="text-[10px] leading-4 text-muted-foreground">
+            {credential?.userConfigured
+              ? "Your personal key is encrypted at rest and is never shown again."
+              : credential?.serverConfigured
+                ? `No personal key saved. The server's ${provider.apiKeyEnv} key will be used.`
+                : "No personal or server key is configured for this provider."}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={saveCredential}
+              disabled={!storageAvailable || !apiKey.trim() || savingCredential || removingCredential}
+              className="inline-flex h-7 items-center rounded bg-primary px-2.5 text-[10.5px] font-medium text-primary-foreground disabled:opacity-50"
+            >
+              {savingCredential ? "Saving…" : credential?.userConfigured ? "Replace personal key" : "Save personal key"}
+            </button>
+            {credential?.userConfigured && (
+              <button
+                type="button"
+                onClick={removeCredential}
+                disabled={savingCredential || removingCredential}
+                className="inline-flex h-7 items-center rounded border border-border px-2.5 text-[10.5px] text-muted-foreground disabled:opacity-50"
+              >
+                {removingCredential ? "Removing…" : "Remove personal key"}
+              </button>
+            )}
+          </div>
+        </div>
       )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">

@@ -67,7 +67,8 @@ These are product requirements, not cosmetic extras:
 ### P1: AI engine and project reliability
 - [x] Add OpenAI-compatible provider adapters for Gemini, OpenAI, and OpenRouter, with provider-specific endpoints/headers, model allowlists, server-side keys, and adapter tests.
 - [x] Add provider selection, connection health checks, retry policy, and configurable automatic failover for transient provider failures.
-- [ ] Add encrypted per-user provider credentials and expanded model capability metadata.
+- [x] Add encrypted per-user provider credentials with AES-256-GCM, owner/provider authenticated encryption, a dedicated MySQL table, and owner-scoped credential APIs.
+- [ ] Expand model capability metadata and the supported model catalog.
 - Add generation cost estimation, resumable generation jobs, and explicit cancellation.
 - [x] Add version diff/restore with per-file change status, line-level text diffs, owner-scoped comparison, and backup-protected restoration.
 - [ ] Add a generated-project test/diagnostics center.

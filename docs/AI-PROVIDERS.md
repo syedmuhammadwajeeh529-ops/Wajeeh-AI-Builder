@@ -84,7 +84,7 @@ All four GPT-6 models use a long-context tier when input exceeds 272,000 tokens.
 
 These standard paid-tier rates are used for the builder's internal message-credit meter even when a provider may offer free-tier inference; they are a conservative usage reference, not a copy of the user's upstream invoice. Actual upstream billing and free-tier eligibility remain controlled by the provider.
 
-The model catalog supplies default prices. Operators can override or add rates with the server-only `AI_TOKEN_PRICING_JSON` variable, keyed by provider and model. Overrides take precedence over built-in rates. If a model has no built-in price and no valid override, billing rejects the request rather than treating the model as free.
+The model catalog supplies default prices. Operators can override or add rates with the server-only `AI_TOKEN_PRICING_JSON` variable, keyed by provider and model. Overrides take precedence over built-in rates. If a model has no built-in price and no valid override, billing rejects the request rather than treating the model as free. A deliberate zero-rate override is accepted and produces zero token-cost credits, so do not use zero rates when that provider should consume the builder's daily/monthly credit allowance.
 
 Generation estimates and actual usage metering use the same pricing resolver. Usage accounting includes additional completion/thinking tokens whenever a provider's reported total token count exceeds its prompt and completion token counts.
 

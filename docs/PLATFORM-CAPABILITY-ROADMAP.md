@@ -81,6 +81,16 @@ These are product requirements, not cosmetic extras:
 - Add project sharing, team roles, collaboration, and audit history.
 - Add visual data/schema tools and API documentation/testing.
 
+## Deferred product requirements (after the current roadmap)
+
+These two user-requested features are deliberately scheduled after the existing platform reliability and lifecycle work is complete:
+
+1. **Two generation modes:**
+   - **Auto:** generate the complete requested website, game, app, or other project from the initial idea without follow-up questions or approval interruptions.
+   - **Plan:** ask relevant clarifying questions first, use the answers to prepare and propose the project plan, then generate according to the user's answers.
+   - Technology stack preset/custom selection remains a separate setting, not a generation mode.
+2. **Audio attention notifications:** play a distinct completion sound when generation finishes and a different question/attention sound when the AI needs user input or has a proposed plan ready. Include sound preferences and handle browser audio/autoplay permissions gracefully.
+
 ## Scope guardrails
 
 - Keep the existing React + Express + MySQL architecture. Do not add Base44 runtime dependencies, Cloudflare Workers, D1, or Wrangler.

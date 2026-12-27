@@ -1,6 +1,6 @@
 # Wajeeh AI Builder platform capability roadmap
 
-Last reviewed: 21 December 2026
+Last reviewed: 27 December 2026
 
 This roadmap compares the current repository with the capabilities that matter in a full AI app-building platform. The goal is not to clone every Base44 feature. Wajeeh AI Builder should own its generation engine, projects, user data, provider configuration, preview, deployment path, and usage economics.
 
@@ -9,7 +9,7 @@ This roadmap compares the current repository with the capabilities that matter i
 Confirmed from the current `main` source and migrations:
 
 - React 19 + Vite frontend, Express 5 API, and MySQL 8 as the sole application database.
-- First-party email/password authentication, email verification, password recovery, Google OAuth, and HttpOnly session cookies.
+- First-party email/password authentication, email verification, password recovery, Google OAuth, and HttpOnly session cookies. Verification and password-reset tokens are atomically single-use; password reset and session revocation are transactional and covered by a MySQL concurrency test.
 - Per-user ownership checks in the MySQL data API.
 - Project creation, file tree and source editing, AI-assisted change proposals, explicit review before applying changes, ZIP export, and project version records.
 - AI planning followed by bounded file-generation batches, missing-file retries, and visible failure when required files remain missing.
@@ -80,6 +80,15 @@ These are product requirements, not cosmetic extras:
 - Add generated-app analytics and builder product analytics.
 - Add project sharing, team roles, collaboration, and audit history.
 - Add visual data/schema tools and API documentation/testing.
+
+### Security verification completed in Change 9
+
+- [x] Make email-verification codes single-use under concurrent requests.
+- [x] Make password-reset tokens single-use under concurrent requests.
+- [x] Commit password changes, token consumption, and session revocation in one transaction.
+- [x] Add MySQL-backed concurrency, expiry, and exhausted-attempt tests for token consumption.
+
+Remaining security work includes TOTP MFA, account/device management, encrypted user-managed provider secrets, and broader operational controls.
 
 ## Deferred product requirements (after the current roadmap)
 

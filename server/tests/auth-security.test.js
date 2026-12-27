@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { randomUUID } from "node:crypto";
+import { closeDatabasePool, getDatabasePool } from "../db.js";
 import { isAllowedRequestOrigin, requireSameOrigin } from "../auth/origin.js";
-import { appendSetCookie, readSessionToken } from "../auth/session.js";
+import { appendSetCookie, consumeAuthTokenOnce, readSessionToken } from "../auth/session.js";
 import { decodeCursor } from "../routes/data.js";
 
 const request = ({ method = "POST", origin, host = "builder.example.test", protocol = "https" } = {}) => ({
@@ -69,4 +71,46 @@ test("pagination cursors reject malformed values before building SQL", () => {
   assert.equal(decodeCursor(encode({ ...valid, value: "not-a-date" })), null);
   assert.equal(decodeCursor(encode({ ...valid, descending: "true" })), null);
   assert.equal(decodeCursor(encode({ ...valid, id: "" })), null);
+});
+
+test("authentication tokens can only be consumed once under concurrent MySQL requests", async (t) => {
+  const pool = getDatabasePool();
+  const userId = randomUUID();
+  const email = `auth-token-${userId}@example.test`;
+  const validId = randomUUID();
+  const expiredId = randomUUID();
+  const exhaustedId = randomUUID();
+
+  await pool.execute(
+    "INSERT INTO users (id, email, email_normalized, status) VALUES (?, ?, ?, 'active')",
+    [userId, email, email],
+  );
+  await pool.execute(
+    `INSERT INTO auth_tokens (id, user_id, token_type, token_hash, expires_at)
+     VALUES (?, ?, 'reset_password', ?, DATE_ADD(CURRENT_TIMESTAMP(3), INTERVAL 10 MINUTE))`,
+    [validId, userId, "a".repeat(64)],
+  );
+  await pool.execute(
+    `INSERT INTO auth_tokens (id, user_id, token_type, token_hash, expires_at)
+     VALUES (?, ?, 'reset_password', ?, DATE_SUB(CURRENT_TIMESTAMP(3), INTERVAL 1 MINUTE))`,
+    [expiredId, userId, "b".repeat(64)],
+  );
+  await pool.execute(
+    `INSERT INTO auth_tokens (id, user_id, token_type, token_hash, expires_at, attempts)
+     VALUES (?, ?, 'reset_password', ?, DATE_ADD(CURRENT_TIMESTAMP(3), INTERVAL 10 MINUTE), 5)`,
+    [exhaustedId, userId, "c".repeat(64)],
+  );
+
+  t.after(async () => {
+    await pool.execute("DELETE FROM users WHERE id = ?", [userId]);
+    await closeDatabasePool();
+  });
+
+  const attempts = await Promise.all(
+    Array.from({ length: 8 }, () => consumeAuthTokenOnce(pool, validId)),
+  );
+  assert.equal(attempts.filter(Boolean).length, 1);
+  assert.equal(attempts.filter((value) => !value).length, 7);
+  assert.equal(await consumeAuthTokenOnce(pool, expiredId), false);
+  assert.equal(await consumeAuthTokenOnce(pool, exhaustedId), false);
 });

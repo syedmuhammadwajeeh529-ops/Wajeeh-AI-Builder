@@ -207,7 +207,7 @@ function parseBody(schema, request) {
   }
 }
 
-async function completion(data, options, request, signal) {
+export async function completion(data, options, request, signal) {
   const userProviderCredentials = request?.user?.id
     ? await getUserProviderCredentials(String(request.user.id))
     : {};

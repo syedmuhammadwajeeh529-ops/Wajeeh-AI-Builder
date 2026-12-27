@@ -17,6 +17,8 @@ const EXCLUDED_NAMES = new Set([
 ]);
 const EXCLUDED_DIRS = new Set([".git", "node_modules", ".next", ".turbo", "coverage"]);
 
+const SECRET_MATERIAL = /(?:sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/;
+
 function safeRelativePath(value) {
   if (typeof value !== "string" || !value || value.length > 240 ||
       value.startsWith("/") || /^[A-Za-z]:/.test(value) ||
@@ -105,7 +107,7 @@ function validateProjectFiles(files) {
   for (const file of files) {
     if (!file || file.kind === "folder" || typeof file.path !== "string") continue;
     if (!safeRelativePath(file.path)) continue;
-    if (typeof file.content !== "string" || file.content.includes("\0")) continue;
+    if (typeof file.content !== "string" || file.content.includes("\0") || SECRET_MATERIAL.test(file.content)) continue;
     const bytes = Buffer.byteLength(file.content, "utf8");
     if (bytes > MAX_FILE_BYTES) {
       throw Object.assign(new Error(`File ${file.path} exceeds the 1 MB sandbox file limit.`), { status: 413, code: "PROJECT_RUN_FILE_TOO_LARGE" });

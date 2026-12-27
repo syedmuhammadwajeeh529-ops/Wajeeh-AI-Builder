@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { stripTypeScriptTypes } from "node:module";
+import * as nodeModule from "node:module";
 import path from "node:path";
 
 const MAX_FILES = 500;
@@ -35,7 +35,10 @@ function checkJavaScriptSyntax(source, filePath, packageType) {
   const extension = path.posix.extname(filePath).toLowerCase();
   let input = source;
   if (extension === ".ts") {
-    input = stripTypeScriptTypes(source, { mode: "strip", sourceUrl: filePath });
+    if (typeof nodeModule.stripTypeScriptTypes !== "function") {
+      return { skipped: true, reason: "The current Node.js runtime cannot strip TypeScript for syntax checking." };
+    }
+    input = nodeModule.stripTypeScriptTypes(source, { mode: "strip", sourceUrl: filePath });
   }
   if (extension === ".jsx" || extension === ".tsx") {
     return { skipped: true, reason: "JSX syntax parsing is not enabled in the static diagnostics runtime." };

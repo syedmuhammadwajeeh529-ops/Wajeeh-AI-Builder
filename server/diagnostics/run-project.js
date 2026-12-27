@@ -17,7 +17,7 @@ const EXCLUDED_NAMES = new Set([
 ]);
 const EXCLUDED_DIRS = new Set([".git", "node_modules", ".next", ".turbo", "coverage"]);
 
-const SECRET_MATERIAL = /(?:sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/;
+const SECRET_MATERIAL = /(?:sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|https?:\/\/[^\/\s:@]+:[^\/\s@]+@|(?:api[_-]?key|access[_-]?token|secret|password)\s*[:=]\s*"[^"]{12,}")/i;
 
 function safeRelativePath(value) {
   if (typeof value !== "string" || !value || value.length > 240 ||
@@ -99,13 +99,21 @@ function runDocker(args, { spawnImpl = spawn, timeoutMs, maxLogBytes = MAX_LOG_B
 }
 
 function validateProjectFiles(files) {
-  if (!Array.isArray(files) || files.length > MAX_FILES) {
-    throw Object.assign(new Error(`Projects are limited to ${MAX_FILES} files per sandbox run.`), { status: 400, code: "PROJECT_RUN_FILE_LIMIT" });
+  if (!Array.isArray(files)) {
+    throw Object.assign(new Error("Project files must be an array."), { status: 400, code: "PROJECT_RUN_INVALID_FILES" });
+  }
+  const sourceFiles = files.filter((file) => file && file.kind !== "folder" && typeof file.path === "string");
+  if (sourceFiles.length > MAX_FILES) {
+    throw Object.assign(new Error(\`Projects are limited to \${MAX_FILES} files per sandbox run.\`), { status: 400, code: "PROJECT_RUN_FILE_LIMIT" });
   }
   const included = [];
+  const seenPaths = new Set();
   let totalBytes = 0;
-  for (const file of files) {
-    if (!file || file.kind === "folder" || typeof file.path !== "string") continue;
+  for (const file of sourceFiles) {
+    if (seenPaths.has(file.path)) {
+      throw Object.assign(new Error(\`Project contains duplicate file path: \${file.path}\`), { status: 400, code: "PROJECT_RUN_DUPLICATE_PATH" });
+    }
+    seenPaths.add(file.path);
     if (!safeRelativePath(file.path)) continue;
     if (typeof file.content !== "string" || file.content.includes("\0") || SECRET_MATERIAL.test(file.content)) continue;
     const bytes = Buffer.byteLength(file.content, "utf8");

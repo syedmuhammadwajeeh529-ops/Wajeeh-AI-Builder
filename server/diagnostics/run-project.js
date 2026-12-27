@@ -67,7 +67,7 @@ function dockerBaseArgs(containerName, image) {
     image, "sh", "-lc", "sleep 420",
   ];
 }
-function runDocker(args, { spawnImpl = spawn, timeoutMs, maxLogBytes = MAX_LOG_BYTES } = {}) {
+function runDocker(args, { spawnImpl = spawn, timeoutMs, maxLogBytes = MAX_LOG_BYTES, containerName } = {}) {
   return new Promise((resolve, reject) => {
     let child;
     let output = "";
@@ -92,7 +92,7 @@ function runDocker(args, { spawnImpl = spawn, timeoutMs, maxLogBytes = MAX_LOG_B
           const killer = spawnImpl("docker", ["kill", containerName], { stdio: "ignore", windowsHide: true });
           killer?.once("error", () => undefined);
         } catch (error) {
-          append(`Could not stop timed-out sandbox container: ${error.message}\\n`);
+          append(`Could not stop timed-out sandbox container: ${error.message}\n`);
         }
       }
       child?.kill("SIGKILL");
@@ -219,7 +219,7 @@ export async function runProjectBuildTests(projectFiles, options = {}) {
       "npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund",
       "--fetch-retries=1", "--fetch-timeout=30000",
     ], { ...options, timeoutMs: options.installTimeoutMs || INSTALL_TIMEOUT_MS, containerName });
-    logs += "[Install dependencies]\\n" + install.output;
+    logs += "[Install dependencies]\n" + install.output;
     stages.push({ name: "install", status: install.timedOut ? "timed_out" : install.code === 0 ? "passed" : "failed" });
     if (install.timedOut) {
       throw Object.assign(new Error("Dependency installation exceeded the 2-minute time limit."), { status: 408, code: "PROJECT_RUN_TIMEOUT", logs, stages });
@@ -253,7 +253,7 @@ export async function runProjectBuildTests(projectFiles, options = {}) {
         maxLogBytes: Math.max(1024, MAX_LOG_BYTES - Buffer.byteLength(logs, "utf8")),
         containerName,
       });
-      logs += `\\n[${checkName === "build" ? "Build" : "Tests"}]\\n` + check.output;
+      logs += `\n[${checkName === "build" ? "Build" : "Tests"}]\n` + check.output;
       const status = check.timedOut ? "timed_out" : check.code === 0 ? "passed" : "failed";
       stages.push({ name: checkName, status });
       if (check.timedOut) {

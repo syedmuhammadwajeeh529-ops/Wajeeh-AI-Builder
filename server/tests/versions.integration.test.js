@@ -31,10 +31,10 @@ test("project snapshots restore files and preserve a backup", async (t) => {
     "INSERT INTO app_records (id, entity, owner_id, project_id, data) VALUES (?, 'ProjectFile', ?, ?, CAST(? AS JSON))",
     [file, owner, project, JSON.stringify({ project_id: project, path: "index.html", content: "first" })],
   );
-  const call = async (action, versionId, who = owner) => {
+  const call = async (action, versionId, who = owner, compareVersionId) => {
     const response = await fetch(`http://127.0.0.1:${server.address().port}/versions`, {
       method: "POST", headers: { "content-type": "application/json", "x-test-owner": who },
-      body: JSON.stringify({ action, projectId: project, versionId }),
+      body: JSON.stringify({ action, projectId: project, versionId, compareVersionId }),
     });
     return { status: response.status, body: await response.json() };
   };
@@ -46,11 +46,25 @@ test("project snapshots restore files and preserve a backup", async (t) => {
   await pool.execute("UPDATE app_records SET data = CAST(? AS JSON) WHERE entity = 'ProjectFile' AND id = ?", [
     JSON.stringify({ project_id: project, path: "index.html", content: "second" }), file,
   ]);
+  const addedFile = randomUUID();
+  await pool.execute(
+    "INSERT INTO app_records (id, entity, owner_id, project_id, data) VALUES (?, 'ProjectFile', ?, ?, CAST(? AS JSON))",
+    [addedFile, owner, project, JSON.stringify({ project_id: project, path: "new.js", content: "export const added = true;" })],
+  );
+  const second = await call("snapshot");
+  assert.equal(second.body.version_number, 2);
+  const comparison = await call("compare", second.body.id, owner, first.body.id);
+  assert.equal(comparison.status, 200);
+  assert.equal(comparison.body.files.find((item) => item.path === "index.html").content, "second");
+  assert.equal(comparison.body.compareFiles.find((item) => item.path === "index.html").content, "first");
+  assert.equal(comparison.body.files.some((item) => item.path === "new.js"), true);
+  assert.equal((await call("compare", second.body.id, randomUUID(), first.body.id)).status, 404);
   const restored = await call("restore", first.body.id);
   assert.equal(restored.status, 200);
-  assert.equal(restored.body.backupVersion, 2);
+  assert.equal(restored.body.backupVersion, 3);
   const [rows] = await pool.execute("SELECT data FROM app_records WHERE entity = 'ProjectFile' AND project_id = ? AND owner_id = ?", [project, owner]);
-  assert.equal(rows[0].data.content, "first");
+  assert.equal(rows.find((row) => row.data.path === "index.html").data.content, "first");
+  assert.equal(rows.some((row) => row.data.path === "new.js"), false);
   const [backups] = await pool.execute("SELECT files FROM project_version_snapshots WHERE project_id = ? AND owner_id = ? AND version_id <> ?", [project, owner, first.body.id]);
   assert.equal(backups[0].files[0].content, "second");
 });

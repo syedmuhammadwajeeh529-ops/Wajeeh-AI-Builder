@@ -30,6 +30,7 @@ export function runCommand(command, args, { timeoutMs = DEFAULT_STEP_TIMEOUT_MS,
     let timedOut = false;
     let settled = false;
     let child;
+    let timer = null;
     const finish = (result) => {
       if (settled) return;
       settled = true;
@@ -52,7 +53,7 @@ export function runCommand(command, args, { timeoutMs = DEFAULT_STEP_TIMEOUT_MS,
     child.stderr.on("data", (chunk) => { stderr = appendBounded(stderr, chunk, maxLogBytes); });
     child.on("error", (error) => finish({ exitCode: -1, error: error.message }));
     child.on("close", (code, signal) => finish({ exitCode: Number.isInteger(code) ? code : -1, signal }));
-    const timer = setTimeout(() => {
+    timer = setTimeout(() => {
       timedOut = true;
       child.kill("SIGKILL");
     }, timeoutMs);
@@ -115,7 +116,9 @@ function isSafeRelativePath(filePath) {
   const value = String(filePath || "");
   if (!value || value.length > 240 || value.startsWith("/") ||
       /^[A-Za-z]:/.test(value) || value.includes("\\") || value.includes("\0")) return false;
-  return value.split("/").every((part) => part && part !== "." && part !== "..");
+  const parts = value.split("/");
+  if ([".git", "node_modules", "dist", "build", "coverage"].includes(parts[0])) return false;
+  return parts.every((part) => part && part !== "." && part !== "..");
 }
 
 function isSensitiveFile(filePath, content) {

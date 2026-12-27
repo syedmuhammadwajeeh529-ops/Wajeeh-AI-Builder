@@ -20,7 +20,7 @@ const EXCLUDED_NAMES = new Set([
 ]);
 const EXCLUDED_DIRS = new Set([".git", "node_modules", ".next", ".turbo", "coverage"]);
 
-const SECRET_MATERIAL = /(?:sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|https?:\/\/[^\/\s:@]+:[^\/\s@]+@|(?:api[_-]?key|access[_-]?token|secret|password)\s*[:=]\s*"[^"]{12,}")/i;
+const SECRET_MATERIAL = /(?:sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|https?:\/\/[^/\s:@]+:[^/\s@]+@|(?:api[_-]?key|access[_-]?token|secret|password)\s*[:=]\s*"[^"]{12,}")/i;
 
 function safeRelativePath(value) {
   if (typeof value !== "string" || !value || value.length > 240 ||

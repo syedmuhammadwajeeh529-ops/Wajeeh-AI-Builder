@@ -247,3 +247,28 @@ test("uses an authenticated user's provider key when no deployment key is config
     else process.env.OPENAI_API_KEY = originalKey;
   }
 });
+
+
+test("propagates user cancellation to the active provider request without retrying", async () => {
+  const originalFetch = globalThis.fetch;
+  const controller = new AbortController();
+  globalThis.fetch = async (_url, options) => new Promise((_resolve, reject) => {
+    options.signal.addEventListener("abort", () => {
+      reject(Object.assign(new Error("request aborted"), { name: "AbortError" }));
+    }, { once: true });
+  });
+  try {
+    const pending = runCompletion({
+      providerKey: "openai",
+      model: "gpt-4.1-mini",
+      prompt: "This request will be cancelled.",
+      responseFormat: "text",
+      userProviderCredentials: { openai: "sk-user-private-key-123" },
+      signal: controller.signal,
+    });
+    controller.abort();
+    await assert.rejects(pending, { code: "AI_GENERATION_CANCELLED" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

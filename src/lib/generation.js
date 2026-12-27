@@ -9,6 +9,14 @@ import { loadProjectFiles } from "@/lib/projectData";
 
 const BATCH_SIZE = 3;
 
+function throwIfGenerationCancelled(signal, shouldPause = () => false) {
+  if (!signal?.aborted && !shouldPause()) return;
+  const error = new Error("Generation was paused by the user.");
+  error.name = "AbortError";
+  error.code = "AI_GENERATION_CANCELLED";
+  throw error;
+}
+
 export function chunk(items, size) {
   const batches = [];
   for (let i = 0; i < items.length; i += size) batches.push(items.slice(i, i + size));
@@ -19,7 +27,7 @@ export function chunk(items, size) {
  * Runs the generation workflow: plan the architecture, then write the files in
  * batches so a large project never depends on one huge model response.
  */
-export async function generateProjectContent({ project, plan, providerKey, model, baseUrl, usageKey, checkpoint = false, onProgress = () => {} }) {
+export async function generateProjectContent({ project, plan, providerKey, model, baseUrl, usageKey, jobId, signal, shouldPause = () => false, checkpoint = false, onProgress = () => {} }) {
   const stack = stackBrief(project);
   if (!plan?.files?.length) throw new Error("An approved file plan is required before generation.");
 
@@ -36,6 +44,7 @@ export async function generateProjectContent({ project, plan, providerKey, model
   const allPaths = plan.files.map((file) => file.path);
 
   for (let index = 0; index < batches.length; index += 1) {
+    throwIfGenerationCancelled(signal, shouldPause);
     const batch = batches[index];
     onProgress({
       phase: "files",
@@ -47,6 +56,7 @@ export async function generateProjectContent({ project, plan, providerKey, model
     let remaining = batch;
 
     for (let attempt = 1; attempt <= 3 && remaining.length; attempt += 1) {
+      throwIfGenerationCancelled(signal, shouldPause);
       const result = await generateFileBatch({
         data: {
           projectName: plan.project_name || project.name,
@@ -58,8 +68,11 @@ export async function generateProjectContent({ project, plan, providerKey, model
           model,
           baseUrl,
           usageKey,
+          jobId,
         },
+        signal,
       });
+      throwIfGenerationCancelled(signal);
 
       for (const file of result.files ?? []) {
         if (remaining.some((planned) => planned.path === file.path) && typeof file.content === "string" && file.content.trim()) {
@@ -111,6 +124,7 @@ export async function generateProjectContent({ project, plan, providerKey, model
     });
   }
 
+  throwIfGenerationCancelled(signal, shouldPause);
   const byPath = new Map(generated.map((file) => [file.path, file.content]));
   const missing = plan.files.filter((file) => !byPath.has(file.path) || !byPath.get(file.path)?.trim());
   if (missing.length) {
@@ -125,7 +139,7 @@ export async function generateProjectContent({ project, plan, providerKey, model
   return { plan, files };
 }
 
-export async function persistGeneration({ project, plan, files, providerKey, model, durationMs, startedAt, usageKey, checkpoint = false }) {
+export async function persistGeneration({ project, plan, files, providerKey, model, durationMs, startedAt, usageKey, signal, shouldPause = () => false, checkpoint = false }) {
   if (!checkpoint) {
   await appData.entities.ProjectFile.deleteMany({ project_id: project.id });
   await appData.entities.ProjectFile.bulkCreate(
@@ -142,6 +156,7 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
 
   }
 
+  throwIfGenerationCancelled(signal, shouldPause);
   const tags = (plan.tech_tags?.length ? plan.tech_tags : project.tech_tags) ?? [];
   const updated = await appData.entities.Project.update(project.id, {
     name: project.name,
@@ -159,6 +174,7 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
     last_generated_at: new Date().toISOString(),
   });
 
+  throwIfGenerationCancelled(signal, shouldPause);
   await recordVersion(updated, {
     label: "Initial generation",
     summary: plan.architecture?.slice(0, 500) ?? "",
@@ -166,6 +182,7 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
     source: "generation",
   });
 
+  throwIfGenerationCancelled(signal, shouldPause);
   await appData.entities.GenerationHistory.create({
     project_id: project.id,
     project_name: project.name,
@@ -185,6 +202,10 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
     await appData.entities.Project.update(project.id, { generation_checkpoint: null });
   }
   return updated;
+}
+
+export async function recordGenerationCancellation({ project }) {
+  await appData.entities.Project.update(project.id, { status: "paused" });
 }
 
 export async function recordGenerationFailure({ project, providerKey, model, durationMs, error }) {

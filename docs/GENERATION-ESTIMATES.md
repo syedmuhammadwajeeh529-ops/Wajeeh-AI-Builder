@@ -1,6 +1,6 @@
 # Generation estimates
 
-The plan review shows a heuristic estimate for the planned file generation, not a provider invoice. The estimate assumes three files per batch, 1,200 input tokens per batch plus one token per four architecture characters, and 800 output tokens per file. Planning and all file batches share one usage session. The estimate is not a fixed charge: actual token counts are metered for every provider completion, including retries, and converted using the configured model's published standard rate card. This is a token-based estimate of provider cost, not a read of the provider's invoice.
+The Plan review and Auto generation progress show a heuristic estimate for planned file generation, not a provider invoice. The estimate assumes three files per batch, 1,200 input tokens per batch plus one token per four architecture characters, and 800 output tokens per file. Planning and all file batches share one usage session. The estimate is not a fixed charge: actual token counts are metered for every provider completion, including retries, and converted using the configured model's published standard rate card. This is a token-based estimate of provider cost, not a read of the provider's invoice.
 
 ## Message-credit conversion
 
@@ -9,6 +9,11 @@ The initial conversion is **1 message credit = USD $0.01 of modeled provider API
 The Free plan remains 125 monthly message credits and 25 daily message credits. Both balances are measured in fractional credits. Integration credits are separate and are not affected by this conversion.
 
 A task may start whenever both monthly and daily balances are above zero. Once started, the task and its internal file batches are allowed to finish. The complete actual cost is then recorded, even if it takes either balance below zero. New tasks are blocked while either balance is zero or negative, until its normal scheduled reset. There is no per-message credit cap.
+
+
+## Pause, checkpoint, and resume
+
+Generation writes completed file batches to the project as checkpoints. The user can pause while files are being generated; the server requests cancellation of active provider work, persists any completed batch, stops before the next batch, leaves the usage session intact, and marks the project as paused. Resuming creates a fresh job identifier and requests only planned files that are not already saved with nonempty content. The same usage session is reused, and the checkpoint remains available for up to seven days. The final save phase is not interruptible so project metadata, version history, and usage finalization are not left half-written.
 
 ## Provider token prices
 

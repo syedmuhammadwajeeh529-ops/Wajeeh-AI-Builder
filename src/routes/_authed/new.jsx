@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Cpu, Loader2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
@@ -9,8 +9,8 @@ import StackSelector, { presetSelection } from "@/components/new/StackSelector";
 import GenerationProgress from "@/components/new/GenerationProgress";
 import StackBadge from "@/components/Projects/StackBedge";
 import { APP_TYPES, DEPLOYMENT_OPTIONS, PRESET_BY_KEY } from "@/lib/stackPreset";
-import { generateProjectContent, persistGeneration, recordGenerationFailure } from "@/lib/generation";
-import { askProjectQuestions, planProject, approveGenerationPlan } from "@/lib/ai-fns";
+import { generateProjectContent, persistGeneration, recordGenerationFailure, recordGenerationCancellation } from "@/lib/generation";
+import { askProjectQuestions, planProject, approveGenerationPlan, cancelGenerationJob } from "@/lib/ai-fns";
 import { stackBrief } from "@/lib/stackPreset";
 import { getProvider } from "@/lib/ai/providers";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -64,6 +64,10 @@ function NewProjectPage() {
   const [error, setError] = useState("");
   const [createdId, setCreatedId] = useState(null);
   const [usageKey, setUsageKey] = useState("");
+  const [jobId, setJobId] = useState("");
+  const [canceling, setCanceling] = useState(false);
+  const generationAbortRef = useRef(null);
+  const pauseRequestedRef = useRef(false);
 
   useEffect(() => {
     const defaults = user?.defaults;
@@ -142,6 +146,11 @@ function NewProjectPage() {
     setGenerating(true);
     setProgress({ phase: "starting", message: "Starting your project generation…", percent: 2, plan: approvedPlan });
     const startedAt = Date.now();
+    const activeJobId = crypto.randomUUID();
+    const abortController = new AbortController();
+    generationAbortRef.current = abortController;
+    pauseRequestedRef.current = false;
+    setJobId(activeJobId);
     let project;
 
     try {
@@ -151,7 +160,7 @@ function NewProjectPage() {
       project = await appData.entities.Project.create(payload);
       setCreatedId(project.id);
       await appData.entities.Project.update(project.id, {
-        generation_checkpoint: { plan: approvedPlan, usageKey: approvedUsageKey, providerKey: "auto", startedAt },
+        generation_checkpoint: { plan: approvedPlan, usageKey: approvedUsageKey, providerKey: "auto", startedAt, jobId: activeJobId },
       });
 
       const { files } = await generateProjectContent({
@@ -160,10 +169,14 @@ function NewProjectPage() {
         providerKey: "auto",
         baseUrl: "",
         usageKey: approvedUsageKey,
+        jobId: activeJobId,
+        signal: abortController.signal,
+        shouldPause: () => pauseRequestedRef.current,
         checkpoint: true,
         onProgress: setProgress,
       });
 
+      setProgress({ phase: "saving", message: "Saving your completed project…", percent: 94, plan: approvedPlan });
       const finalProject = {
         ...project,
         name: form.name.trim() ? project.name : approvedPlan.project_name || project.name,
@@ -176,6 +189,8 @@ function NewProjectPage() {
         durationMs: Date.now() - startedAt,
         startedAt,
         usageKey: approvedUsageKey,
+        signal: abortController.signal,
+        shouldPause: () => pauseRequestedRef.current,
         checkpoint: true,
       });
 
@@ -183,6 +198,15 @@ function NewProjectPage() {
       toast.success(`Generated ${files.length} files in ${Math.round((Date.now() - startedAt) / 1000)}s`);
       navigate({ to: "/workspace/$projectId", params: { projectId: project.id } });
     } catch (generationError) {
+      const cancelled = abortController.signal.aborted || pauseRequestedRef.current ||
+        generationError?.code === "AI_GENERATION_CANCELLED" ||
+        generationError?.name === "AbortError";
+      if (project && cancelled) {
+        await recordGenerationCancellation({ project }).catch(() => {});
+        toast.message("Generation paused. Your saved files are ready to resume.");
+        navigate({ to: "/workspace/$projectId", params: { projectId: project.id } });
+        return;
+      }
       if (project) {
         await recordGenerationFailure({
           project,
@@ -193,7 +217,23 @@ function NewProjectPage() {
       }
       setError(generationError?.message ?? "Generation failed. Try again.");
     } finally {
+      generationAbortRef.current = null;
+      setJobId("");
+      setCanceling(false);
       setGenerating(false);
+    }
+  };
+
+  const handleCancelGeneration = async () => {
+    if (!jobId || !generationAbortRef.current || canceling) return;
+    setCanceling(true);
+    try {
+      const result = await cancelGenerationJob({ data: { jobId } });
+      pauseRequestedRef.current = true;
+      if (result.active) generationAbortRef.current.abort();
+    } catch (cancelError) {
+      setCanceling(false);
+      toast.error(cancelError?.message ?? "Could not pause generation. It is still running.");
     }
   };
 
@@ -246,6 +286,7 @@ function NewProjectPage() {
         throw new Error("The AI did not return a usable file plan. Please refine your description and try again.");
       }
       if (!result.usageKey) throw new Error("The server did not issue a generation session. Please try again.");
+      setEstimate(result.estimate ?? null);
       await startGeneration(result.plan, result.usageKey, true);
     } catch (planningError) {
       setError(planningError?.message ?? "Planning failed. Please try again.");
@@ -500,7 +541,7 @@ function NewProjectPage() {
             </p>
           </div>
 
-          {generating && <GenerationProgress progress={progress} error={error} />}
+          {generating && <GenerationProgress progress={progress} error={error} onCancel={createdId && progress?.phase === "files" ? handleCancelGeneration : undefined} canceling={canceling} estimate={estimate} />}
 
           {!generating && (
             <div className="rounded-lg border border-border bg-card p-4">

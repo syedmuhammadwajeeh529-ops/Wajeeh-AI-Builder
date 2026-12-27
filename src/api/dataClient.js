@@ -50,6 +50,7 @@ export async function uploadProjectFile(file, projectId) {
     headers: {
       "Content-Type": "application/octet-stream",
       "X-File-Name": encodeURIComponent(file.name),
+      "X-File-Mime-Type": file.type || "application/octet-stream",
     },
     body: file,
   });

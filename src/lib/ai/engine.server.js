@@ -217,11 +217,12 @@ export async function runCompletion({
   schema,
   onUsage,
   userProviderCredentials = {},
+  providerAllowlist,
   signal,
 }) {
   const format = resolveResponseFormat(responseFormat);
   const credentials = userProviderCredentials && typeof userProviderCredentials === "object" ? userProviderCredentials : {};
-  const candidates = selectProviders(providerKey, model, process.env, Object.keys(credentials));
+  const candidates = selectProviders(providerKey, model, process.env, Object.keys(credentials), providerAllowlist);
   let lastError;
   for (const provider of candidates) {
     let result;

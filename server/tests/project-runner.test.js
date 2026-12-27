@@ -43,6 +43,11 @@ test("sandbox paths reject traversal and credential files are excluded", () => {
   ]);
   assert.equal(validated.files.some((file) => file.path === ".env"), false);
   assert.equal(validated.files.some((file) => file.path === "src/credential.js"), false);
+  assert.equal(validateProjectFiles([...fixture, ...Array.from({ length: 310 }, (_, index) => ({ path: `folder-${index}`, kind: "folder" }))]).files.length, 3);
+  assert.throws(
+    () => validateProjectFiles([...fixture, { path: "src/main.js", content: "duplicate" }]),
+    (error) => error.code === "PROJECT_RUN_DUPLICATE_PATH",
+  );
 });
 
 test("sandbox requires a lockfile and at least one supported check", () => {

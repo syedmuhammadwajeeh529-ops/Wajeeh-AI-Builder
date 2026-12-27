@@ -279,6 +279,7 @@ function NewProjectPage() {
         throw new Error("The AI did not return a usable file plan. Please refine your description and try again.");
       }
       if (!result.usageKey) throw new Error("The server did not issue a generation session. Please try again.");
+      setEstimate(result.estimate ?? null);
       await startGeneration(result.plan, result.usageKey, true);
     } catch (planningError) {
       setError(planningError?.message ?? "Planning failed. Please try again.");

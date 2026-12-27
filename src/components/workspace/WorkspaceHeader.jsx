@@ -1,20 +1,23 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Download, FileCode2, GitBranch, Loader2 } from "lucide-react";
+import { Activity, ArrowLeft, Download, FileCode2, GitBranch, Loader2 } from "lucide-react";
 import StackBadge from "@/components/Projects/StackBedge";
 import VersionHistoryDialog from "@/components/workspace/VersionHistoryDialog";
+import DiagnosticsDialog from "@/components/workspace/DiagnosticsDialog";
 import { formatDate } from "@/lib/format";
 
 const STATUS = {
   generated: { label: "generated", cls: "border-success/30 bg-success/10 text-success" },
   generating: { label: "generating", cls: "border-primary/30 bg-primary/10 text-primary" },
   failed: { label: "failed", cls: "border-destructive/40 bg-destructive/10 text-destructive" },
+  paused: { label: "paused", cls: "border-amber-500/30 bg-amber-500/5 text-amber-600 dark:text-amber-400" },
   draft: { label: "draft", cls: "border-border bg-secondary text-muted-foreground" },
 };
 
-export default function WorkspaceHeader({ project, onExport, exporting, fileCount, exportUsage }) {
+export default function WorkspaceHeader({ project, onExport, exporting, fileCount, exportUsage, onOpenFile }) {
   const status = STATUS[project?.status] ?? STATUS.draft;
   const [versionsOpen, setVersionsOpen] = useState(false);
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card/40 px-3 py-2">
@@ -57,6 +60,14 @@ export default function WorkspaceHeader({ project, onExport, exporting, fileCoun
         </div>
         <button
           type="button"
+          onClick={() => setDiagnosticsOpen(true)}
+          disabled={!fileCount}
+          className="inline-flex h-8 items-center gap-1.5 rounded border border-border px-2.5 text-[12px] text-muted-foreground hover:text-foreground disabled:opacity-50"
+        >
+          <Activity className="h-3.5 w-3.5" /> Diagnostics
+        </button>
+        <button
+          type="button"
           onClick={onExport}
           disabled={exporting || !fileCount || exportUsage?.remaining === 0}
           className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-2.5 text-[12px] font-medium text-primary-foreground disabled:opacity-50"
@@ -72,6 +83,7 @@ export default function WorkspaceHeader({ project, onExport, exporting, fileCoun
       </div>
 
       <VersionHistoryDialog project={project} open={versionsOpen} onOpenChange={setVersionsOpen} />
+      <DiagnosticsDialog project={project} open={diagnosticsOpen} onOpenChange={setDiagnosticsOpen} onOpenFile={onOpenFile} />
     </div>
   );
 }

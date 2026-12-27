@@ -17,6 +17,7 @@ Confirmed from the current `main` source and migrations:
 - Distinct audio notifications for generation completion and AI attention requests, with a saved on/off preference and browser-gesture audio unlocking.
 - A server-side AI engine with OpenAI-compatible adapters for Google Gemini, OpenRouter, and OpenAI; Gemini is the default, optional providers are enabled by server-side environment keys, and automatic routing can fail over across configured providers.
 - Basic project dashboard and generation history.
+- An owner-scoped, read-only project diagnostics center with JSON validation, JavaScript/plain-TypeScript syntax checks, local-import resolution, manifest/setup checks, unsafe-path detection, and editor navigation; it does not execute generated code.
 - A database foundation for plans, subscriptions, monthly message/integration credit periods, a credit ledger, and daily message limits (`migrations/0005_credit_system.sql`).
 
 ## Base44-style capabilities worth building
@@ -30,7 +31,7 @@ Confirmed from the current `main` source and migrations:
 | Multiple AI providers and model choice | Gemini, OpenRouter, and OpenAI adapters; provider model allowlists; server-side credentials; connection tests; and retryable automatic failover are implemented | P1 | Add encrypted per-user provider secrets and expand model capability metadata/catalogs. |
 | File uploads and durable asset storage | Private project-scoped uploads are stored in MySQL; every workspace message accepts multiple attachments with no per-message count cap. Text/code formats are added to AI context; other binary formats remain downloadable. | P1 | Move large-scale assets to private object storage when configured; add format-specific document/image extraction and account storage visibility. |
 | Version history and restore | Snapshot preview, file-level added/modified/deleted comparison, line-level text diffs, and backup-protected restore are implemented | Complete | Keep ownership checks on every snapshot operation and handle binary files without rendering them as text. |
-| Testing, logs, and AI-assisted repair | No complete generated-app test/diagnostics center was confirmed | P1 | Add build/test results, runtime logs, error grouping, and repair proposals. |
+| Testing, logs, and AI-assisted repair | A safe static diagnostics center is implemented; generated-app build/test execution, runtime logs, and AI repair are not yet implemented | P1 | Add isolated build/test execution, runtime logs, error grouping, and repair proposals. |
 | Deployments, hosting, and custom domains | No complete publish/deploy service was confirmed | P1 | Add deployment targets and environment-variable management without locking generated apps to Wajeeh. |
 | Connectors and third-party integrations | No general OAuth connector manager was confirmed | P2 | Add secure OAuth/API connections and reusable integration actions. |
 | Workflow automation and schedules | No workflow engine was confirmed | P2 | Add event, schedule, webhook, and manual triggers with execution history. |
@@ -73,7 +74,8 @@ These are product requirements, not cosmetic extras:
 - [x] Save project file checkpoints and resume only missing/incomplete planned files using the existing usage session.
 - [x] Add explicit generation pause/cancel controls that request active-provider abort, preserve completed batches and checkpoints, stop at safe batch boundaries, and allow resume with a fresh job ID.
 - [x] Add version diff/restore with per-file change status, line-level text diffs, owner-scoped comparison, and backup-protected restoration.
-- [ ] Add a generated-project test/diagnostics center.
+- [x] Add a safe static diagnostics center for JSON, JavaScript/plain-TypeScript syntax, relative imports, project manifests, file paths, and setup warnings, with owner-scoped API access and workspace editor navigation.
+- [ ] Add isolated generated-app build/test execution, runtime logs, error grouping, and AI-assisted repair proposals.
 
 ### P2: Production app lifecycle
 - Add private asset storage and secure file uploads.
@@ -103,7 +105,7 @@ These are product requirements, not cosmetic extras:
 - [x] Commit password changes, token consumption, and session revocation in one transaction.
 - [x] Add MySQL-backed concurrency, expiry, and exhausted-attempt tests for token consumption.
 
-Remaining security work includes TOTP MFA, account/device management, encrypted user-managed provider secrets, and broader operational controls.
+Remaining security work includes TOTP MFA, account/device management, and broader operational controls.
 
 ## User-requested generation and notification features
 

@@ -405,7 +405,7 @@ function WorkspacePage() {
 
   return (
     <div className="flex h-[calc(100vh-4rem-3.5rem)] flex-col overflow-hidden lg:h-[calc(100vh-4rem)]">
-      <WorkspaceHeader project={project} onExport={handleExport} exporting={exporting} fileCount={fileCount} exportUsage={exportUsage} />
+      <WorkspaceHeader project={project} onExport={handleExport} exporting={exporting} fileCount={fileCount} exportUsage={exportUsage} onOpenFile={openFile} />
       <ResumeGeneration project={project} onComplete={async () => {
         setProject(await appData.entities.Project.get(projectId));
         await refreshFiles();

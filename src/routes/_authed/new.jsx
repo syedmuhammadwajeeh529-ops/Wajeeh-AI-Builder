@@ -77,9 +77,15 @@ function NewProjectPage() {
   }, [user?.defaults]);
 
   const patch = (values) => {
+    const discoveryChanged = [
+      "idea", "generationMode", "mode", "presetKey", "language",
+      "framework", "frontend", "backend", "database", "custom_stack", "app_type",
+    ].some((key) => Object.hasOwn(values, key));
     setPlan(null);
-    setQuestions(null);
-    setQuestionAnswers({});
+    if (discoveryChanged) {
+      setQuestions(null);
+      setQuestionAnswers({});
+    }
     setEstimate(null);
     setError("");
     setForm((previous) => ({ ...previous, ...values }));

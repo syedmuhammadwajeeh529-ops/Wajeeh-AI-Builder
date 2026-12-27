@@ -1,4 +1,23 @@
 // Planning heuristics, not provider invoices or billing guarantees.
+import { calculateTokenCostUsd, resolveTokenPricing } from "./pricing.js";
+
+function hasValidRates(rates) {
+  if (!rates ||
+      !Number.isFinite(Number(rates.input)) || Number(rates.input) < 0 ||
+      !Number.isFinite(Number(rates.output)) || Number(rates.output) < 0 ||
+      (rates.cachedInput !== undefined &&
+        (!Number.isFinite(Number(rates.cachedInput)) || Number(rates.cachedInput) < 0))) return false;
+  if (rates.longContext !== undefined) {
+    return Number.isSafeInteger(Number(rates.longContextThreshold)) &&
+      Number(rates.longContextThreshold) > 0 &&
+      Number.isFinite(Number(rates.longContext.input)) && Number(rates.longContext.input) >= 0 &&
+      Number.isFinite(Number(rates.longContext.output)) && Number(rates.longContext.output) >= 0 &&
+      (rates.longContext.cachedInput === undefined ||
+        (Number.isFinite(Number(rates.longContext.cachedInput)) && Number(rates.longContext.cachedInput) >= 0));
+  }
+  return true;
+}
+
 export function estimateGeneration({ files, architecture = "", rates = null }) {
   if (!Array.isArray(files) || !files.length) throw new Error("A non-empty file plan is required.");
   const batches = Math.ceil(files.length / 3);
@@ -11,35 +30,18 @@ export function estimateGeneration({ files, architecture = "", rates = null }) {
     estimatedOutputTokens: outputTokens,
     estimatedTotalTokens: inputTokens + outputTokens,
     estimatedMessageCredits: null,
-    estimatedCostUsd: rates && Number.isFinite(rates.input) && rates.input >= 0 && Number.isFinite(rates.output) && rates.output >= 0
-      ? (inputTokens * rates.input + outputTokens * rates.output) / 1_000_000 : null,
+    estimatedCostUsd: hasValidRates(rates) ? calculateTokenCostUsd(rates, inputTokens, outputTokens) : null,
     note: "Approximate generation only. Retries and provider pricing may change actual usage.",
   };
 }
 
-// Rates are operator-supplied USD per million tokens, keyed by provider and
-// model. Unknown or malformed pricing remains unavailable rather than zero.
-const DEFAULT_TOKEN_PRICING = {
-  gemini: {
-    "gemini-3.8-flash": [
-      { effectiveUntil: "2026-12-31", input: 0.75, output: 3.75 },
-      { effectiveFrom: "2027-01-01", input: 1.5, output: 7.5 },
-    ],
-  },
-};
-
 export function estimateWithPricing(plan, provider, model, env = process.env) {
   let rates = null;
   try {
-    const pricing = JSON.parse(env.AI_TOKEN_PRICING_JSON || "{}");
-    const configured = pricing?.[provider]?.[model] ?? DEFAULT_TOKEN_PRICING?.[provider]?.[model] ?? null;
-    const date = new Date().toISOString().slice(0, 10);
-    rates = Array.isArray(configured)
-      ? configured.find((entry) => (!entry.effectiveFrom || date >= entry.effectiveFrom) &&
-          (!entry.effectiveUntil || date <= entry.effectiveUntil)) ?? null
-      : configured;
+    rates = resolveTokenPricing(provider, model, env);
   } catch {
     // Invalid optional overrides do not replace the built-in provider schedule.
+    rates = resolveTokenPricing(provider, model, { ...env, AI_TOKEN_PRICING_JSON: "{}" });
   }
   const estimate = estimateGeneration({ ...plan, rates });
   const creditUsd = Number(env.MESSAGE_CREDIT_USD_VALUE || "0.01");

@@ -2,18 +2,27 @@ import { getProvider, PROVIDER_CATALOG } from "./providers.js";
 
 // Explicit selections are pinned. Automatic routing uses deployment credentials
 // and owner-scoped credentials in the operator's configured order.
-export function selectProviders(providerKey, model, env = process.env, userCredentialKeys = []) {
+export function selectProviders(providerKey, model, env = process.env, userCredentialKeys = [], providerAllowlist) {
   if (providerKey && providerKey !== "auto") {
     const provider = getProvider(providerKey);
     if (model && !provider.models.includes(model)) throw new Error("Unsupported model for this provider.");
+    if (providerAllowlist && !providerAllowlist.includes(provider.key)) {
+      throw Object.assign(new Error("Token pricing is not configured for this provider/model."), { code: "AI_TOKEN_PRICING_UNAVAILABLE" });
+    }
     return [provider];
   }
   if (model) throw new Error("Select a provider when specifying a model.");
   const keys = (env.AI_PROVIDER_ORDER || "gemini,openrouter,openai")
     .split(",").map((key) => key.trim()).filter(Boolean);
   const candidates = [...new Set(keys)].map((key) => getProvider(key))
-    .filter((provider) => !provider.requiresKey || Boolean(env[provider.apiKeyEnv]?.trim()) || userCredentialKeys.includes(provider.key));
-  if (!candidates.length) throw new Error("No AI provider is configured.");
+    .filter((provider) => !provider.requiresKey || Boolean(env[provider.apiKeyEnv]?.trim()) || userCredentialKeys.includes(provider.key))
+    .filter((provider) => !providerAllowlist || providerAllowlist.includes(provider.key));
+  if (!candidates.length) {
+    if (providerAllowlist) {
+      throw Object.assign(new Error("No configured AI provider has token pricing configured for the selected model."), { code: "AI_TOKEN_PRICING_UNAVAILABLE" });
+    }
+    throw new Error("No AI provider is configured.");
+  }
   return candidates;
 }
 

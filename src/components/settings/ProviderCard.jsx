@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { appData } from "@/api/appData";
 import { testProvider } from "@/lib/ai-fns";
 import { deleteProviderCredential, saveProviderCredential } from "@/api/providerCredentials";
-import { CATEGORY_LABELS, getProvider } from "@/lib/ai/providers";
+import { CATEGORY_LABELS, getModelMetadata, getProvider } from "@/lib/ai/providers";
 import { cn } from "@/lib/utils";
 
 const STATUS_STYLES = {
@@ -15,7 +15,7 @@ const STATUS_STYLES = {
 
 export default function ProviderCard({ config, credential, storageAvailable, isDefault, onSetDefault, onSaved, onCredentialSaved }) {
   const provider = getProvider(config.provider_key);
-  const [model, setModel] = useState(config.model ?? "");
+  const [model, setModel] = useState(config.model || provider.defaultModel || "");
   const [baseUrl, setBaseUrl] = useState(config.base_url ?? "");
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -23,6 +23,7 @@ export default function ProviderCard({ config, credential, storageAvailable, isD
   const [apiKey, setApiKey] = useState("");
   const [savingCredential, setSavingCredential] = useState(false);
   const [removingCredential, setRemovingCredential] = useState(false);
+  const modelMetadata = getModelMetadata(config.provider_key, model || provider.defaultModel);
 
   const save = async () => {
     setSaving(true);
@@ -118,12 +119,15 @@ export default function ProviderCard({ config, credential, storageAvailable, isD
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
         <label className="block">
           <span className="font-mono text-[10px] text-muted-foreground">model</span>
-          <input
+          <select
             value={model}
             onChange={(event) => setModel(event.target.value)}
-            placeholder={provider.defaultModel || "model id"}
-            className="mt-1 h-8 w-full rounded border border-border bg-background/60 px-2 font-mono text-[11.5px] text-foreground placeholder:text-muted-foreground/60 focus:border-primary/50 focus:outline-none"
-          />
+            className="mt-1 h-8 w-full rounded border border-border bg-background/60 px-2 text-[11.5px] text-foreground focus:border-primary/50 focus:outline-none"
+          >
+            {provider.models.map((option) => (
+              <option key={option} value={option}>{getModelMetadata(config.provider_key, option).label} · {option}</option>
+            ))}
+          </select>
         </label>
         <label className="block">
           <span className="font-mono text-[10px] text-muted-foreground">base URL</span>
@@ -137,23 +141,20 @@ export default function ProviderCard({ config, credential, storageAvailable, isD
         </label>
       </div>
 
-      {provider.models?.length ? (
-        <div className="mt-2 flex flex-wrap gap-1">
-          {provider.models.map((option) => (
-            <button
-              key={option}
-              type="button"
-              onClick={() => setModel(option)}
-              className={cn(
-                "rounded border px-1.5 py-0.5 font-mono text-[10px]",
-                model === option ? "border-primary/40 bg-primary/10 text-primary" : "border-border text-muted-foreground",
-              )}
-            >
-              {option}
-            </button>
-          ))}
+      <div className="mt-2 rounded border border-border bg-background/50 px-2.5 py-2">
+        <p className="text-[10.5px] leading-4 text-muted-foreground">{modelMetadata.description}</p>
+        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[9px] text-muted-foreground">
+          <span>{modelMetadata.contextWindow ? `${(modelMetadata.contextWindow / 1_000_000).toFixed(2)}M context` : "dynamic context"}</span>
+          <span>{modelMetadata.maxOutputTokens ? `${modelMetadata.maxOutputTokens.toLocaleString()} max output/request` : "dynamic output limit"}</span>
+          <span>{modelMetadata.supportsStructuredOutputs ? "structured output" : "no structured output"}</span>
+          {modelMetadata.defaultReasoningEffort && <span>reasoning: {modelMetadata.defaultReasoningEffort}</span>}
+          {modelMetadata.accessLabel && <span>{modelMetadata.accessLabel}</span>}
+          {!modelMetadata.pricing && <span className="text-amber-600 dark:text-amber-400">server pricing override required</span>}
         </div>
-      ) : null}
+        <p className="mt-1 text-[9px] leading-4 text-muted-foreground">
+          Model input: {modelMetadata.inputModalities.join(", ")}. Builder currently sends: {modelMetadata.builderInputModalities.join(", ")}.
+        </p>
+      </div>
 
       {provider.requiresKey && (
         <div className="mt-3 space-y-2 rounded border border-border bg-background/50 p-2.5">

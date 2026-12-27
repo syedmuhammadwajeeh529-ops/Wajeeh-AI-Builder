@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getDatabasePool } from "../db.js";
+import { calculateTokenCostUsd, resolveTokenPricing } from "../../src/lib/ai/pricing.js";
 
 const GENERATION_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_FILE_ATTEMPTS = 6;
@@ -227,39 +228,21 @@ export async function consumeMessageCredit(userId, idempotencyKey, metadata = {}
   }
 }
 
-const DEFAULT_TOKEN_PRICING = {
-  gemini: {
-    "gemini-3.8-flash": [
-      { effectiveUntil: "2026-12-31", input: 0.75, cachedInput: 0.075, output: 3.75 },
-      { effectiveFrom: "2027-01-01", input: 1.5, cachedInput: 0.15, output: 7.5 },
-    ],
-  },
-};
-
 export function calculateMessageUsageCost({ providerKey, model, inputTokens, outputTokens, cachedInputTokens = 0 }, env = process.env, now = new Date()) {
-  let configured = {};
-  try { configured = JSON.parse(env.AI_TOKEN_PRICING_JSON || "{}"); }
-  catch { throw creditError("AI_TOKEN_PRICING_INVALID", "AI token pricing configuration is invalid.", 503); }
-  const candidate = configured?.[providerKey]?.[model] ?? DEFAULT_TOKEN_PRICING?.[providerKey]?.[model];
-  const date = now.toISOString().slice(0, 10);
-  const rates = Array.isArray(candidate)
-    ? candidate.find((entry) => (!entry.effectiveFrom || date >= entry.effectiveFrom) &&
-        (!entry.effectiveUntil || date <= entry.effectiveUntil))
-    : candidate;
-  if (!rates || !Number.isFinite(Number(rates.input)) || !Number.isFinite(Number(rates.output)) ||
-      Number(rates.input) < 0 || Number(rates.output) < 0 ||
-      (rates.cachedInput !== undefined && (!Number.isFinite(Number(rates.cachedInput)) || Number(rates.cachedInput) < 0))) {
+  let rates;
+  try {
+    rates = resolveTokenPricing(providerKey, model, env, now);
+  } catch (error) {
+    throw creditError(error.code || "AI_TOKEN_PRICING_INVALID", error.message, 503);
+  }
+  if (!rates) {
     throw creditError("AI_TOKEN_PRICING_UNAVAILABLE", `Token pricing is not configured for ${providerKey}/${model}. Configure AI_TOKEN_PRICING_JSON before using this model.`, 503);
   }
   const creditUsd = Number(env.MESSAGE_CREDIT_USD_VALUE || "0.01");
   if (!Number.isFinite(creditUsd) || creditUsd <= 0) {
     throw creditError("MESSAGE_CREDIT_VALUE_INVALID", "MESSAGE_CREDIT_USD_VALUE must be a positive USD amount.", 503);
   }
-  const cachedTokens = Math.min(inputTokens, Math.max(0, Number(cachedInputTokens) || 0));
-  const uncachedInputTokens = inputTokens - cachedTokens;
-  const costUsd = (uncachedInputTokens * Number(rates.input) +
-    cachedTokens * Number(rates.cachedInput ?? rates.input) +
-    outputTokens * Number(rates.output)) / 1_000_000;
+  const costUsd = calculateTokenCostUsd(rates, inputTokens, outputTokens, cachedInputTokens);
   return { costUsd, creditUsd, credits: Math.round((costUsd / creditUsd) * 10) / 10, rates };
 }
 

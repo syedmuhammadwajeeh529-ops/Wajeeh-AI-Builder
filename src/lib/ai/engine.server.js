@@ -1,6 +1,7 @@
 import { selectProviders, isRetryableProviderError } from "./routing.server.js";
 import { RESPONSE_FORMATS, finalizeResponse, resolveResponseFormat } from "./response.js";
 import { shouldRetryWithoutResponseFormat } from "./transport.js";
+import { getModelMetadata } from "./providers.js";
 
 // Provider credentials are read only by the Node.js server and are never
 // accepted from or returned to the browser.
@@ -63,9 +64,9 @@ async function safeText(response) {
 
 function buildChatBody({ provider, model, prompt, system, schema, responseFormat }) {
   const jsonMode = responseFormat === RESPONSE_FORMATS.JSON;
+  const modelMetadata = getModelMetadata(provider.key, model || provider.defaultModel);
   const body = {
     model: model || provider.defaultModel || "default",
-    temperature: 0.3,
     messages: [
       ...(system ? [{ role: "system", content: system }] : []),
       {
@@ -76,7 +77,11 @@ function buildChatBody({ provider, model, prompt, system, schema, responseFormat
       },
     ],
   };
-  if (jsonMode) body.response_format = { type: "json_object" };
+  if (modelMetadata.supportsTemperature !== false) body.temperature = 0.3;
+  if (modelMetadata.defaultReasoningEffort) body.reasoning_effort = modelMetadata.defaultReasoningEffort;
+  if (jsonMode && modelMetadata.supportsStructuredOutputs) {
+    body.response_format = { type: "json_object" };
+  }
   return body;
 }
 
@@ -142,7 +147,15 @@ async function readChatResponse(response, provider, requireUsage = false, signal
       : "";
   const usage = payload?.usage ?? payload?.usageMetadata ?? null;
   const inputTokens = Number(usage?.prompt_tokens ?? usage?.input_tokens ?? usage?.promptTokenCount);
-  const outputTokens = Number(usage?.completion_tokens ?? usage?.output_tokens ?? usage?.candidatesTokenCount);
+  const rawOutputTokens = Number(usage?.completion_tokens ?? usage?.output_tokens ?? usage?.candidatesTokenCount);
+  const reportedTotalTokens = Number(usage?.total_tokens ?? usage?.totalTokenCount);
+  const outputTokens = Number.isSafeInteger(reportedTotalTokens) &&
+    reportedTotalTokens > inputTokens + rawOutputTokens
+    ? rawOutputTokens + reportedTotalTokens - inputTokens - rawOutputTokens
+    : rawOutputTokens;
+  const totalTokens = Number.isSafeInteger(reportedTotalTokens) && reportedTotalTokens >= inputTokens + outputTokens
+    ? reportedTotalTokens
+    : inputTokens + outputTokens;
   const cachedInputTokens = Number(usage?.prompt_tokens_details?.cached_tokens ??
     usage?.input_tokens_details?.cached_tokens ?? usage?.cached_tokens ??
     usage?.cachedContentTokenCount ?? 0);
@@ -157,7 +170,7 @@ async function readChatResponse(response, provider, requireUsage = false, signal
   }
   return {
     text,
-    usage: validUsage ? { inputTokens, outputTokens, cachedInputTokens, totalTokens: inputTokens + outputTokens } : null,
+    usage: validUsage ? { inputTokens, outputTokens, cachedInputTokens, totalTokens } : null,
   };
 }
 
@@ -204,11 +217,12 @@ export async function runCompletion({
   schema,
   onUsage,
   userProviderCredentials = {},
+  providerAllowlist,
   signal,
 }) {
   const format = resolveResponseFormat(responseFormat);
   const credentials = userProviderCredentials && typeof userProviderCredentials === "object" ? userProviderCredentials : {};
-  const candidates = selectProviders(providerKey, model, process.env, Object.keys(credentials));
+  const candidates = selectProviders(providerKey, model, process.env, Object.keys(credentials), providerAllowlist);
   let lastError;
   for (const provider of candidates) {
     let result;

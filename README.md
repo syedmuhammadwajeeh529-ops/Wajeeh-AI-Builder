@@ -7,7 +7,7 @@ A multi-stack AI software builder. The application frontend uses React 19 and Vi
 - **Frontend:** React 19, TanStack Router, TanStack Query, Vite (client-rendered SPA).
 - **Backend:** Node.js and Express 5.
 - **Database:** MySQL 8 using the `mysql2` driver.
-- **AI providers:** Google Gemini 3.8 Flash, OpenRouter, and OpenAI through a shared OpenAI-compatible chat-completions adapter. Gemini is the default; optional providers are included in automatic routing only when their server-side API keys are configured. Provider calls and credentials stay on the Node.js server.
+- **AI providers:** Google Gemini, OpenAI, and OpenRouter through a shared OpenAI-compatible Chat Completions adapter. Gemini is the default; supported models include Gemini Helium, Gemini 4/3.x, and GPT-6/GPT-4.1 families. Automatic routing uses deployment keys or encrypted per-user keys, and only providers with configured token pricing are eligible for billable generation.
 
 No Cloudflare services, Workers, D1, or Wrangler are part of the architecture.
 
@@ -34,7 +34,7 @@ npm run db:migrate
 npm run dev
 ```
 
-In development, Vite serves the frontend and proxies `/api` requests to Express on port 3001. In production, Express serves the built React SPA and its API from the same origin. AI requests are sent to `/api/ai/*`; provider credentials remain exclusively in the Node.js server environment.
+In development, Vite serves the frontend and proxies `/api` requests to Express on port 3001. In production, Express serves the built React SPA and its API from the same origin. AI requests are sent to `/api/ai/*`; provider credentials are resolved only inside the Node.js server, and personal keys are encrypted at rest.
 
 ## Authentication email delivery
 
@@ -92,7 +92,7 @@ GitHub Actions runs these checks against MySQL 8.4. When the repository secret `
 ## Migration principles
 
 - Preserve existing user data and project functionality while replacing platform services.
-- Keep provider credentials server-side.
+- Keep provider credentials server-side; personal keys are encrypted before database writes and never returned by the API.
 - Use MySQL as the single source of truth for application records.
 - Do not claim a migration step is complete until its replacement is implemented and checked.
 - Generated project files must remain user-owned, viewable, copyable, and exportable without a source-code paywall.

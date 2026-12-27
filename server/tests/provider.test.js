@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { runCompletion } from "../../src/lib/ai/engine.server.js";
 
-test("routes AI completions through the single Gemini model with server-side credentials", async () => {
+test("routes AI completions through a supported Gemini catalog model with server-side credentials", async () => {
   const originalFetch = globalThis.fetch;
   const originalKey = process.env.GEMINI_API_KEY;
   let capturedUrl;
@@ -268,6 +268,99 @@ test("propagates user cancellation to the active provider request without retryi
     });
     controller.abort();
     await assert.rejects(pending, { code: "AI_GENERATION_CANCELLED" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("uses GPT-6 reasoning parameters and structured output without unsupported temperature", async () => {
+  const originalFetch = globalThis.fetch;
+  let requestBody;
+  globalThis.fetch = async (_url, options) => {
+    requestBody = JSON.parse(options.body);
+    return Response.json({
+      choices: [{ message: { content: '{"ok":true}' } }],
+      usage: { prompt_tokens: 20, completion_tokens: 8 },
+    });
+  };
+  try {
+    const result = await runCompletion({
+      providerKey: "openai",
+      model: "gpt-6.3-astra",
+      prompt: "Return JSON.",
+      responseFormat: "json",
+      schema: { type: "object", properties: { ok: { type: "boolean" } } },
+      userProviderCredentials: { openai: "sk-user-private-key-123" },
+    });
+    assert.deepEqual(result, { ok: true });
+    assert.equal(requestBody.model, "gpt-6.3-astra");
+    assert.equal(requestBody.reasoning_effort, "low");
+    assert.equal("temperature" in requestBody, false);
+    assert.deepEqual(requestBody.response_format, { type: "json_object" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("uses Gemini 4 Hydrogen reasoning settings and accounts for hidden thinking tokens", async () => {
+  const originalFetch = globalThis.fetch;
+  let requestBody;
+  let usage;
+  globalThis.fetch = async (_url, options) => {
+    requestBody = JSON.parse(options.body);
+    return Response.json({
+      choices: [{ message: { content: "Hydrogen ready" } }],
+      usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 150 },
+    });
+  };
+  try {
+    const result = await runCompletion({
+      providerKey: "gemini",
+      model: "gemini-4-hydrogen",
+      prompt: "Return a short confirmation.",
+      responseFormat: "text",
+      userProviderCredentials: { gemini: "test-gemini-private-key" },
+      onUsage: async (value) => { usage = value; },
+    });
+    assert.equal(result, "Hydrogen ready");
+    assert.equal(requestBody.reasoning_effort, "low");
+    assert.equal("temperature" in requestBody, false);
+    assert.equal(usage.inputTokens, 100);
+    assert.equal(usage.outputTokens, 50);
+    assert.equal(usage.totalTokens, 150);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("supports Gemini Helium with the stable API model ID and configured thinking level", async () => {
+  const originalFetch = globalThis.fetch;
+  let requestBody;
+  let usage;
+  globalThis.fetch = async (_url, options) => {
+    requestBody = JSON.parse(options.body);
+    return Response.json({
+      choices: [{ message: { content: "Helium ready" } }],
+      usage: { prompt_tokens: 80, completion_tokens: 25, total_tokens: 120 },
+    });
+  };
+  try {
+    const result = await runCompletion({
+      providerKey: "gemini",
+      model: "gemini-helium",
+      prompt: "Return a short confirmation.",
+      responseFormat: "text",
+      userProviderCredentials: { gemini: "test-gemini-private-key" },
+      onUsage: async (value) => { usage = value; },
+    });
+    assert.equal(result, "Helium ready");
+    assert.equal(requestBody.model, "gemini-helium");
+    assert.equal(requestBody.reasoning_effort, "medium");
+    assert.equal("temperature" in requestBody, false);
+    assert.equal(usage.outputTokens, 40);
+    assert.equal(usage.totalTokens, 120);
   } finally {
     globalThis.fetch = originalFetch;
   }

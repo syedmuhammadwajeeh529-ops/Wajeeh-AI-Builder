@@ -6,6 +6,7 @@ import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import { checkDatabaseConnection, closeDatabasePool } from "./db.js";
 import { requireSessionUser } from "./auth/session.js";
+import { requireSameOrigin } from "./auth/origin.js";
 import authRouter from "./routes/auth.js";
 import dataRouter from "./routes/data.js";
 import aiRouter from "./routes/ai.js";
@@ -22,6 +23,7 @@ const aiLimiter = rateLimit({ windowMs: 60 * 1000, limit: 30, standardHeaders: t
 app.disable("x-powered-by");
 app.use(helmet());
 app.use(express.json({ limit: "2mb" }));
+app.use("/api", requireSameOrigin);
 
 app.get("/api/health", (_request, response) => {
   response.json({

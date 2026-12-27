@@ -70,10 +70,17 @@ test("fractional token billing allows an in-flight generation to finish and reco
     inputTokens: 1000,
     outputTokens: 1000,
   };
-  const recorded = await recordMessageUsage(userId, usageKey, usage, "completion-1");
-  assert.equal(recorded.chargedCredits, 0.5);
-  const duplicate = await recordMessageUsage(userId, usageKey, usage, "completion-1");
-  assert.equal(duplicate.duplicate, true);
+  // Race two retries for the same provider call alongside a distinct batch call.
+  // The duplicate must be ignored while the distinct call is added exactly once.
+  const [recorded, duplicate, secondCall] = await Promise.all([
+    recordMessageUsage(userId, usageKey, usage, "completion-1"),
+    recordMessageUsage(userId, usageKey, usage, "completion-1"),
+    recordMessageUsage(userId, usageKey, usage, "completion-2"),
+  ]);
+  assert.equal([recorded, duplicate].filter((result) => result.duplicate).length, 1);
+  assert.equal([recorded, duplicate].filter((result) => !result.duplicate).length, 1);
+  assert.equal(secondCall.duplicate, undefined);
+  assert.equal(secondCall.chargedCredits, 0.9);
 
   // The task has now overdrawn both balances, but its remaining batches still run.
   await claimGenerationFileBatch(userId, usageKey, ["src/App.jsx"]);
@@ -84,10 +91,10 @@ test("fractional token billing allows an in-flight generation to finish and reco
   );
 
   const afterUsage = await getUsageSnapshot(userId);
-  assert.equal(afterUsage.messages.used, 125.4);
-  assert.equal(afterUsage.messages.remaining, -0.4);
-  assert.equal(afterUsage.messages.used_today, 25.4);
-  assert.equal(afterUsage.messages.remaining_today, -0.4);
+  assert.equal(afterUsage.messages.used, 125.8);
+  assert.equal(afterUsage.messages.remaining, -0.8);
+  assert.equal(afterUsage.messages.used_today, 25.8);
+  assert.equal(afterUsage.messages.remaining_today, -0.8);
   assert.equal(afterUsage.integrations.granted, 500);
 
   await finalizeMessageUsage(userId, usageKey);

@@ -124,6 +124,7 @@ export async function generateProjectContent({ project, plan, providerKey, model
     });
   }
 
+  throwIfGenerationCancelled(signal);
   const byPath = new Map(generated.map((file) => [file.path, file.content]));
   const missing = plan.files.filter((file) => !byPath.has(file.path) || !byPath.get(file.path)?.trim());
   if (missing.length) {

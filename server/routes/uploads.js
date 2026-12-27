@@ -1,4 +1,4 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { getDatabasePool } from "../db.js";
 
@@ -63,42 +63,24 @@ function metadata(row) {
   };
 }
 
-router.post("/", (request, response, next) => {
-  // Binary uploads use their own parser and configurable per-file ceiling.
-  import("express").then(({ default: express }) => {
-    express.raw({ type: "application/octet-stream", limit: MAX_UPLOAD_BYTES })(request, response, async (parseError) => {
-      if (parseError) return next(parseError);
-      try {
-        if (!Buffer.isBuffer(request.body) || request.body.length === 0) {
-          return response.status(400).json({ error: "Choose a non-empty file to upload.", code: "EMPTY_UPLOAD" });
-        }
-        const projectId = String(request.query.projectId || "");
-        if (!projectId || projectId.length > 128) {
-          return response.status(400).json({ error: "A project is required for this upload.", code: "PROJECT_REQUIRED" });
-        }
-        const filename = safeFilename(decodeURIComponent(String(request.get("x-file-name") || "upload")));
-        const mimeType = String(request.get("content-type") || "application/octet-stream")
-          .split(";")[0].trim().toLowerCase().slice(0, 127) || "application/octet-stream";
-        const { text, truncated } = extractUploadText(request.body, filename, mimeType);
-        const id = randomUUID();
-        const pool = getDatabasePool();
-        await assertProjectOwner(pool, projectId, request.user.id);
-        await pool.execute(
-          `INSERT INTO user_uploads
-            (id, owner_id, project_id, original_name, mime_type, byte_size, content, text_content, text_truncated)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [id, request.user.id, projectId, filename, mimeType, request.body.length, request.body, text, truncated],
-        );
-        const [rows] = await pool.execute(
-          "SELECT id, original_name, mime_type, byte_size, text_content, text_truncated, created_at FROM user_uploads WHERE id = ? AND owner_id = ?",
-          [id, request.user.id],
-        );
-        return response.status(201).json(metadata(rows[0]));
-      } catch (error) {
-        return next(error);
-      }
-    });
-  }).catch(next);
+router.post("/", express.raw({ type: "application/octet-stream", limit: MAX_UPLOAD_BYTES }), async (request, response, next) => {
+  try {
+    if (!Buffer.isBuffer(request.body) || request.body.length === 0) return response.status(400).json({ error: "Choose a non-empty file to upload.", code: "EMPTY_UPLOAD" });
+    const projectId = String(request.query.projectId || "");
+    if (!projectId || projectId.length > 128) return response.status(400).json({ error: "A project is required for this upload.", code: "PROJECT_REQUIRED" });
+    const rawName = String(request.get("x-file-name") || "upload");
+    let decodedName = rawName;
+    try { decodedName = decodeURIComponent(rawName); } catch { /* retain literal filename */ }
+    const filename = safeFilename(decodedName);
+    const mimeType = String(request.get("content-type") || "application/octet-stream").split(";")[0].trim().toLowerCase().slice(0, 127) || "application/octet-stream";
+    const { text, truncated } = extractUploadText(request.body, filename, mimeType);
+    const id = randomUUID();
+    const pool = getDatabasePool();
+    await assertProjectOwner(pool, projectId, request.user.id);
+    await pool.execute("INSERT INTO user_uploads (id, owner_id, project_id, original_name, mime_type, byte_size, content, text_content, text_truncated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [id, request.user.id, projectId, filename, mimeType, request.body.length, request.body, text, truncated]);
+    const [rows] = await pool.execute("SELECT id, original_name, mime_type, byte_size, text_content, text_truncated, created_at FROM user_uploads WHERE id = ? AND owner_id = ?", [id, request.user.id]);
+    return response.status(201).json(metadata(rows[0]));
+  } catch (error) { return next(error); }
 });
 
 router.get("/:id", async (request, response, next) => {

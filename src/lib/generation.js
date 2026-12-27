@@ -9,8 +9,8 @@ import { loadProjectFiles } from "@/lib/projectData";
 
 const BATCH_SIZE = 3;
 
-function throwIfGenerationCancelled(signal) {
-  if (!signal?.aborted) return;
+function throwIfGenerationCancelled(signal, shouldPause = () => false) {
+  if (!signal?.aborted && !shouldPause()) return;
   const error = new Error("Generation was paused by the user.");
   error.name = "AbortError";
   error.code = "AI_GENERATION_CANCELLED";
@@ -27,7 +27,7 @@ export function chunk(items, size) {
  * Runs the generation workflow: plan the architecture, then write the files in
  * batches so a large project never depends on one huge model response.
  */
-export async function generateProjectContent({ project, plan, providerKey, model, baseUrl, usageKey, jobId, signal, checkpoint = false, onProgress = () => {} }) {
+export async function generateProjectContent({ project, plan, providerKey, model, baseUrl, usageKey, jobId, signal, shouldPause = () => false, checkpoint = false, onProgress = () => {} }) {
   const stack = stackBrief(project);
   if (!plan?.files?.length) throw new Error("An approved file plan is required before generation.");
 
@@ -44,7 +44,7 @@ export async function generateProjectContent({ project, plan, providerKey, model
   const allPaths = plan.files.map((file) => file.path);
 
   for (let index = 0; index < batches.length; index += 1) {
-    throwIfGenerationCancelled(signal);
+    throwIfGenerationCancelled(signal, shouldPause);
     const batch = batches[index];
     onProgress({
       phase: "files",
@@ -139,7 +139,7 @@ export async function generateProjectContent({ project, plan, providerKey, model
   return { plan, files };
 }
 
-export async function persistGeneration({ project, plan, files, providerKey, model, durationMs, startedAt, usageKey, signal, checkpoint = false }) {
+export async function persistGeneration({ project, plan, files, providerKey, model, durationMs, startedAt, usageKey, signal, shouldPause = () => false, checkpoint = false }) {
   if (!checkpoint) {
   await appData.entities.ProjectFile.deleteMany({ project_id: project.id });
   await appData.entities.ProjectFile.bulkCreate(

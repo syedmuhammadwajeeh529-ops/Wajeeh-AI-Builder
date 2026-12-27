@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { Activity, AlertCircle, AlertTriangle, CheckCircle2, FileCode2, Info, Loader2, RefreshCw } from "lucide-react";
+import { Activity, AlertCircle, AlertTriangle, FileCode2, Info, Loader2, RefreshCw } from "lucide-react";
 import { runProjectDiagnostics } from "@/api/diagnostics";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const SEVERITY = {
   error: { icon: AlertCircle, label: "Error", className: "border-destructive/30 bg-destructive/5 text-destructive" },
-  warning: { icon: AlertTriangle, label: "Warning", className: "border-warning/30 bg-warning/5 text-warning" },
+  warning: { icon: AlertTriangle, label: "Warning", className: "border-amber-500/30 bg-amber-500/5 text-amber-600 dark:text-amber-400" },
   info: { icon: Info, label: "Info", className: "border-border bg-secondary/50 text-muted-foreground" },
 };
 
@@ -66,7 +66,7 @@ export default function DiagnosticsDialog({ project, open, onOpenChange, onOpenF
             <div className="grid grid-cols-4 gap-2">
               {[
                 { label: "Errors", value: result.summary.errors, className: "text-destructive" },
-                { label: "Warnings", value: result.summary.warnings, className: "text-warning" },
+                { label: "Warnings", value: result.summary.warnings, className: "text-amber-600 dark:text-amber-400" },
                 { label: "Info", value: result.summary.info, className: "text-muted-foreground" },
                 { label: "Files", value: result.summary.filesAnalyzed, className: "text-foreground" },
               ].map((item) => (

@@ -11,9 +11,9 @@ function pruneJobs(now = Date.now()) {
     if (entry.expiresAt <= now) jobs.delete(key);
   }
   while (jobs.size >= MAX_TRACKED_JOBS) {
-    const oldest = jobs.keys().next().value;
-    if (!oldest) break;
-    jobs.delete(oldest);
+    const idleEntry = [...jobs.entries()].find(([, entry]) => !entry.controller);
+    if (!idleEntry) break;
+    jobs.delete(idleEntry[0]);
   }
 }
 

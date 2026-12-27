@@ -152,3 +152,21 @@ test("prices Gemini 4 frontier models using their standard catalog rates", () =>
   assert.equal(neon.costUsd, 0.018);
   assert.equal(carbon.costUsd, 0.024);
 });
+
+
+test("applies the model-specific long-context tier to every GPT-6 model", () => {
+  const cases = [
+    ["gpt-6.2-sol", 1.215],
+    ["gpt-6.1-terra", 0.6075],
+    ["gpt-6-luna", 0.06075],
+  ];
+  for (const [model, expectedCost] of cases) {
+    const result = calculateMessageUsageCost({
+      providerKey: "openai",
+      model,
+      inputTokens: 300_000,
+      outputTokens: 1000,
+    }, { MESSAGE_CREDIT_USD_VALUE: "0.01" });
+    assert.equal(result.costUsd, expectedCost);
+  }
+});

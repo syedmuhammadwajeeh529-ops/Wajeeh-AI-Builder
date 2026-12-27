@@ -1,6 +1,6 @@
 # Generation estimates
 
-The plan review shows a heuristic estimate for the planned file generation, not a provider invoice. The estimate assumes three files per batch, 1,200 input tokens per batch plus one token per four architecture characters, and 800 output tokens per file. Planning and all file batches share one usage session. The estimate is not a fixed charge: actual token counts are metered for every provider completion, including retries, and converted using the configured model's published standard rate card. This is a token-based estimate of provider cost, not a read of the provider's invoice.
+The Plan review and Auto generation progress show a heuristic estimate for planned file generation, not a provider invoice. The estimate assumes three files per batch, 1,200 input tokens per batch plus one token per four architecture characters, and 800 output tokens per file. Planning and all file batches share one usage session. The estimate is not a fixed charge: actual token counts are metered for every provider completion, including retries, and converted using the configured model's published standard rate card. This is a token-based estimate of provider cost, not a read of the provider's invoice.
 
 ## Message-credit conversion
 

@@ -86,7 +86,7 @@ These standard paid-tier rates are used for the builder's internal message-credi
 
 The model catalog supplies default prices. Operators can override or add rates with the server-only `AI_TOKEN_PRICING_JSON` variable, keyed by provider and model. Overrides take precedence over built-in rates. If a model has no built-in price and no valid override, billing rejects the request rather than treating the model as free.
 
-Generation estimates and actual usage metering use the same pricing resolver. Gemini usage accounting includes additional thinking tokens when the provider's reported total token count exceeds its prompt and candidate token counts.
+Generation estimates and actual usage metering use the same pricing resolver. Usage accounting includes additional completion/thinking tokens whenever a provider's reported total token count exceeds its prompt and completion token counts.
 
 Official pricing and model references:
 - [OpenAI models](https://platform.openai.com/docs/models) · [OpenAI pricing](https://platform.openai.com/docs/pricing)

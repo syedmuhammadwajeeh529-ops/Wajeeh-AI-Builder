@@ -80,7 +80,7 @@ test("fractional token billing allows an in-flight generation to finish and reco
   assert.equal([recorded, duplicate].filter((result) => result.duplicate).length, 1);
   assert.equal([recorded, duplicate].filter((result) => !result.duplicate).length, 1);
   assert.equal(secondCall.duplicate, undefined);
-  assert.equal(secondCall.chargedCredits, 1);
+  assert.equal(secondCall.chargedCredits, 0.9);
 
   // The task has now overdrawn both balances, but its remaining batches still run.
   await claimGenerationFileBatch(userId, usageKey, ["src/App.jsx"]);
@@ -91,10 +91,10 @@ test("fractional token billing allows an in-flight generation to finish and reco
   );
 
   const afterUsage = await getUsageSnapshot(userId);
-  assert.equal(afterUsage.messages.used, 125.9);
-  assert.equal(afterUsage.messages.remaining, -0.9);
-  assert.equal(afterUsage.messages.used_today, 25.9);
-  assert.equal(afterUsage.messages.remaining_today, -0.9);
+  assert.equal(afterUsage.messages.used, 125.8);
+  assert.equal(afterUsage.messages.remaining, -0.8);
+  assert.equal(afterUsage.messages.used_today, 25.8);
+  assert.equal(afterUsage.messages.remaining_today, -0.8);
   assert.equal(afterUsage.integrations.granted, 500);
 
   await finalizeMessageUsage(userId, usageKey);

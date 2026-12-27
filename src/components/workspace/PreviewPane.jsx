@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, Copy, ExternalLink, Loader2, Maximize2, RefreshCw, TerminalSquare } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ClipboardCheck, Copy, ExternalLink, Info, Loader2, Maximize2, RefreshCw, TerminalSquare } from "lucide-react";
 import { toast } from "sonner";
 import { buildPreviewHtml } from "@/lib/preview";
+import { runProjectChecks } from "@/lib/project-checks";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import StackBadge from "@/components/Projects/StackBedge";
 
@@ -30,7 +31,13 @@ export default function PreviewPane({ project, files }) {
   const [nonce, setNonce] = useState(0);
   const [loading, setLoading] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
+  const [checkReport, setCheckReport] = useState(null);
+  const checks = checkReport?.projectId === project?.id && checkReport?.files === files
+    ? checkReport.result
+    : null;
   const html = useMemo(() => buildPreviewHtml(files), [files]);
+
+  const runChecks = () => setCheckReport({ projectId: project?.id, files, result: runProjectChecks(project, files) });
 
   const refresh = () => {
     setLoading(true);
@@ -92,6 +99,13 @@ export default function PreviewPane({ project, files }) {
         <div className="flex items-center gap-1">
           <button
             type="button"
+            onClick={runChecks}
+            className="inline-flex h-6 items-center gap-1 rounded border border-border px-2 font-mono text-[10.5px] text-muted-foreground hover:text-foreground"
+          >
+            <ClipboardCheck className="h-3 w-3" /> Check project
+          </button>
+          <button
+            type="button"
             onClick={refresh}
             disabled={!html}
             className="inline-flex h-6 items-center gap-1 rounded border border-border px-2 font-mono text-[10.5px] text-muted-foreground hover:text-foreground disabled:opacity-40"
@@ -110,6 +124,36 @@ export default function PreviewPane({ project, files }) {
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto p-3 scrollbar-slim">
+        {checks && (
+          <section className="mb-3 rounded-md border border-border bg-card p-3" aria-live="polite">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="flex items-center gap-1.5 text-[12px] font-medium text-foreground">
+                {checks.passed ? <CheckCircle2 className="h-4 w-4 text-success" /> : <AlertTriangle className="h-4 w-4 text-destructive" />}
+                {checks.passed ? "No blocking issues found" : "Project checks found blocking issues"}
+              </p>
+              <span className="font-mono text-[10px] text-muted-foreground">
+                {checks.checkedFiles} files · {checks.errorCount} errors · {checks.warningCount} warnings · {checks.infoCount} notes
+              </span>
+            </div>
+            {checks.issues.length > 0 ? (
+              <ul className="mt-2 space-y-1.5">
+                {checks.issues.map((issue, index) => (
+                  <li key={`${issue.path}-${issue.message}-${index}`} className="flex items-start gap-2 text-[11px] leading-4 text-muted-foreground">
+                    {issue.severity === "error"
+                      ? <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-destructive" />
+                      : <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+                    <span>{issue.path ? <><span className="font-mono text-foreground">{issue.path}</span>: </> : null}{issue.message}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-[11px] text-muted-foreground">The basic project structure and local references look good.</p>
+            )}
+            <p className="mt-2 border-t border-border pt-2 text-[10px] leading-4 text-muted-foreground">
+              These are safe static checks. The builder does not execute generated code here; run the project locally to perform framework-specific builds and tests.
+            </p>
+          </section>
+        )}
         {html ? <div className="h-full min-h-[320px] overflow-hidden rounded-md border border-border">
             <Frame html={html} nonce={nonce} loading={loading} setLoading={setLoading} />
           </div> : instructions}

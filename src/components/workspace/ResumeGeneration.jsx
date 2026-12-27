@@ -15,6 +15,7 @@ export default function ResumeGeneration({ project, onComplete }) {
   const [activeJobId, setActiveJobId] = useState("");
   const [canceling, setCanceling] = useState(false);
   const abortRef = useRef(null);
+  const pauseRequestedRef = useRef(false);
   const checkpoint = project.generation_checkpoint;
   if (project.status === "generated" || !checkpoint?.plan?.files?.length || !checkpoint.usageKey) return null;
 
@@ -26,6 +27,7 @@ export default function ResumeGeneration({ project, onComplete }) {
     const startedAt = Date.now();
     const abortController = new AbortController();
     abortRef.current = abortController;
+    pauseRequestedRef.current = false;
     setActiveJobId(jobId);
     try {
       await appData.entities.Project.update(project.id, {
@@ -36,6 +38,7 @@ export default function ResumeGeneration({ project, onComplete }) {
         project, plan: checkpoint.plan, usageKey: checkpoint.usageKey,
         providerKey: checkpoint.providerKey || "auto",
         model: checkpoint.model, jobId, signal: abortController.signal,
+        shouldPause: () => pauseRequestedRef.current,
         checkpoint: true, onProgress: setProgress,
       });
       setProgress({ phase: "saving", message: "Saving your completed project…", percent: 94 });
@@ -44,13 +47,14 @@ export default function ResumeGeneration({ project, onComplete }) {
         providerKey: checkpoint.providerKey || "auto", model: checkpoint.model,
         startedAt,
         durationMs: Date.now() - startedAt, usageKey: checkpoint.usageKey,
-        signal: abortController.signal, checkpoint: true,
+        signal: abortController.signal,
+        shouldPause: () => pauseRequestedRef.current, checkpoint: true,
       });
       notifyAudioNotification("complete");
       toast.success("Generation completed");
       await onComplete();
     } catch (err) {
-      const cancelled = abortController.signal.aborted ||
+      const cancelled = abortController.signal.aborted || pauseRequestedRef.current ||
         err?.code === "AI_GENERATION_CANCELLED" ||
         err?.name === "AbortError";
       if (cancelled) {
@@ -75,8 +79,9 @@ export default function ResumeGeneration({ project, onComplete }) {
     if (!activeJobId || !abortRef.current || canceling) return;
     setCanceling(true);
     try {
-      await cancelGenerationJob({ data: { jobId: activeJobId } });
-      abortRef.current.abort();
+      const result = await cancelGenerationJob({ data: { jobId: activeJobId } });
+      pauseRequestedRef.current = true;
+      if (result.active) abortRef.current.abort();
     } catch (cancelError) {
       setCanceling(false);
       setError(cancelError?.message || "Could not pause generation. It is still running.");

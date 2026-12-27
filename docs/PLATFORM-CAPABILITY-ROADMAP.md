@@ -12,7 +12,9 @@ Confirmed from the current `main` source and migrations:
 - First-party email/password authentication, email verification, password recovery, Google OAuth, and HttpOnly session cookies. Verification and password-reset tokens are atomically single-use; password reset and session revocation are transactional and covered by a MySQL concurrency test.
 - Per-user ownership checks in the MySQL data API.
 - Project creation, file tree and source editing, AI-assisted change proposals, explicit review before applying changes, ZIP export, and project version records.
+- Exactly two generation modes: Auto builds from the initial idea without follow-up questions or approval pauses; Plan asks questions, uses the answers to prepare a plan, and waits for approval. Stack preset/custom selection remains separate.
 - AI planning followed by bounded file-generation batches, missing-file retries, and visible failure when required files remain missing.
+- Distinct audio notifications for generation completion and AI attention requests, with a saved on/off preference and browser-gesture audio unlocking.
 - A server-side AI engine with Gemini as the currently enabled provider.
 - Basic project dashboard and generation history.
 - A database foundation for plans, subscriptions, monthly message/integration credit periods, a credit ledger, and daily message limits (`migrations/0005_credit_system.sql`).
@@ -98,20 +100,7 @@ These are product requirements, not cosmetic extras:
 
 Remaining security work includes TOTP MFA, account/device management, encrypted user-managed provider secrets, and broader operational controls.
 
-## Deferred product requirements (after the current roadmap)
+## User-requested generation and notification features
 
-These two user-requested features are deliberately scheduled after the existing platform reliability and lifecycle work is complete:
-
-1. **Two generation modes:**
-   - **Auto:** generate the complete requested website, game, app, or other project from the initial idea without follow-up questions or approval interruptions.
-   - **Plan:** ask relevant clarifying questions first, use the answers to prepare and propose the project plan, then generate according to the user's answers.
-   - Technology stack preset/custom selection remains a separate setting, not a generation mode.
-2. **Audio attention notifications:** play a distinct completion sound when generation finishes and a different question/attention sound when the AI needs user input or has a proposed plan ready. Include sound preferences and handle browser audio/autoplay permissions gracefully.
-
-## Scope guardrails
-
-- Keep the existing React + Express + MySQL architecture. Do not add Base44 runtime dependencies, Cloudflare Workers, D1, or Wrangler.
-- Keep the `base44` branch untouched as the historical source.
-- Develop work on feature branches. Do not merge to `main` until CI and the relevant integration tests pass.
-- Keep generated source exportable on every plan. Monetize hosted services, premium capacity, and convenience, not ownership of source code.
-- Do not ship placeholder buttons or claim a capability is complete until the full user flow is implemented and tested.
+- [x] **Auto and Plan modes:** exactly two generation modes. Auto generates from the initial idea without follow-up questions or approval interruptions. Plan asks relevant questions, uses the answers to prepare a plan, and waits for approval before generating. Stack preset/custom selection remains independent.
+- [x] **Audio attention notifications:** a three-note completion melody and a distinct attention alert when questions or a proposed plan need the user. Users can enable or disable sounds in General settings. Web Audio is unlocked by a real pointer/keyboard gesture to respect browser autoplay restrictions.

@@ -42,7 +42,8 @@ export default function ResumeGeneration({ project, onComplete }) {
         project, plan: checkpoint.plan, files,
         providerKey: checkpoint.providerKey || "auto", model: checkpoint.model,
         startedAt,
-        durationMs: Date.now() - startedAt, usageKey: checkpoint.usageKey, checkpoint: true,
+        durationMs: Date.now() - startedAt, usageKey: checkpoint.usageKey,
+        signal: abortController.signal, checkpoint: true,
       });
       notifyAudioNotification("complete");
       toast.success("Generation completed");

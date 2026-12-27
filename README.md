@@ -7,7 +7,7 @@ A multi-stack AI software builder. The application frontend uses React 19 and Vi
 - **Frontend:** React 19, TanStack Router, TanStack Query, Vite (client-rendered SPA).
 - **Backend:** Node.js and Express 5.
 - **Database:** MySQL 8 using the `mysql2` driver.
-- **AI providers:** Google Gemini, OpenAI, and OpenRouter through a shared OpenAI-compatible Chat Completions adapter. Gemini is the default; supported models include Gemini 4/3.x and GPT-6/GPT-4.1 families. Automatic routing uses deployment keys or encrypted per-user keys, and only providers with configured token pricing are eligible for billable generation.
+- **AI providers:** Google Gemini, OpenAI, and OpenRouter through a shared OpenAI-compatible Chat Completions adapter. Gemini is the default; supported models include Gemini Helium, Gemini 4/3.x, and GPT-6/GPT-4.1 families. Automatic routing uses deployment keys or encrypted per-user keys, and only providers with configured token pricing are eligible for billable generation.
 
 No Cloudflare services, Workers, D1, or Wrangler are part of the architecture.
 

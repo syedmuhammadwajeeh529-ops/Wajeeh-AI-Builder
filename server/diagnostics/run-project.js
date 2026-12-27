@@ -51,7 +51,7 @@ function groupBuildErrors(logs) {
   return [...groups.values()].slice(0, 20);
 }
 
-function dockerBaseArgs(containerName, image) {
+function dockerBaseArgs(containerName, image, workspace) {
   return [
     "run", "-d", "--rm", "--name", containerName,
     "--network", "bridge",
@@ -63,8 +63,9 @@ function dockerBaseArgs(containerName, image) {
     "--user=1000:1000", "--ulimit=nofile=256:256",
     "--ulimit=fsize=104857600:104857600",
     "--workdir=/workspace",
+    "--mount", `type=bind,src=${workspace},dst=/input,readonly`,
     "--env=HOME=/tmp", "--env=CI=1", "--env=NODE_ENV=test",
-    image, "sh", "-lc", "sleep 420",
+    image, "sh", "-lc", "cp -R /input/. /workspace/ && touch /workspace/.runner-ready && sleep 420",
   ];
 }
 function runDocker(args, { spawnImpl = spawn, timeoutMs, maxLogBytes = MAX_LOG_BYTES, containerName } = {}) {
@@ -188,7 +189,7 @@ export async function runProjectBuildTests(projectFiles, options = {}) {
 
     const containerName = `wajeeh-project-run-${randomUUID()}`;
     containerNameForCleanup = containerName;
-    const create = await runDocker(dockerBaseArgs(containerName, image), {
+    const create = await runDocker(dockerBaseArgs(containerName, image, workspace), {
       ...options,
       timeoutMs: options.installTimeoutMs || INSTALL_TIMEOUT_MS,
       containerName,
@@ -201,15 +202,15 @@ export async function runProjectBuildTests(projectFiles, options = {}) {
         stages: [{ name: "container", status: create.timedOut ? "timed_out" : "failed" }],
       });
     }
-    const copySource = `${workspace}${path.sep}.`;
-    const copied = await runDocker(["cp", copySource, `${containerName}:/workspace`], {
-      ...options, timeoutMs: 30_000, containerName,
-    });
-    if (copied.timedOut || copied.code !== 0) {
-      throw Object.assign(new Error("Could not copy the project files into the isolated container."), {
-        status: copied.timedOut ? 408 : 422,
-        code: copied.timedOut ? "PROJECT_RUN_TIMEOUT" : "PROJECT_RUN_COPY_FAILED",
-        logs: copied.output,
+    const ready = await runDocker([
+      "exec", containerName, "sh", "-lc",
+      "until [ -f /workspace/.runner-ready ]; do sleep 0.1; done",
+    ], { ...options, timeoutMs: 15_000, containerName });
+    if (ready.timedOut || ready.code !== 0) {
+      throw Object.assign(new Error("Could not prepare the bounded sandbox workspace."), {
+        status: ready.timedOut ? 408 : 422,
+        code: ready.timedOut ? "PROJECT_RUN_TIMEOUT" : "PROJECT_RUN_PREPARE_FAILED",
+        logs: ready.output,
         stages: [{ name: "container", status: "passed" }, { name: "prepare", status: "failed" }],
       });
     }

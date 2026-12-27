@@ -128,7 +128,7 @@ export default function PreviewPane({ project, files }) {
           <section className="mb-3 rounded-md border border-border bg-card p-3" aria-live="polite">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="flex items-center gap-1.5 text-[12px] font-medium text-foreground">
-                <CheckCircle2 className={checks.passed ? "h-4 w-4 text-success" : "h-4 w-4 text-destructive"} />
+                {checks.passed ? <CheckCircle2 className="h-4 w-4 text-success" /> : <AlertTriangle className="h-4 w-4 text-destructive" />}
                 {checks.passed ? "No blocking issues found" : "Project checks found blocking issues"}
               </p>
               <span className="font-mono text-[10px] text-muted-foreground">

@@ -12,7 +12,7 @@ import FileDialog from "@/components/workspace/FileDialog";
 import WorkspaceHeader from "@/components/workspace/WorkspaceHeader";
 import ResumeGeneration from "@/components/workspace/ResumeGeneration";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { applyFileChanges, exportProjectZip, loadProjectFiles, recordVersion } from "@/lib/projectData";
+import { applyFileChanges, exportProjectZip, getProjectExportUsage, loadProjectFiles, recordVersion } from "@/lib/projectData";
 import { selectFileContext } from "@/lib/ai/context";
 import { modifyProjectFiles } from "@/lib/ai-fns";
 import { stackBrief } from "@/lib/stackPreset";
@@ -43,6 +43,7 @@ function WorkspacePage() {
   const [pending, setPending] = useState(null);
   const [applying, setApplying] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [exportUsage, setExportUsage] = useState(null);
   const [stage, setStage] = useState("code");
   const [mobileView, setMobileView] = useState("stage");
   const [dialog, setDialog] = useState(null);
@@ -94,6 +95,14 @@ function WorkspacePage() {
     return () => {
       cancelled = true;
     };
+  }, [projectId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getProjectExportUsage()
+      .then((usage) => { if (!cancelled) setExportUsage(usage); })
+      .catch(() => {});
+    return () => { cancelled = true; };
   }, [projectId]);
 
   const fileCount = useMemo(() => files.filter((file) => file.kind !== "folder").length, [files]);
@@ -222,8 +231,10 @@ function WorkspacePage() {
     setExporting(true);
     try {
       const latestFiles = await loadProjectFiles(project.id);
-      const count = await exportProjectZip(project, latestFiles);
-      toast.success(`Exported ${count} files as a ZIP archive`);
+      const result = await exportProjectZip(project, latestFiles);
+      setExportUsage(result.usage);
+      const remaining = result.usage.limit === null ? "" : ` · ${result.usage.remaining} exports remaining this month`;
+      toast.success(`Exported ${result.count} files as a ZIP archive${remaining}`);
     } catch (error) {
       toast.error(error?.message ?? "Export failed");
     } finally {
@@ -395,7 +406,7 @@ function WorkspacePage() {
 
   return (
     <div className="flex h-[calc(100vh-4rem-3.5rem)] flex-col overflow-hidden lg:h-[calc(100vh-4rem)]">
-      <WorkspaceHeader project={project} onExport={handleExport} exporting={exporting} fileCount={fileCount} />
+      <WorkspaceHeader project={project} onExport={handleExport} exporting={exporting} fileCount={fileCount} exportUsage={exportUsage} />
       <ResumeGeneration project={project} onComplete={async () => {
         setProject(await appData.entities.Project.get(projectId));
         await refreshFiles();

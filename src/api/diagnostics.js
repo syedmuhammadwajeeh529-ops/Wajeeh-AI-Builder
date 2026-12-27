@@ -10,6 +10,9 @@ async function diagnosticsRequest(projectId, action, body = {}) {
     const error = new Error(result.error || "Project diagnostics request failed");
     error.status = response.status;
     error.code = result.code;
+    error.logs = result.logs;
+    error.errorGroups = result.errorGroups;
+    error.stages = result.stages;
     throw error;
   }
   return result;

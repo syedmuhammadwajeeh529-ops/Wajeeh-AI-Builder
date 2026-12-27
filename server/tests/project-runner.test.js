@@ -68,9 +68,10 @@ test("build and test scripts run in separate network-restricted containers", asy
   const result = await runProjectBuildTests(fixture, { spawnImpl: fakeSpawn(calls) });
   assert.equal(result.status, "passed");
   assert.deepEqual(result.stages.map((stage) => stage.name), ["install", "build", "test"]);
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
   assert.ok(calls[0].includes("--network") && calls[0].includes("bridge"));
   assert.ok(calls[1].includes("--network") && calls[1].includes("none"));
+  assert.ok(calls[2].includes("--network") && calls[2].includes("none"));
   for (const args of calls) {
     assert.ok(args.includes("--read-only"));
     assert.ok(args.includes("--cap-drop=ALL"));
@@ -78,8 +79,8 @@ test("build and test scripts run in separate network-restricted containers", asy
     assert.ok(args.includes("--pids-limit=64"));
   }
   assert.ok(calls[0].includes("--ignore-scripts"));
-  assert.ok(calls[1].includes("npm run build"));
-  assert.ok(calls[1].includes("npm test"));
+  assert.ok(calls[1].includes("build"));
+  assert.ok(calls[2].includes("test"));
 });
 
 test("sandbox reports grouped errors from failed output", async () => {

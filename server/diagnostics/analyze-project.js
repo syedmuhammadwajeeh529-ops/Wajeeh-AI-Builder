@@ -118,6 +118,12 @@ export function analyzeProject(project, sourceFiles) {
       if (!scripts.start && !scripts.dev) {
         diagnostics.push(issue("warning", "NO_START_SCRIPT", "No start or dev script", "package.json does not define scripts.start or scripts.dev.", "package.json"));
       }
+      if (!scripts.test) {
+        diagnostics.push(issue("info", "NO_TEST_SCRIPT", "No automated test script", "package.json does not define scripts.test. Add automated tests when the project is ready."));
+      }
+      if (!scripts.build && packageManifest.type !== "commonjs") {
+        diagnostics.push(issue("info", "NO_BUILD_SCRIPT", "No build script", "package.json does not define scripts.build. This may be expected for a simple or backend-only project."));
+      }
       if (packageManifest.main && typeof packageManifest.main === "string" && !filePaths.has(packageManifest.main)) {
         diagnostics.push(issue("warning", "MISSING_MAIN_FILE", "Package entry file is missing", `package.json points to ${packageManifest.main}, but that file was not found.`, "package.json"));
       }

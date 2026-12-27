@@ -37,6 +37,7 @@ jobs:
       MYSQL_PASSWORD: root
       MYSQL_DATABASE: wajeeh_ai_builder
       NODE_ENV: test
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4

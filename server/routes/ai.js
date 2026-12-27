@@ -7,6 +7,7 @@ import { estimateWithPricing } from "../../src/lib/ai/generation-estimate.server
 import { runCompletion } from "../../src/lib/ai/engine.server.js";
 import { getDatabasePool } from "../db.js";
 import { getUserProviderCredentials } from "../ai/provider-secrets.js";
+import { cancelGenerationJob, startGenerationJob } from "../ai/generation-jobs.js";
 import {
   FILES_SCHEMA,
   MODIFY_SCHEMA,
@@ -25,7 +26,7 @@ const router = Router();
 // A user task opens one usage session. Every model call records its actual token
 // usage into that session; internal file batches remain authorized until finalization.
 router.use(async (request, response, next) => {
-  if (request.method !== "POST" || request.path === "/test-provider" || request.path === "/finalize" || request.path === "/approve") return next();
+  if (request.method !== "POST" || request.path === "/test-provider" || request.path === "/finalize" || request.path === "/approve" || request.path === "/cancel") return next();
   // The server issues fresh keys for user actions. Only /files may reuse
   // the short-lived key returned by /plan, and its retry allowance is bounded.
   const isFileBatch = request.path === "/files";
@@ -91,6 +92,7 @@ const filesSchema = z.object({
   architecture: z.string().max(8000).optional(),
   allPaths: z.array(z.string().max(240)),
   batch: z.array(plannedFile).min(1).max(3),
+  jobId: z.string().uuid().optional(),
   ...providerFields,
 });
 
@@ -205,7 +207,7 @@ function parseBody(schema, request) {
   }
 }
 
-async function completion(data, options, request) {
+async function completion(data, options, request, signal) {
   const userProviderCredentials = request?.user?.id
     ? await getUserProviderCredentials(String(request.user.id))
     : {};
@@ -230,6 +232,7 @@ async function completion(data, options, request) {
     model: data.model,
     baseUrl: data.baseUrl,
     userProviderCredentials,
+    signal,
     ...options,
     ...(request?.aiUsageKey ? {
       onUsage: (usage) => recordMessageUsage(
@@ -320,14 +323,24 @@ router.post("/approve", async (request, response, next) => {
   }
 });
 
+router.post("/cancel", async (request, response) => {
+  const jobId = String(request.body?.jobId || "");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)) {
+    return response.status(400).json({ error: "A valid generation job ID is required.", code: "INVALID_GENERATION_JOB" });
+  }
+  return response.json(cancelGenerationJob(String(request.user.id), jobId));
+});
+
 router.post("/files", async (request, response, next) => {
+  let generationJob;
   try {
     const data = parseBody(filesSchema, request);
+    if (data.jobId) generationJob = startGenerationJob(String(request.user.id), data.jobId);
     const raw = await completion(data, {
       prompt: buildFilesPrompt(data),
       responseFormat: "json",
       schema: FILES_SCHEMA,
-    }, request);
+    }, request, generationJob?.signal);
     const files = (Array.isArray(raw?.files) ? raw.files : [])
       .map((file) => ({
         path: resolvePlannedPath(file?.path, data.batch),
@@ -337,6 +350,8 @@ router.post("/files", async (request, response, next) => {
     return response.json({ files });
   } catch (error) {
     next(error);
+  } finally {
+    generationJob?.release();
   }
 });
 

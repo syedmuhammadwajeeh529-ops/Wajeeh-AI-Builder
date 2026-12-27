@@ -101,7 +101,7 @@ The default order is:
 AI_PROVIDER_ORDER=gemini,openrouter,openai
 ```
 
-Automatic routing skips providers without a deployment key or personal key. It tries the remaining providers in configured order for retryable network, timeout, rate-limit, and server errors. Authentication, invalid-request, billing, and usage-accounting errors do not trigger failover. An explicitly selected provider remains pinned and does not silently switch to another provider.
+Automatic routing skips providers without a deployment key or personal key, and skips models without valid token pricing. For example, OpenRouter's dynamic free router is excluded until an operator configures its price. It tries the remaining providers in configured order for retryable network, timeout, rate-limit, and server errors. Authentication, invalid-request, billing, and usage-accounting errors do not trigger failover. An explicitly selected provider remains pinned and does not silently switch to another provider.
 
 ## Personal provider keys
 

@@ -7,7 +7,7 @@ const DEFAULT_MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 const MAX_UPLOAD_BYTES = (() => {
   const configured = Number.parseInt(process.env.UPLOAD_MAX_FILE_BYTES || "", 10);
   return Number.isSafeInteger(configured) && configured > 0
-    ? Math.min(configured, 100 * 1024 * 1024)
+    ? Math.min(configured, 50 * 1024 * 1024)
     : DEFAULT_MAX_UPLOAD_BYTES;
 })();
 const MAX_EXTRACTED_TEXT_CHARS = 24_000;
@@ -90,7 +90,7 @@ router.get("/:id", async (request, response, next) => {
       [request.params.id, request.user.id],
     );
     if (!rows.length) return response.status(404).json({ error: "File not found", code: "UPLOAD_NOT_FOUND" });
-    const filename = encodeURIComponent(rows[0].original_name).replace(/['()]/g, escape);
+    const filename = encodeURIComponent(rows[0].original_name).replace(/['()]/g, (character) => "%" + character.charCodeAt(0).toString(16));
     response.setHeader("Content-Type", "application/octet-stream");
     response.setHeader("Content-Disposition", `attachment; filename="download"; filename*=UTF-8''${filename}`);
     response.setHeader("Content-Length", rows[0].content.length);

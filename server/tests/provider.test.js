@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { runCompletion } from "../../src/lib/ai/engine.server.js";
 
-test("routes AI completions through the single Gemini model with server-side credentials", async () => {
+test("routes AI completions through a supported Gemini catalog model with server-side credentials", async () => {
   const originalFetch = globalThis.fetch;
   const originalKey = process.env.GEMINI_API_KEY;
   let capturedUrl;

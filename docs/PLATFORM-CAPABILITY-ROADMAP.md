@@ -71,7 +71,7 @@ These are product requirements, not cosmetic extras:
 - [ ] Expand model capability metadata and the supported model catalog.
 - [x] Show heuristic token, provider-cost, and message-credit estimates in Plan review and Auto generation progress.
 - [x] Save project file checkpoints and resume only missing/incomplete planned files using the existing usage session.
-- [x] Add explicit generation pause/cancel controls that abort active provider requests, preserve checkpoints, and allow safe resume with a fresh job ID.
+- [x] Add explicit generation pause/cancel controls that request active-provider abort, preserve completed batches and checkpoints, stop at safe batch boundaries, and allow resume with a fresh job ID.
 - [x] Add version diff/restore with per-file change status, line-level text diffs, owner-scoped comparison, and backup-protected restoration.
 - [ ] Add a generated-project test/diagnostics center.
 

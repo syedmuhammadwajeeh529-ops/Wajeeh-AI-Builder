@@ -20,6 +20,7 @@ export const PLAN_SCHEMA = {
   type: "object",
   properties: {
     project_name: { type: "string" },
+    project_type: { type: "string" },
     architecture: { type: "string" },
     assumptions: { type: "string" },
     incompatibilities: { type: "string" },
@@ -167,7 +168,7 @@ RULES
 - Never include lockfiles, node_modules, .git files or binary assets.
 - previewable must be true ONLY for a static web project whose index.html runs in a browser with no server or build step.
 - run_instructions: exact numbered shell commands to install dependencies and start the project on this stack.
-- architecture: 120-200 words.
+- project_type: choose the closest accurate category (Web application, Static website, REST API, Full-stack web app, Desktop application, Mobile application, CLI tool, Game, or Other).\n- architecture: 120-200 words.
 - tech_tags: 2 to 4 short tags naming the stack.
 - Return only the JSON object described by the schema.`;
 }

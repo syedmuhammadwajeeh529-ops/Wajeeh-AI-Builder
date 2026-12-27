@@ -39,7 +39,7 @@ function isSensitiveFile(filePath, content) {
   const name = String(filePath).split("/").pop().toLowerCase();
   if (
     name === ".env" || name.startsWith(".env.") ||
-    [".npmrc", ".pypirc", "id_rsa", "id_ed25519", "credentials.json"].includes(name) ||
+    [".npmrc", ".pypirc", ".netrc", ".git-credentials", "id_rsa", "id_ed25519", "credentials", "credentials.json", "secrets.json", "service-account.json", "service-account-key.json"].includes(name) ||
     /\.(?:pem|key|p12|pfx)$/i.test(name)
   ) return true;
   const source = String(content ?? "");

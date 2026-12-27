@@ -26,6 +26,21 @@ function write32(view, offset, value) {
   view.setUint32(offset, value >>> 0, true);
 }
 
+function normalizeEntryPath(value) {
+  const path = String(value ?? "").replace(/\\/g, "/");
+  const segments = path.split("/");
+  if (
+    !path ||
+    path.startsWith("/") ||
+    /^[a-z]:/i.test(path) ||
+    path.includes("\0") ||
+    segments.some((segment) => !segment || segment === "." || segment === "..")
+  ) {
+    throw new Error("ZIP entries must have a safe, relative file path.");
+  }
+  return path;
+}
+
 // Creates a standards-compliant ZIP archive using the "stored" method.
 // Keeping this dependency-free means project export works in the browser
 // without a separate ZIP package.
@@ -37,18 +52,23 @@ export function createZip(entries) {
 
   const localParts = [];
   const centralParts = [];
+  const seenPaths = new Set();
   let localOffset = 0;
 
   for (const entry of entries) {
-    const path = String(entry.path ?? "").replace(/\\/g, "/").replace(/^\/+/, "");
-    if (!path || path.split("/").includes("..")) {
-      throw new Error("ZIP entries must have a safe, relative file path.");
-    }
+    const path = normalizeEntryPath(entry?.path);
+    if (seenPaths.has(path)) throw new Error(`Duplicate ZIP entry path: ${path}`);
+    seenPaths.add(path);
 
     const nameBytes = UTF8.encode(path);
     const contentBytes = UTF8.encode(String(entry.content ?? ""));
     if (nameBytes.length > 0xffff || contentBytes.length > 0xffffffff) {
       throw new Error(`File is too large to export: ${path}`);
+    }
+
+    const localRecordSize = 30 + nameBytes.length + contentBytes.length;
+    if (localOffset + localRecordSize > 0xffffffff) {
+      throw new Error("Project is too large for a standard ZIP archive.");
     }
 
     const checksum = crc32(contentBytes);
@@ -90,10 +110,12 @@ export function createZip(entries) {
 
     localParts.push(localHeader, contentBytes);
     centralParts.push(centralHeader);
-    localOffset += localHeader.length + contentBytes.length;
+    localOffset += localRecordSize;
   }
 
   const centralSize = centralParts.reduce((total, part) => total + part.length, 0);
+  if (centralSize > 0xffffffff) throw new Error("Project is too large for a standard ZIP archive.");
+
   const end = new Uint8Array(22);
   const endView = new DataView(end.buffer);
   write32(endView, 0, 0x06054b50);

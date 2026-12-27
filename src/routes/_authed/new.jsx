@@ -27,7 +27,7 @@ const INITIAL = {
   idea: "",
   name: "",
   description: "",
-  app_type: "REST API",
+  app_type: "Auto-detect",
   deployment: "No preference",
   language: "Python",
   framework: "FastAPI",
@@ -117,7 +117,7 @@ function NewProjectPage() {
       stack_mode: form.mode,
       stack_label: stackLabel,
       tech_tags: tags,
-      app_type: form.app_type,
+      app_type: form.app_type === "Auto-detect" ? approvedPlan.project_type || "Other" : form.app_type,
       language: form.language,
       framework: form.framework,
       frontend: form.frontend,
@@ -376,6 +376,7 @@ function NewProjectPage() {
                     <SelectValue placeholder="Choose a type" />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="Auto-detect" className="text-[12.5px]">Auto-detect from the idea</SelectItem>
                     {APP_TYPES.map((type) => (
                       <SelectItem key={type} value={type} className="text-[12.5px]">
                         {type}

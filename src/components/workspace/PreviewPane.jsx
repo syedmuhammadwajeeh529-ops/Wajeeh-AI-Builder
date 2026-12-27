@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, ClipboardCheck, Copy, ExternalLink, Info, Loader2, Maximize2, RefreshCw, TerminalSquare } from "lucide-react";
 import { toast } from "sonner";
 import { buildPreviewHtml } from "@/lib/preview";
@@ -31,12 +31,13 @@ export default function PreviewPane({ project, files }) {
   const [nonce, setNonce] = useState(0);
   const [loading, setLoading] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
-  const [checks, setChecks] = useState(null);
+  const [checkReport, setCheckReport] = useState(null);
+  const checks = checkReport?.projectId === project?.id && checkReport?.files === files
+    ? checkReport.result
+    : null;
   const html = useMemo(() => buildPreviewHtml(files), [files]);
 
-  useEffect(() => setChecks(null), [project?.id, files]);
-
-  const runChecks = () => setChecks(runProjectChecks(project, files));
+  const runChecks = () => setCheckReport({ projectId: project?.id, files, result: runProjectChecks(project, files) });
 
   const refresh = () => {
     setLoading(true);

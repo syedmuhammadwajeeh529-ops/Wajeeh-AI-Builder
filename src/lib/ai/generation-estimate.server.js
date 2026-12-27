@@ -2,11 +2,20 @@
 import { calculateTokenCostUsd, resolveTokenPricing } from "./pricing.js";
 
 function hasValidRates(rates) {
-  return rates &&
-    Number.isFinite(Number(rates.input)) && Number(rates.input) >= 0 &&
-    Number.isFinite(Number(rates.output)) && Number(rates.output) >= 0 &&
-    (rates.cachedInput === undefined ||
-      (Number.isFinite(Number(rates.cachedInput)) && Number(rates.cachedInput) >= 0));
+  if (!rates ||
+      !Number.isFinite(Number(rates.input)) || Number(rates.input) < 0 ||
+      !Number.isFinite(Number(rates.output)) || Number(rates.output) < 0 ||
+      (rates.cachedInput !== undefined &&
+        (!Number.isFinite(Number(rates.cachedInput)) || Number(rates.cachedInput) < 0))) return false;
+  if (rates.longContext !== undefined) {
+    return Number.isSafeInteger(Number(rates.longContextThreshold)) &&
+      Number(rates.longContextThreshold) > 0 &&
+      Number.isFinite(Number(rates.longContext.input)) && Number(rates.longContext.input) >= 0 &&
+      Number.isFinite(Number(rates.longContext.output)) && Number(rates.longContext.output) >= 0 &&
+      (rates.longContext.cachedInput === undefined ||
+        (Number.isFinite(Number(rates.longContext.cachedInput)) && Number(rates.longContext.cachedInput) >= 0));
+  }
+  return true;
 }
 
 export function estimateGeneration({ files, architecture = "", rates = null }) {

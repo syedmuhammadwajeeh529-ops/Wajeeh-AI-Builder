@@ -29,7 +29,7 @@ Confirmed from the current `main` source and migrations:
 | Subscription checkout and plan management | Stripe packages exist, but no complete checkout/webhook entitlement flow was confirmed | P1 | Build only after metering is reliable. |
 | Multiple AI providers and model choice | Only Gemini is enabled | P1 | Add server-side provider adapters, encrypted user secrets, model capability checks, and failover. |
 | File uploads and durable asset storage | Private project-scoped uploads are stored in MySQL; every workspace message accepts multiple attachments with no per-message count cap. Text/code formats are added to AI context; other binary formats remain downloadable. | P1 | Move large-scale assets to private object storage when configured; add format-specific document/image extraction and account storage visibility. |
-| Version history and restore | Version records are created; complete diff/restore workflow was not confirmed | P1 | Make snapshots restorable and show file-level diffs before rollback. |
+| Version history and restore | Snapshot preview, file-level added/modified/deleted comparison, line-level text diffs, and backup-protected restore are implemented | Complete | Keep ownership checks on every snapshot operation and handle binary files without rendering them as text. |
 | Testing, logs, and AI-assisted repair | No complete generated-app test/diagnostics center was confirmed | P1 | Add build/test results, runtime logs, error grouping, and repair proposals. |
 | Deployments, hosting, and custom domains | No complete publish/deploy service was confirmed | P1 | Add deployment targets and environment-variable management without locking generated apps to Wajeeh. |
 | Connectors and third-party integrations | No general OAuth connector manager was confirmed | P2 | Add secure OAuth/API connections and reusable integration actions. |
@@ -68,7 +68,8 @@ These are product requirements, not cosmetic extras:
 - Add OpenAI-compatible provider adapters (for example Gemini, OpenAI, and OpenRouter) plus non-compatible adapters where justified.
 - Add encrypted provider credentials, model selection, provider health checks, retry policy, and configurable failover.
 - Add generation cost estimation, resumable generation jobs, and explicit cancellation.
-- Add version diff/restore and a generated-project test/diagnostics center.
+- [x] Add version diff/restore with per-file change status, line-level text diffs, owner-scoped comparison, and backup-protected restoration.
+- [ ] Add a generated-project test/diagnostics center.
 
 ### P2: Production app lifecycle
 - Add private asset storage and secure file uploads.

@@ -96,3 +96,12 @@ GitHub Actions runs these checks against MySQL 8.4. When the repository secret `
 - Use MySQL as the single source of truth for application records.
 - Do not claim a migration step is complete until its replacement is implemented and checked.
 - Generated project files must remain user-owned, viewable, copyable, and exportable without a source-code paywall.
+
+
+## Isolated generated-project checks
+
+The diagnostics dialog can run declared Node.js/npm build and test scripts in a Docker sandbox. The API host must have Docker installed and its daemon accessible to the API process. The first version supports projects with `package.json` and a committed `package-lock.json` or `npm-shrinkwrap.json`.
+
+The runner excludes environment files, common credential files, and source files containing recognized credential formats. It installs dependencies with lifecycle scripts disabled, then runs the project's build and test scripts in separate containers with network access disabled. Containers use a non-root user, a read-only root filesystem, dropped Linux capabilities, no-new-privileges, and CPU, memory, process, file-size, and time limits. The runner never falls back to executing project code in the API process.
+
+`PROJECT_RUNNER_IMAGE` optionally selects the Node.js runner image. It defaults to `node:22-alpine`; production deployments should pin this setting to a reviewed image digest and keep the image patched. This runner does not provide long-running app hosting or runtime server logs.

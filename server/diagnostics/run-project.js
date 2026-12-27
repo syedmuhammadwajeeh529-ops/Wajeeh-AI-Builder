@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile, chmod } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -10,6 +11,8 @@ const MAX_LOG_BYTES = 96 * 1024;
 const INSTALL_TIMEOUT_MS = 120_000;
 const CHECK_TIMEOUT_MS = 120_000;
 const DEFAULT_IMAGE = "node:22-alpine";
+const MAX_ACTIVE_RUNS = 2;
+let activeRuns = 0;
 const EXCLUDED_NAMES = new Set([
   ".npmrc", ".pypirc", ".netrc", ".git-credentials", "credentials",
   "credentials.json", "secrets.json", "service-account.json",
@@ -50,7 +53,7 @@ function groupBuildErrors(logs) {
 
 function dockerBaseArgs(workspace, network, image) {
   return [
-    "run", "--rm", "--pull=missing",
+    "run", "--rm", "--pull=missing", "--name", `wajeeh-project-run-${randomUUID()}`, "--stop-timeout=2",
     "--network", network,
     "--memory=768m", "--memory-swap=768m", "--cpus=1", "--pids-limit=64",
     "--read-only", "--tmpfs=/tmp:rw,noexec,nosuid,size=128m",

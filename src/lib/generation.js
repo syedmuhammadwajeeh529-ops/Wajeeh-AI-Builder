@@ -72,7 +72,7 @@ export async function generateProjectContent({ project, plan, providerKey, model
         },
         signal,
       });
-      throwIfGenerationCancelled(signal, shouldPause);
+      throwIfGenerationCancelled(signal);
 
       for (const file of result.files ?? []) {
         if (remaining.some((planned) => planned.path === file.path) && typeof file.content === "string" && file.content.trim()) {

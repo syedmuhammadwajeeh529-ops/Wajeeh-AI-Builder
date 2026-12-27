@@ -431,7 +431,7 @@ export async function approveGenerationPlan(userId, idempotencyKey, planFingerpr
     const createdAt = rows[0].created_at instanceof Date ? rows[0].created_at : new Date(rows[0].created_at);
     const ageMs = now.getTime() - createdAt.getTime();
     if (
-      metadata.operation !== "/plan" || metadata.finalized || metadata.plan_approved !== true ||
+      metadata.operation !== "/plan" || metadata.finalized ||
       !Number.isFinite(ageMs) || ageMs < 0 || ageMs > 30 * 60 * 1000 ||
       Number(metadata.max_file_requests || 0) < 1 ||
       metadata.plan_fingerprint !== fingerprint

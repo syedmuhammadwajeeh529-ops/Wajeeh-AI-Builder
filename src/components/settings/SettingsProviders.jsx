@@ -49,7 +49,7 @@ export default function SettingsProviders() {
         <h2 className="text-[14px] font-medium text-foreground">AI providers</h2>
         <p className="mt-1 text-[12px] leading-5 text-muted-foreground">
           Every AI operation goes through one provider layer, so the engine can be swapped without touching the app.
-          Gemini, OpenRouter, and OpenAI connect through server-side provider API keys.
+          Gemini, OpenRouter, and OpenAI connect through deployment keys or encrypted personal provider keys.
         </p>
         <p className="mt-1.5 rounded border border-border bg-background/50 px-2 py-1.5 font-mono text-[10px] leading-4 text-muted-foreground">
           Deployment keys stay in the Node.js environment. Personal keys are encrypted with AES-256-GCM before MySQL storage and are never returned to the browser.

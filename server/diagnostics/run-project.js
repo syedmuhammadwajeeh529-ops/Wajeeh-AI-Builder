@@ -189,7 +189,7 @@ export async function runProjectBuildTests(projectFiles, options = {}) {
         timeoutMs: options.checkTimeoutMs || CHECK_TIMEOUT_MS,
         maxLogBytes: Math.max(1024, MAX_LOG_BYTES - Buffer.byteLength(logs, "utf8")),
       });
-      logs += `\\n[${checkName === "build" ? "Build" : "Tests"}]\\n` + check.output;
+      logs += `\n[${checkName === "build" ? "Build" : "Tests"}]\n` + check.output;
       const status = check.timedOut ? "timed_out" : check.code === 0 ? "passed" : "failed";
       stages.push({ name: checkName, status });
       if (check.timedOut) {

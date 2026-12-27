@@ -20,6 +20,7 @@ test("free source exports are account-wide and enforced atomically", async (t) =
   );
 
   t.after(async () => {
+    await pool.execute("DELETE FROM app_records WHERE entity = 'Project' AND id = ? AND owner_id = ?", [projectId, userId]);
     await pool.execute("DELETE FROM users WHERE id = ?", [userId]);
     await closeDatabasePool();
   });
@@ -31,7 +32,7 @@ test("free source exports are account-wide and enforced atomically", async (t) =
 
   const period = exportPeriod();
   await pool.execute(
-    "INSERT INTO monthly_project_exports (user_id, period_start, exports_used) VALUES (?, ?, 49)",
+    "UPDATE monthly_project_exports SET exports_used = 49 WHERE user_id = ? AND period_start = ?",
     [userId, period.start],
   );
 

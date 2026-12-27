@@ -52,7 +52,7 @@ export default function SettingsProviders() {
           Gemini, OpenRouter, and OpenAI connect through server-side provider API keys.
         </p>
         <p className="mt-1.5 rounded border border-border bg-background/50 px-2 py-1.5 font-mono text-[10px] leading-4 text-muted-foreground">
-          Provider API keys are configured as environment variables on the Node.js server. They are never stored in MySQL or sent to the browser.
+          Deployment keys stay in the Node.js environment. Personal keys are encrypted with AES-256-GCM before MySQL storage and are never returned to the browser.
         </p>
       </div>
 

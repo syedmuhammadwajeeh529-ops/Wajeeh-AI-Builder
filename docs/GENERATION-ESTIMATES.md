@@ -10,6 +10,11 @@ The Free plan remains 125 monthly message credits and 25 daily message credits. 
 
 A task may start whenever both monthly and daily balances are above zero. Once started, the task and its internal file batches are allowed to finish. The complete actual cost is then recorded, even if it takes either balance below zero. New tasks are blocked while either balance is zero or negative, until its normal scheduled reset. There is no per-message credit cap.
 
+
+## Pause, checkpoint, and resume
+
+Generation writes completed file batches to the project as checkpoints. The user can pause while files are being generated; the server aborts the active provider request, leaves already-saved files and the usage session intact, and marks the project as paused. Resuming creates a fresh job identifier and requests only planned files that are not already saved with nonempty content. The same usage session is reused, and the checkpoint remains available for up to seven days. The final save phase is not interruptible so project metadata, version history, and usage finalization are not left half-written.
+
 ## Provider token prices
 
 For Gemini 3.8 Flash, the built-in standard-rate schedule is $0.75 input / $3.75 output per million tokens through December 31, 2026, then $1.50 input / $7.50 output per million tokens starting January 1, 2027. The schedule is stored in the server billing code. When the provider reports cached input tokens, those tokens use the separate cached-input rate. If the provider does not report a cached count, all input tokens use the standard input rate.

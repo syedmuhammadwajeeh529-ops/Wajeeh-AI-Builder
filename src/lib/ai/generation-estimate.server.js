@@ -1,6 +1,14 @@
 // Planning heuristics, not provider invoices or billing guarantees.
 import { calculateTokenCostUsd, resolveTokenPricing } from "./pricing.js";
 
+function hasValidRates(rates) {
+  return rates &&
+    Number.isFinite(Number(rates.input)) && Number(rates.input) >= 0 &&
+    Number.isFinite(Number(rates.output)) && Number(rates.output) >= 0 &&
+    (rates.cachedInput === undefined ||
+      (Number.isFinite(Number(rates.cachedInput)) && Number(rates.cachedInput) >= 0));
+}
+
 export function estimateGeneration({ files, architecture = "", rates = null }) {
   if (!Array.isArray(files) || !files.length) throw new Error("A non-empty file plan is required.");
   const batches = Math.ceil(files.length / 3);
@@ -13,7 +21,7 @@ export function estimateGeneration({ files, architecture = "", rates = null }) {
     estimatedOutputTokens: outputTokens,
     estimatedTotalTokens: inputTokens + outputTokens,
     estimatedMessageCredits: null,
-    estimatedCostUsd: rates ? calculateTokenCostUsd(rates, inputTokens, outputTokens) : null,
+    estimatedCostUsd: hasValidRates(rates) ? calculateTokenCostUsd(rates, inputTokens, outputTokens) : null,
     note: "Approximate generation only. Retries and provider pricing may change actual usage.",
   };
 }

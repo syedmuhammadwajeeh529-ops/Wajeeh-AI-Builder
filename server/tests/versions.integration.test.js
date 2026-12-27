@@ -65,6 +65,6 @@ test("project snapshots restore files and preserve a backup", async (t) => {
   const [rows] = await pool.execute("SELECT data FROM app_records WHERE entity = 'ProjectFile' AND project_id = ? AND owner_id = ?", [project, owner]);
   assert.equal(rows.find((row) => row.data.path === "index.html").data.content, "first");
   assert.equal(rows.some((row) => row.data.path === "new.js"), false);
-  const [backups] = await pool.execute("SELECT files FROM project_version_snapshots WHERE project_id = ? AND owner_id = ? AND version_id <> ?", [project, owner, first.body.id]);
+  const [backups] = await pool.execute("SELECT snapshots.files FROM project_version_snapshots AS snapshots JOIN app_records AS versions ON versions.id = snapshots.version_id WHERE snapshots.project_id = ? AND snapshots.owner_id = ? AND JSON_UNQUOTE(JSON_EXTRACT(versions.data, '$.source')) = 'restore'", [project, owner]);
   assert.equal(backups[0].files[0].content, "second");
 });

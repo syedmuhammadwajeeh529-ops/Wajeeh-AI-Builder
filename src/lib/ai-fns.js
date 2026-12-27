@@ -18,6 +18,7 @@ async function request(path, data) {
 
 // These client functions preserve the interface used by the existing React
 // screens while all provider calls and credentials stay inside the Express API.
+export const askProjectQuestions = ({ data }) => request("/api/ai/questions", data);
 export const planProject = ({ data }) => request("/api/ai/plan", data);
 export const approveGenerationPlan = ({ data }) => request("/api/ai/approve", data);
 export const generateFileBatch = ({ data }) => request("/api/ai/files", data);

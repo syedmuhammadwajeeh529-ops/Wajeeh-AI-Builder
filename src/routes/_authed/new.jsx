@@ -10,7 +10,7 @@ import GenerationProgress from "@/components/new/GenerationProgress";
 import StackBadge from "@/components/Projects/StackBedge";
 import { APP_TYPES, DEPLOYMENT_OPTIONS, PRESET_BY_KEY } from "@/lib/stackPreset";
 import { generateProjectContent, persistGeneration, recordGenerationFailure } from "@/lib/generation";
-import { planProject, approveGenerationPlan } from "@/lib/ai-fns";
+import { askProjectQuestions, planProject, approveGenerationPlan } from "@/lib/ai-fns";
 import { stackBrief } from "@/lib/stackPreset";
 import { getProvider } from "@/lib/ai/providers";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -21,12 +21,13 @@ export const Route = createFileRoute("/_authed/new")({
 });
 
 const INITIAL = {
+  generationMode: "auto",
   mode: "preset",
   presetKey: "fastapi",
   idea: "",
   name: "",
   description: "",
-  app_type: "REST API",
+  app_type: "Auto-detect",
   deployment: "No preference",
   language: "Python",
   framework: "FastAPI",
@@ -54,6 +55,8 @@ function NewProjectPage() {
   const [form, setForm] = useState(INITIAL);
   const [provider] = useState({ key: "gemini", model: "gemini-3.8-flash", baseUrl: "" });
   const [plan, setPlan] = useState(null);
+  const [questions, setQuestions] = useState(null);
+  const [questionAnswers, setQuestionAnswers] = useState({});
   const [estimate, setEstimate] = useState(null);
   const [generating, setGenerating] = useState(false);
   const [progress, setProgress] = useState(null);
@@ -74,10 +77,25 @@ function NewProjectPage() {
   }, [user?.defaults]);
 
   const patch = (values) => {
+    const discoveryChanged = [
+      "idea", "generationMode", "mode", "presetKey", "language",
+      "framework", "frontend", "backend", "database", "custom_stack", "app_type",
+    ].some((key) => Object.hasOwn(values, key));
     setPlan(null);
+    if (discoveryChanged) {
+      setQuestions(null);
+      setQuestionAnswers({});
+    }
     setEstimate(null);
     setError("");
     setForm((previous) => ({ ...previous, ...values }));
+  };
+
+  const updateQuestionAnswer = (id, value) => {
+    setQuestionAnswers((previous) => ({ ...previous, [id]: value }));
+    setPlan(null);
+    setEstimate(null);
+    setError("");
   };
 
   const tags = useMemo(() => {
@@ -95,53 +113,8 @@ function NewProjectPage() {
     return parts.length ? parts.join(" · ") : "Custom stack";
   }, [form]);
 
-  const handleGenerate = async () => {
-    setError("");
-    setPlan(null);
-    setEstimate(null);
-    if (form.idea.trim().length < 20) {
-      setError("Describe the project in at least a couple of sentences so the engine has something to build.");
-      return;
-    }
-    if (form.mode === "custom" && !tags.length && !form.custom_stack.trim()) {
-      setError("Add at least one technology, or describe your stack in the custom notes field.");
-      return;
-    }
-
-    setGenerating(true);
-    setProgress({ phase: "planning", message: "Designing your architecture and file plan…", percent: 6 });
-    try {
-      const stack = stackBrief({ ...form, stack_label: stackLabel });
-      const result = await planProject({
-        data: {
-          idea: form.idea.trim(),
-          name: form.name.trim() || deriveName(form.idea),
-          stack,
-          providerKey: "auto",
-        },
-      });
-      if (!result?.plan?.files?.length) {
-        throw new Error("The AI did not return a usable file plan. Please refine your description and try again.");
-      }
-      if (!result.usageKey) throw new Error("The server did not issue a generation session. Please create the plan again.");
-      setUsageKey(result.usageKey);
-      setPlan(result.plan);
-      setEstimate(result.estimate ?? null);
-      setProgress({
-        phase: "planned",
-        message: `Plan ready: ${result.plan.files.length} files to review`,
-        percent: 18,
-        plan: result.plan,
-      });
-    } catch (planningError) {
-      setError(planningError?.message ?? "Planning failed. Please try again.");
-    } finally {
-      setGenerating(false);
-    }
-  };
-
-  const handleApprove = async () => {
-    if (!plan || generating) return;
+  const startGeneration = async (approvedPlan, approvedUsageKey, serverApproved = false) => {
+    if (!approvedPlan || !approvedUsageKey) return;
     setError("");
     const payload = {
       name: form.name.trim() || deriveName(form.idea),
@@ -150,7 +123,7 @@ function NewProjectPage() {
       stack_mode: form.mode,
       stack_label: stackLabel,
       tech_tags: tags,
-      app_type: form.app_type,
+      app_type: form.app_type === "Auto-detect" ? approvedPlan.project_type || "Other" : form.app_type,
       language: form.language,
       framework: form.framework,
       frontend: form.frontend,
@@ -166,40 +139,42 @@ function NewProjectPage() {
     };
 
     setGenerating(true);
-    setProgress({ phase: "starting", message: "Creating your approved project…", percent: 2, plan });
+    setProgress({ phase: "starting", message: "Starting your project generation…", percent: 2, plan: approvedPlan });
     const startedAt = Date.now();
     let project;
 
     try {
-      await approveGenerationPlan({ data: { usageKey, plan } });
+      if (!serverApproved) {
+        await approveGenerationPlan({ data: { usageKey: approvedUsageKey, plan: approvedPlan } });
+      }
       project = await appData.entities.Project.create(payload);
       setCreatedId(project.id);
       await appData.entities.Project.update(project.id, {
-        generation_checkpoint: { plan, usageKey, providerKey: "auto", startedAt },
+        generation_checkpoint: { plan: approvedPlan, usageKey: approvedUsageKey, providerKey: "auto", startedAt },
       });
 
       const { files } = await generateProjectContent({
         project,
-        plan,
+        plan: approvedPlan,
         providerKey: "auto",
         baseUrl: "",
-        usageKey,
+        usageKey: approvedUsageKey,
         checkpoint: true,
         onProgress: setProgress,
       });
 
       const finalProject = {
         ...project,
-        name: form.name.trim() ? project.name : plan.project_name || project.name,
+        name: form.name.trim() ? project.name : approvedPlan.project_name || project.name,
       };
       await persistGeneration({
         project: finalProject,
-        plan,
+        plan: approvedPlan,
         files,
         providerKey: "auto",
         durationMs: Date.now() - startedAt,
         startedAt,
-        usageKey,
+        usageKey: approvedUsageKey,
         checkpoint: true,
       });
 
@@ -220,6 +195,107 @@ function NewProjectPage() {
     }
   };
 
+  const handleGenerate = async () => {
+    setError("");
+    setPlan(null);
+    setEstimate(null);
+    setQuestions(null);
+    setQuestionAnswers({});
+    if (form.idea.trim().length < 20) {
+      setError("Describe the project in at least a couple of sentences so the engine has something to build.");
+      return;
+    }
+    if (form.mode === "custom" && !tags.length && !form.custom_stack.trim()) {
+      setError("Add at least one technology, or describe your stack in the custom notes field.");
+      return;
+    }
+
+    setGenerating(true);
+    setProgress({
+      phase: "planning",
+      message: form.generationMode === "plan" ? "Thinking of the most useful questions…" : "Designing your architecture and file plan…",
+      percent: 6,
+    });
+    try {
+      const stack = stackBrief({ ...form, stack_label: stackLabel });
+      if (form.generationMode === "plan") {
+        const result = await askProjectQuestions({
+          data: { idea: form.idea.trim(), stack, providerKey: "auto" },
+        });
+        if (!result?.questions?.length) {
+          throw new Error("The AI could not identify useful clarification questions. Please try again.");
+        }
+        setQuestions(result.questions);
+        setProgress(null);
+        return;
+      }
+
+      const result = await planProject({
+        data: {
+          idea: form.idea.trim(),
+          name: form.name.trim() || deriveName(form.idea),
+          stack,
+          generationMode: "auto",
+          providerKey: "auto",
+        },
+      });
+      if (!result?.plan?.files?.length) {
+        throw new Error("The AI did not return a usable file plan. Please refine your description and try again.");
+      }
+      if (!result.usageKey) throw new Error("The server did not issue a generation session. Please try again.");
+      await startGeneration(result.plan, result.usageKey, true);
+    } catch (planningError) {
+      setError(planningError?.message ?? "Planning failed. Please try again.");
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handleBuildPlan = async () => {
+    if (!questions?.length || generating) return;
+    setError("");
+    setPlan(null);
+    setEstimate(null);
+    setGenerating(true);
+    setProgress({ phase: "planning", message: "Using your answers to prepare the project plan…", percent: 10 });
+    try {
+      const stack = stackBrief({ ...form, stack_label: stackLabel });
+      const answers = questions.map((question) => ({
+        question: question.question,
+        answer: questionAnswers[question.id]?.trim() || "No preference; choose a sensible default.",
+      }));
+      const result = await planProject({
+        data: {
+          idea: form.idea.trim(),
+          name: form.name.trim() || deriveName(form.idea),
+          stack,
+          generationMode: "plan",
+          answers,
+          providerKey: "auto",
+        },
+      });
+      if (!result?.plan?.files?.length) {
+        throw new Error("The AI did not return a usable project plan. Please review your answers and try again.");
+      }
+      if (!result.usageKey) throw new Error("The server did not issue a generation session. Please create the plan again.");
+      setUsageKey(result.usageKey);
+      setPlan(result.plan);
+      setEstimate(result.estimate ?? null);
+      setProgress({
+        phase: "planned",
+        message: `Plan ready: ${result.plan.files.length} files to review`,
+        percent: 18,
+        plan: result.plan,
+      });
+    } catch (planningError) {
+      setError(planningError?.message ?? "Planning failed. Please try again.");
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handleApprove = () => startGeneration(plan, usageKey, false);
+
   return (
     <div className="space-y-5">
       <div>
@@ -233,8 +309,56 @@ function NewProjectPage() {
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-5">
+          <section className="rounded-lg border border-border bg-card p-4 sm:p-5">
+            <h2 className="text-[14px] font-medium text-foreground">Generation mode</h2>
+            <p className="mt-1 text-[12px] text-muted-foreground">Choose how the AI should approach your project. Technology stack selection is separate.</p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => patch({ generationMode: "auto" })}
+                aria-pressed={form.generationMode === "auto"}
+                className={`rounded-md border p-3 text-left transition-colors ${form.generationMode === "auto" ? "border-primary/60 bg-primary/5" : "border-border hover:border-primary/30"}`}
+              >
+                <span className="text-[13px] font-semibold text-foreground">Auto</span>
+                <span className="mt-1 block text-[11px] leading-5 text-muted-foreground">Give the AI your idea. It makes sensible decisions and generates the complete project without follow-up questions or approval pauses.</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => patch({ generationMode: "plan" })}
+                aria-pressed={form.generationMode === "plan"}
+                className={`rounded-md border p-3 text-left transition-colors ${form.generationMode === "plan" ? "border-primary/60 bg-primary/5" : "border-border hover:border-primary/30"}`}
+              >
+                <span className="text-[13px] font-semibold text-foreground">Plan</span>
+                <span className="mt-1 block text-[11px] leading-5 text-muted-foreground">The AI asks questions first, uses your answers to prepare a plan, then waits for you to approve it before generating.</span>
+              </button>
+            </div>
+          </section>
           <IdeaInput value={form.idea} onChange={(idea) => patch({ idea })} />
           <StackSelector form={form} onChange={patch} />
+          {questions && (
+            <section className="rounded-lg border border-border bg-card p-4 sm:p-5">
+              <h2 className="text-[14px] font-medium text-foreground">A few questions before the plan</h2>
+              <p className="mt-1 text-[12px] text-muted-foreground">Answer what matters. You can leave any answer blank and the AI will choose a sensible default. This question step is metered separately from the project plan and generation.</p>
+              <div className="mt-3 space-y-4">
+                {questions.map((question, index) => (
+                  <label key={question.id} className="block">
+                    <span className="text-[12.5px] font-medium text-foreground">{index + 1}. {question.question}</span>
+                    {question.context && <span className="mt-0.5 block text-[11px] text-muted-foreground">{question.context}</span>}
+                    {question.suggested_answers?.length > 0 && (
+                      <span className="mt-1 block text-[10.5px] text-muted-foreground">Suggestions: {question.suggested_answers.join(" · ")}</span>
+                    )}
+                    <textarea
+                      value={questionAnswers[question.id] ?? ""}
+                      onChange={(event) => updateQuestionAnswer(question.id, event.target.value)}
+                      rows={2}
+                      placeholder="Your answer (optional)"
+                      className="mt-1.5 w-full resize-y rounded-md border border-border bg-background/60 px-2.5 py-2 text-[12px] leading-5 text-foreground placeholder:text-muted-foreground/60 focus:border-primary/50 focus:outline-none"
+                    />
+                  </label>
+                ))}
+              </div>
+            </section>
+          )}
 
           <section className="rounded-lg border border-border bg-card p-4 sm:p-5">
             <h2 className="text-[14px] font-medium text-foreground">Additional configuration</h2>
@@ -258,6 +382,7 @@ function NewProjectPage() {
                     <SelectValue placeholder="Choose a type" />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="Auto-detect" className="text-[12.5px]">Auto-detect from the idea</SelectItem>
                     {APP_TYPES.map((type) => (
                       <SelectItem key={type} value={type} className="text-[12.5px]">
                         {type}
@@ -343,12 +468,12 @@ function NewProjectPage() {
 
             <button
               type="button"
-              onClick={plan ? handleApprove : handleGenerate}
+              onClick={plan ? handleApprove : questions ? handleBuildPlan : handleGenerate}
               disabled={generating}
               className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-primary text-[13px] font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
             >
               {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-              {generating ? "Working…" : plan ? "Approve plan & generate" : "Create plan"}
+              {generating ? "Working…" : plan ? "Approve plan & generate" : questions ? "Create plan from answers" : form.generationMode === "plan" ? "Ask questions first" : "Generate automatically"}
             </button>
 
             {error && !generating && (
@@ -367,7 +492,7 @@ function NewProjectPage() {
             )}
 
             <p className="mt-2.5 font-mono text-[10px] leading-4 text-muted-foreground">
-              review the plan before generation · your chosen stack is preserved
+              {form.generationMode === "auto" ? "automatic generation · no follow-up questions or approval pauses" : "questions → proposed plan → your approval → generation"} · stack selection stays separate
             </p>
           </div>
 
@@ -377,11 +502,21 @@ function NewProjectPage() {
             <div className="rounded-lg border border-border bg-card p-4">
               <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">what happens</p>
               <ol className="mt-2 space-y-1.5 text-[11.5px] leading-5 text-muted-foreground">
-                <li>1 · brief analysed and architecture designed</li>
-                <li>2 · folders and files planned</li>
-                <li>3 · source files written in your stack</li>
-                <li>4 · dependencies, config and README included</li>
-                <li>5 · workspace opens for editing and export</li>
+                {form.generationMode === "auto" ? (
+                  <>
+                    <li>1 · your idea and selected stack are analysed</li>
+                    <li>2 · the AI makes sensible assumptions</li>
+                    <li>3 · the complete project is generated automatically</li>
+                    <li>4 · the workspace opens for editing and export</li>
+                  </>
+                ) : (
+                  <>
+                    <li>1 · the AI asks relevant project questions</li>
+                    <li>2 · your answers shape the architecture and file plan</li>
+                    <li>3 · you review and approve the proposed plan</li>
+                    <li>4 · the project is generated in your chosen stack</li>
+                  </>
+                )}
               </ol>
             </div>
           )}

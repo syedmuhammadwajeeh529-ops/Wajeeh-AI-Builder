@@ -57,7 +57,7 @@ const plannedFile = z.object({
   purpose: z.string().max(400).optional(),
 });
 
-const planSchema = z.object({
+export const planSchema = z.object({
   idea: z.string().min(20).max(16000),
   name: z.string().max(120).optional(),
   stack: z.string().min(2).max(2500),
@@ -67,6 +67,14 @@ const planSchema = z.object({
     answer: z.string().max(2000),
   })).max(5).optional(),
   ...providerFields,
+}).superRefine((data, context) => {
+  if (data.generationMode === "plan" && (!data.answers || data.answers.length < 2)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["answers"],
+      message: "Plan mode requires answers to at least two clarification questions.",
+    });
+  }
 });
 
 const questionsRequestSchema = z.object({

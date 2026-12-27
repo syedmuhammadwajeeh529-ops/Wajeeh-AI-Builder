@@ -15,7 +15,7 @@ Confirmed from the current `main` source and migrations:
 - Exactly two generation modes: Auto builds from the initial idea without follow-up questions or approval pauses; Plan asks questions, uses the answers to prepare a plan, and waits for approval. Stack preset/custom selection remains separate.
 - AI planning followed by bounded file-generation batches, missing-file retries, and visible failure when required files remain missing.
 - Distinct audio notifications for generation completion and AI attention requests, with a saved on/off preference and browser-gesture audio unlocking.
-- A server-side AI engine with OpenAI-compatible adapters for Google Gemini, OpenRouter, and OpenAI; Gemini is the default, optional providers are enabled by server-side environment keys, and automatic routing can fail over across configured providers.
+- A server-side AI engine with OpenAI-compatible adapters for Google Gemini, OpenRouter, and OpenAI; encrypted per-user credentials, a model capability/pricing catalog, model-specific request parameters, and pricing-aware automatic failover.
 - Basic project dashboard and generation history.
 - An owner-scoped, read-only project diagnostics center with JSON validation, JavaScript/plain-TypeScript syntax checks, local-import resolution, manifest/setup checks, unsafe-path detection, and editor navigation; it does not execute generated code.
 - A database foundation for plans, subscriptions, monthly message/integration credit periods, a credit ledger, and daily message limits (`migrations/0005_credit_system.sql`).
@@ -26,9 +26,9 @@ Confirmed from the current `main` source and migrations:
 | --- | --- | --- | --- |
 | AI builder chat and plan-before-build | Present in the current generation/workspace flow | Keep improving | Keep Build, Discuss, and Plan as distinct user journeys. |
 | Project database and authentication | Present for Wajeeh accounts and project records | High | Add a visual schema/data manager for generated apps later. |
-| Usage limits and credit visibility | Fractional token metering, task-scoped sessions, overage-safe completion, and local reset countdowns are implemented on this branch; CI is pending | P0 | Meter server-side, enforce atomically, and expose a transparent ledger. |
+| Usage limits and credit visibility | Fractional token metering, task-scoped sessions, overage-safe completion, local reset countdowns, and database-backed ledger tests are implemented on main | Complete | Keep server-side enforcement and the readable usage ledger. |
 | Subscription checkout and plan management | Stripe packages exist, but no complete checkout/webhook entitlement flow was confirmed | P1 | Build only after metering is reliable. |
-| Multiple AI providers and model choice | Gemini, OpenRouter, and OpenAI adapters; provider model allowlists; server-side credentials; connection tests; and retryable automatic failover are implemented | P1 | Add encrypted per-user provider secrets and expand model capability metadata/catalogs. |
+| Multiple AI providers and model choice | Gemini, OpenRouter, and OpenAI adapters; encrypted per-user credentials; supported model catalog; capability metadata; built-in token pricing; connection tests; and pricing-aware automatic failover are implemented | P1 | Keep the catalog and provider pricing current; add more providers only with verified endpoint compatibility. |
 | File uploads and durable asset storage | Private project-scoped uploads are stored in MySQL; every workspace message accepts multiple attachments with no per-message count cap. Text/code formats are added to AI context; other binary formats remain downloadable. | P1 | Move large-scale assets to private object storage when configured; add format-specific document/image extraction and account storage visibility. |
 | Version history and restore | Snapshot preview, file-level added/modified/deleted comparison, line-level text diffs, and backup-protected restore are implemented | Complete | Keep ownership checks on every snapshot operation and handle binary files without rendering them as text. |
 | Testing, logs, and AI-assisted repair | A safe static diagnostics center is implemented; generated-app build/test execution, runtime logs, and AI repair are not yet implemented | P1 | Add isolated build/test execution, runtime logs, error grouping, and repair proposals. |
@@ -44,7 +44,7 @@ Confirmed from the current `main` source and migrations:
 
 These are product requirements, not cosmetic extras:
 
-1. **Provider independence:** provider adapters, per-model capability metadata, health checks, fallback chains, and clear provider outage messages. Never expose provider secrets to the browser.
+1. **Provider independence:** provider adapters, per-model capability metadata, built-in/overridable pricing, health checks, fallback chains, and clear provider outage messages. Never expose provider secrets to the browser.
 2. **Portable generated projects:** source files remain viewable, copyable, downloadable, and independently runnable. Generated apps must not require Wajeeh's runtime unless the user explicitly chooses a Wajeeh-hosted service.
 3. **Generation integrity:** approved plans, resumable batches, per-file validation, syntax/build checks, repair proposals, and no false “completed” state for partial output.
 4. **Safe previews:** execute generated code away from the builder origin, with resource limits and no access to builder cookies, database credentials, or server secrets.
@@ -69,7 +69,8 @@ These are product requirements, not cosmetic extras:
 - [x] Add OpenAI-compatible provider adapters for Gemini, OpenAI, and OpenRouter, with provider-specific endpoints/headers, model allowlists, server-side keys, and adapter tests.
 - [x] Add provider selection, connection health checks, retry policy, and configurable automatic failover for transient provider failures.
 - [x] Add encrypted per-user provider credentials with AES-256-GCM, owner/provider authenticated encryption, a dedicated MySQL table, and owner-scoped credential APIs.
-- [ ] Expand model capability metadata and the supported model catalog.
+- [x] Expand the supported Gemini and OpenAI model catalogs with context/output limits, model-supported modalities, structured-output/function-calling metadata, reasoning defaults, and built-in token pricing.
+- [x] Apply model-specific request parameters and price-aware automatic routing; skip providers without a configured price instead of silently treating them as free.
 - [x] Show heuristic token, provider-cost, and message-credit estimates in Plan review and Auto generation progress.
 - [x] Save project file checkpoints and resume only missing/incomplete planned files using the existing usage session.
 - [x] Add explicit generation pause/cancel controls that request active-provider abort, preserve completed batches and checkpoints, stop at safe batch boundaries, and allow resume with a fresh job ID.

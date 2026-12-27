@@ -195,24 +195,29 @@ export async function runCompletion({
   const candidates = selectProviders(providerKey, model);
   let lastError;
   for (const provider of candidates) {
+    let result;
     try {
-      const result = await invokeOpenAiCompatible({
+      result = await invokeOpenAiCompatible({
         provider, baseUrl, model: model || provider.defaultModel,
         prompt, system, schema, responseFormat: format,
         requireUsage: typeof onUsage === "function",
       });
-      if (typeof onUsage === "function") {
-        await onUsage({
-          providerKey: result.providerKey,
-          model: result.model,
-          ...result.usage,
-        });
-      }
-      return finalizeResponse(result.text, { responseFormat: format, schema });
     } catch (error) {
       lastError = error;
       if (!isRetryableProviderError(error)) throw error;
+      continue;
     }
+
+    // Usage callbacks update billing/credit state, not provider availability.
+    // Keep them outside the provider retry boundary to prevent duplicate charges.
+    if (typeof onUsage === "function") {
+      await onUsage({
+        providerKey: result.providerKey,
+        model: result.model,
+        ...result.usage,
+      });
+    }
+    return finalizeResponse(result.text, { responseFormat: format, schema });
   }
   throw lastError || new Error("No AI provider is available.");
 }

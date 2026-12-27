@@ -149,7 +149,7 @@ async function readChatResponse(response, provider, requireUsage = false, signal
   const inputTokens = Number(usage?.prompt_tokens ?? usage?.input_tokens ?? usage?.promptTokenCount);
   const rawOutputTokens = Number(usage?.completion_tokens ?? usage?.output_tokens ?? usage?.candidatesTokenCount);
   const reportedTotalTokens = Number(usage?.total_tokens ?? usage?.totalTokenCount);
-  const outputTokens = provider.key === "gemini" && Number.isSafeInteger(reportedTotalTokens) &&
+  const outputTokens = Number.isSafeInteger(reportedTotalTokens) &&
     reportedTotalTokens > inputTokens + rawOutputTokens
     ? rawOutputTokens + reportedTotalTokens - inputTokens - rawOutputTokens
     : rawOutputTokens;

@@ -20,7 +20,7 @@ export const PLAN_SCHEMA = {
   type: "object",
   properties: {
     project_name: { type: "string" },
-    project_type: { type: "string" },
+    project_type: { type: "string", enum: ["Web application", "Static website", "REST API", "Full-stack web app", "Desktop application", "Mobile application", "CLI tool", "Game", "Other"] },
     architecture: { type: "string" },
     assumptions: { type: "string" },
     incompatibilities: { type: "string" },
@@ -41,7 +41,7 @@ export const PLAN_SCHEMA = {
       },
     },
   },
-  required: ["project_name", "architecture", "files", "run_instructions", "tech_tags", "previewable"],
+  required: ["project_name", "project_type", "architecture", "files", "run_instructions", "tech_tags", "previewable"],
 };
 
 export const QUESTIONS_SCHEMA = {

@@ -38,6 +38,7 @@ export default function ResumeGeneration({ project, onComplete }) {
         model: checkpoint.model, jobId, signal: abortController.signal,
         checkpoint: true, onProgress: setProgress,
       });
+      setProgress({ phase: "saving", message: "Saving your completed project…", percent: 94 });
       await persistGeneration({
         project, plan: checkpoint.plan, files,
         providerKey: checkpoint.providerKey || "auto", model: checkpoint.model,
@@ -91,7 +92,7 @@ export default function ResumeGeneration({ project, onComplete }) {
           className="rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground disabled:opacity-60">
           {busy ? "Resuming…" : "Resume generation"}
         </button>
-        {busy && (
+        {busy && progress?.phase === "files" && (
           <button type="button" disabled={canceling} onClick={pause}
             className="rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground disabled:opacity-60">
             {canceling ? "Pausing…" : "Pause generation"}

@@ -13,7 +13,7 @@ A task may start whenever both monthly and daily balances are above zero. Once s
 
 ## Pause, checkpoint, and resume
 
-Generation writes completed file batches to the project as checkpoints. The user can pause while files are being generated; the server aborts the active provider request, leaves already-saved files and the usage session intact, and marks the project as paused. Resuming creates a fresh job identifier and requests only planned files that are not already saved with nonempty content. The same usage session is reused, and the checkpoint remains available for up to seven days. The final save phase is not interruptible so project metadata, version history, and usage finalization are not left half-written.
+Generation writes completed file batches to the project as checkpoints. The user can pause while files are being generated; the server requests cancellation of active provider work, persists any completed batch, stops before the next batch, leaves the usage session intact, and marks the project as paused. Resuming creates a fresh job identifier and requests only planned files that are not already saved with nonempty content. The same usage session is reused, and the checkpoint remains available for up to seven days. The final save phase is not interruptible so project metadata, version history, and usage finalization are not left half-written.
 
 ## Provider token prices
 

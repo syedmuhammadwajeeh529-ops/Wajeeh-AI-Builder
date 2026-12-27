@@ -51,22 +51,22 @@ function groupBuildErrors(logs) {
   return [...groups.values()].slice(0, 20);
 }
 
-function dockerBaseArgs(workspace, network, image) {
+function dockerBaseArgs(containerName, image) {
   return [
-    "run", "--rm", "--pull=missing", "--name", `wajeeh-project-run-${randomUUID()}`, "--stop-timeout=2",
-    "--network", network,
+    "run", "-d", "--rm", "--name", containerName,
+    "--network", "bridge",
     "--memory=768m", "--memory-swap=768m", "--cpus=1", "--pids-limit=64",
-    "--read-only", "--tmpfs=/tmp:rw,noexec,nosuid,size=128m",
+    "--read-only",
+    "--tmpfs=/workspace:rw,exec,nosuid,nodev,size=128m,mode=1777",
+    "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=128m",
     "--cap-drop=ALL", "--security-opt=no-new-privileges",
     "--user=1000:1000", "--ulimit=nofile=256:256",
     "--ulimit=fsize=104857600:104857600",
     "--workdir=/workspace",
-    "--mount", `type=bind,src=${workspace},dst=/workspace`,
     "--env=HOME=/tmp", "--env=CI=1", "--env=NODE_ENV=test",
-    image,
+    image, "sh", "-lc", "sleep 420",
   ];
 }
-
 function runDocker(args, { spawnImpl = spawn, timeoutMs, maxLogBytes = MAX_LOG_BYTES } = {}) {
   return new Promise((resolve, reject) => {
     let child;
@@ -87,14 +87,12 @@ function runDocker(args, { spawnImpl = spawn, timeoutMs, maxLogBytes = MAX_LOG_B
     };
     const timer = setTimeout(() => {
       timedOut = true;
-      const nameIndex = args.indexOf("--name");
-      const containerName = nameIndex >= 0 ? args[nameIndex + 1] : null;
       if (containerName) {
         try {
           const killer = spawnImpl("docker", ["kill", containerName], { stdio: "ignore", windowsHide: true });
           killer?.once("error", () => undefined);
         } catch (error) {
-          append(`Could not stop timed-out sandbox container: ${error.message}\n`);
+          append(`Could not stop timed-out sandbox container: ${error.message}\\n`);
         }
       }
       child?.kill("SIGKILL");
@@ -172,6 +170,7 @@ export async function runProjectBuildTests(projectFiles, options = {}) {
   }
   activeRuns += 1;
   let workspace;
+  let containerNameForCleanup = null;
   const stages = [];
   let logs = "";
   try {
@@ -187,13 +186,40 @@ export async function runProjectBuildTests(projectFiles, options = {}) {
     }
     await chmod(workspace, 0o777);
 
-    const installArgs = [
-      ...dockerBaseArgs(workspace, "bridge", image),
+    const containerName = `wajeeh-project-run-${randomUUID()}`;
+    containerNameForCleanup = containerName;
+    const create = await runDocker(dockerBaseArgs(containerName, image), {
+      ...options,
+      timeoutMs: options.installTimeoutMs || INSTALL_TIMEOUT_MS,
+      containerName,
+    });
+    if (create.timedOut || create.code !== 0) {
+      throw Object.assign(new Error("Could not start the isolated project container."), {
+        status: create.timedOut ? 408 : 503,
+        code: create.timedOut ? "PROJECT_RUN_TIMEOUT" : "PROJECT_RUNNER_UNAVAILABLE",
+        logs: create.output,
+        stages: [{ name: "container", status: create.timedOut ? "timed_out" : "failed" }],
+      });
+    }
+    const copySource = `${workspace}${path.sep}.`;
+    const copied = await runDocker(["cp", copySource, `${containerName}:/workspace`], {
+      ...options, timeoutMs: 30_000, containerName,
+    });
+    if (copied.timedOut || copied.code !== 0) {
+      throw Object.assign(new Error("Could not copy the project files into the isolated container."), {
+        status: copied.timedOut ? 408 : 422,
+        code: copied.timedOut ? "PROJECT_RUN_TIMEOUT" : "PROJECT_RUN_COPY_FAILED",
+        logs: copied.output,
+        stages: [{ name: "container", status: "passed" }, { name: "prepare", status: "failed" }],
+      });
+    }
+
+    const install = await runDocker([
+      "exec", "--user", "1000:1000", containerName,
       "npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund",
       "--fetch-retries=1", "--fetch-timeout=30000",
-    ];
-    const install = await runDocker(installArgs, { ...options, timeoutMs: options.installTimeoutMs || INSTALL_TIMEOUT_MS });
-    logs += "[Install dependencies]\n" + install.output;
+    ], { ...options, timeoutMs: options.installTimeoutMs || INSTALL_TIMEOUT_MS, containerName });
+    logs += "[Install dependencies]\\n" + install.output;
     stages.push({ name: "install", status: install.timedOut ? "timed_out" : install.code === 0 ? "passed" : "failed" });
     if (install.timedOut) {
       throw Object.assign(new Error("Dependency installation exceeded the 2-minute time limit."), { status: 408, code: "PROJECT_RUN_TIMEOUT", logs, stages });
@@ -202,20 +228,32 @@ export async function runProjectBuildTests(projectFiles, options = {}) {
       throw Object.assign(new Error("Sandbox dependency installation failed."), { status: 422, code: "PROJECT_RUN_INSTALL_FAILED", logs, stages });
     }
 
+    const disconnected = await runDocker(["network", "disconnect", "bridge", containerName], {
+      ...options, timeoutMs: 15_000, containerName,
+    });
+    if (disconnected.timedOut || disconnected.code !== 0) {
+      throw Object.assign(new Error("The sandbox network could not be disabled. Build and test scripts were not executed."), {
+        status: 503,
+        code: "PROJECT_RUN_NETWORK_ISOLATION_FAILED",
+        logs: logs + disconnected.output,
+        stages: [...stages, { name: "network-isolation", status: "failed" }],
+      });
+    }
+
     let checksFailed = false;
     for (const checkName of ["build", "test"]) {
       if (checkName === "build" && !validated.hasBuild) continue;
       if (checkName === "test" && !validated.hasTest) continue;
-      const checkArgs = [
-        ...dockerBaseArgs(workspace, "none", image),
+      const check = await runDocker([
+        "exec", "--user", "1000:1000", containerName,
         "npm", "run", checkName,
-      ];
-      const check = await runDocker(checkArgs, {
+      ], {
         ...options,
         timeoutMs: options.checkTimeoutMs || CHECK_TIMEOUT_MS,
         maxLogBytes: Math.max(1024, MAX_LOG_BYTES - Buffer.byteLength(logs, "utf8")),
+        containerName,
       });
-      logs += `\n[${checkName === "build" ? "Build" : "Tests"}]\n` + check.output;
+      logs += `\\n[${checkName === "build" ? "Build" : "Tests"}]\\n` + check.output;
       const status = check.timedOut ? "timed_out" : check.code === 0 ? "passed" : "failed";
       stages.push({ name: checkName, status });
       if (check.timedOut) {
@@ -245,6 +283,9 @@ export async function runProjectBuildTests(projectFiles, options = {}) {
     throw error;
   } finally {
     activeRuns -= 1;
+    if (containerNameForCleanup) await runDocker(["rm", "-f", containerNameForCleanup], {
+      ...options, timeoutMs: 15_000, containerName: containerNameForCleanup,
+    }).catch(() => {});
     if (workspace) await rm(workspace, { recursive: true, force: true }).catch(() => {});
   }
 }

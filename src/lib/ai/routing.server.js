@@ -20,6 +20,13 @@ export function selectProviders(providerKey, model, env = process.env) {
 export function isRetryableProviderError(error) {
   if (["AI_USAGE_METADATA_MISSING", "AI_TOKEN_PRICING_UNAVAILABLE", "AI_TOKEN_PRICING_INVALID",
     "MESSAGE_CREDIT_VALUE_INVALID", "INVALID_AI_USAGE"].includes(error?.code)) return false;
-  return error?.retryable === true || error?.status === 408 ||
-    error?.status === 429 || (error?.status >= 500 && error?.status <= 599);
+  // An explicit opt-out is authoritative, even if an upstream also supplied
+  // a status that would normally be considered transient.
+  if (error?.retryable === false) return false;
+  if (Number.isInteger(error?.status)) {
+    return error.status === 408 || error.status === 429 ||
+      (error.status >= 500 && error.status <= 599);
+  }
+  // Network failures have no HTTP status and are tagged by the transport.
+  return error?.retryable === true;
 }

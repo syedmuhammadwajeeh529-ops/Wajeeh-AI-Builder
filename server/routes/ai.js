@@ -6,6 +6,7 @@ import { selectProviders } from "../../src/lib/ai/routing.server.js";
 import { estimateWithPricing } from "../../src/lib/ai/generation-estimate.server.js";
 import { runCompletion } from "../../src/lib/ai/engine.server.js";
 import { getDatabasePool } from "../db.js";
+import { getUserProviderCredentials } from "../ai/provider-secrets.js";
 import {
   FILES_SCHEMA,
   MODIFY_SCHEMA,
@@ -205,8 +206,16 @@ function parseBody(schema, request) {
 }
 
 async function completion(data, options, request) {
+  const userProviderCredentials = request?.user?.id
+    ? await getUserProviderCredentials(String(request.user.id))
+    : {};
   if (request?.aiUsageKey) {
-    const candidates = selectProviders(data.providerKey, data.model);
+    const candidates = selectProviders(
+      data.providerKey,
+      data.model,
+      process.env,
+      Object.keys(userProviderCredentials),
+    );
     for (const provider of candidates) {
       calculateMessageUsageCost({
         providerKey: provider.key,
@@ -220,6 +229,7 @@ async function completion(data, options, request) {
     providerKey: data.providerKey,
     model: data.model,
     baseUrl: data.baseUrl,
+    userProviderCredentials,
     ...options,
     ...(request?.aiUsageKey ? {
       onUsage: (usage) => recordMessageUsage(

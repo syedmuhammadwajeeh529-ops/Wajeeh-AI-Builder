@@ -113,14 +113,14 @@ export default function DiagnosticsDialog({ project, open, onOpenChange, onOpenF
   };
 
   return (
-    <Dialog open={open} onOpenChange={(value) => { if (!busy && !repairBusy) onOpenChange(value); }}>
+    <Dialog open={open} onOpenChange={(value) => { if (!busy && !repairBusy && !runnerBusy) onOpenChange(value); }}>
       <DialogContent className="max-h-[85vh] overflow-hidden sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-[15px]">
             <Activity className="h-4 w-4 text-primary" /> Project diagnostics
           </DialogTitle>
           <DialogDescription className="text-[12px]">
-            Static checks for file paths, JSON, JavaScript and plain TypeScript syntax, local imports, and project setup. Generated code is never executed.
+            Static checks are read-only. Optional build and test scripts run separately inside the isolated Docker sandbox below.
           </DialogDescription>
         </DialogHeader>
 

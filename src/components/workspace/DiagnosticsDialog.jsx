@@ -44,7 +44,7 @@ export default function DiagnosticsDialog({ project, open, onOpenChange, onOpenF
             <Activity className="h-4 w-4 text-primary" /> Project diagnostics
           </DialogTitle>
           <DialogDescription className="text-[12px]">
-            Static checks for file paths, JSON, JavaScript/TypeScript syntax, local imports, and project setup. Generated code is never executed.
+            Static checks for file paths, JSON, JavaScript and plain TypeScript syntax, local imports, and project setup. Generated code is never executed.
           </DialogDescription>
         </DialogHeader>
 

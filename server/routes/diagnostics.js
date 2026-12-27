@@ -260,10 +260,11 @@ router.post("/:projectId/repair/apply", async (request, response, next) => {
   try {
     await db.beginTransaction();
     const [projectRows] = await db.execute(
-      "SELECT id FROM app_records WHERE entity = 'Project' AND id = ? AND owner_id = ? FOR UPDATE",
+      "SELECT data FROM app_records WHERE entity = 'Project' AND id = ? AND owner_id = ? FOR UPDATE",
       [projectId, ownerId],
     );
     if (!projectRows.length) throw fail(404, "Project not found", "PROJECT_NOT_FOUND");
+    const projectData = parse(projectRows[0].data);
 
     const [proposalRows] = await db.execute(
       "SELECT data FROM app_records WHERE entity = 'ProjectRepairProposal' AND id = ? AND project_id = ? AND owner_id = ? FOR UPDATE",
@@ -306,6 +307,7 @@ router.post("/:projectId/repair/apply", async (request, response, next) => {
         throw fail(400, `The proposed content for ${change.path} is invalid.`, "INVALID_REPAIR_CONTENT");
       }
       const updatedData = { ...current, content: change.proposed_content };
+      currentEntry.data = updatedData;
       await db.execute(
         "UPDATE app_records SET data = CAST(? AS JSON) WHERE id = ? AND entity = 'ProjectFile' AND owner_id = ? AND project_id = ?",
         [JSON.stringify(updatedData), currentEntry.recordId, ownerId, projectId],
@@ -313,13 +315,47 @@ router.post("/:projectId/repair/apply", async (request, response, next) => {
       appliedPaths.push(change.path);
     }
 
-    const updatedProposal = { ...proposal, status: "applied", applied_at: new Date().toISOString() };
+    const snapshotFiles = [...currentById.values()].map((entry) => entry.data);
+    const nextVersion = (Number(projectData.version) || 0) + 1;
+    const afterVersionId = randomUUID();
+    const afterVersionData = {
+      project_id: projectId,
+      version_number: nextVersion,
+      label: "After AI repair",
+      summary: String(proposal.summary || "Applied AI repair proposal").slice(0, 2000),
+      changed_files: appliedPaths.slice(0, 40),
+      files_count: snapshotFiles.length,
+      source: "ai-repair",
+    };
+    await db.execute(
+      "INSERT INTO app_records (id, entity, owner_id, project_id, data) VALUES (?, 'ProjectVersion', ?, ?, CAST(? AS JSON))",
+      [afterVersionId, ownerId, projectId, JSON.stringify(afterVersionData)],
+    );
+    await db.execute(
+      "INSERT INTO project_version_snapshots (version_id, project_id, owner_id, files) VALUES (?, ?, ?, CAST(? AS JSON))",
+      [afterVersionId, projectId, ownerId, JSON.stringify(snapshotFiles)],
+    );
+    await db.execute(
+      "UPDATE app_records SET data = JSON_SET(data, '$.version', ?) WHERE entity = 'Project' AND id = ? AND owner_id = ?",
+      [nextVersion, projectId, ownerId],
+    );
+
+    const updatedProposal = {
+      ...proposal,
+      status: "applied",
+      applied_at: new Date().toISOString(),
+      result_version_id: afterVersionId,
+    };
     await db.execute(
       "UPDATE app_records SET data = CAST(? AS JSON) WHERE id = ? AND entity = 'ProjectRepairProposal' AND owner_id = ? AND project_id = ?",
       [JSON.stringify(updatedProposal), parsedBody.data.proposalId, ownerId, projectId],
     );
     await db.commit();
-    return response.json({ applied: true, paths: appliedPaths });
+    return response.json({
+      applied: true,
+      paths: appliedPaths,
+      version: { id: afterVersionId, version_number: nextVersion },
+    });
   } catch (error) {
     await db.rollback();
     next(error);

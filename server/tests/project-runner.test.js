@@ -15,14 +15,15 @@ const fixture = [
   { path: "src/main.js", kind: "file", content: "export const answer = 42;" },
 ];
 
-function fakeSpawn(calls, exitCode = 0) {
+function fakeSpawn(calls, exitCodes = [0]) {
   return (_command, args) => {
     calls.push(args);
+    const exitCode = Array.isArray(exitCodes) ? (exitCodes[calls.length - 1] ?? 0) : exitCodes;
     const child = new EventEmitter();
     child.stdout = new PassThrough();
     child.stderr = new PassThrough();
     queueMicrotask(() => {
-      child.stdout.end("sandbox stage completed\n");
+      child.stdout.end("sandbox stage completed\\n");
       child.stderr.end("");
       child.emit("close", exitCode);
     });
@@ -68,31 +69,31 @@ test("sandbox requires a lockfile and at least one supported check", () => {
   );
 });
 
-test("build and test scripts run in separate network-restricted containers", async () => {
+test("build and test scripts run after install networking is disconnected", async () => {
   const calls = [];
   const result = await runProjectBuildTests(fixture, { spawnImpl: fakeSpawn(calls) });
   assert.equal(result.status, "passed");
   assert.deepEqual(result.stages.map((stage) => stage.name), ["install", "build", "test"]);
-  assert.equal(calls.length, 3);
-  assert.ok(calls[0].includes("--network") && calls[0].includes("bridge"));
-  assert.ok(calls[1].includes("--network") && calls[1].includes("none"));
-  assert.ok(calls[2].includes("--network") && calls[2].includes("none"));
-  for (const args of calls) {
-    assert.ok(args.includes("--read-only"));
-    assert.ok(args.includes("--cap-drop=ALL"));
-    assert.ok(args.includes("--security-opt=no-new-privileges"));
-    assert.ok(args.includes("--pids-limit=64"));
-  }
-  assert.ok(calls[0].includes("--ignore-scripts"));
-  assert.ok(calls[1].includes("build"));
-  assert.ok(calls[2].includes("test"));
+  assert.equal(calls.length, 7);
+  assert.ok(calls[0].includes("run") && calls[0].includes("--network") && calls[0].includes("bridge"));
+  assert.ok(calls[0].includes("--read-only"));
+  assert.ok(calls[0].includes("--cap-drop=ALL"));
+  assert.ok(calls[0].includes("--security-opt=no-new-privileges"));
+  assert.ok(calls[0].includes("--pids-limit=64"));
+  assert.ok(calls[0].some((arg) => String(arg).includes("/workspace:rw,exec")));
+  assert.ok(calls[1][0] === "cp");
+  assert.ok(calls[2].includes("npm") && calls[2].includes("ci") && calls[2].includes("--ignore-scripts"));
+  assert.deepEqual(calls[3].slice(0, 4), ["network", "disconnect", "bridge", calls[3][3]]);
+  assert.ok(calls[4].includes("build"));
+  assert.ok(calls[5].includes("test"));
+  assert.deepEqual(calls[6].slice(0, 2), ["rm", "-f"]);
 });
 
 test("sandbox reports grouped errors from failed output", async () => {
   const calls = [];
   await assert.rejects(
     () => runProjectBuildTests(fixture, {
-      spawnImpl: fakeSpawn(calls, 1),
+      spawnImpl: fakeSpawn(calls, [0, 0, 1]),
     }),
     (error) => {
       assert.equal(error.code, "PROJECT_RUN_INSTALL_FAILED");

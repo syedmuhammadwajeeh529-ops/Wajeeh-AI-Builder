@@ -27,6 +27,15 @@ function readEncryptionKey(env = process.env) {
   return key;
 }
 
+export function providerCredentialEncryptionAvailable(env = process.env) {
+  try {
+    readEncryptionKey(env);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function aad(ownerId, providerKey, version = KEY_VERSION) {
   return Buffer.from(`wajeeh-ai-builder:user-provider-credential:v${version}:${ownerId}:${providerKey}`, "utf8");
 }

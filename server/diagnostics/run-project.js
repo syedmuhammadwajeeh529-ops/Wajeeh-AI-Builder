@@ -176,25 +176,28 @@ export async function runProjectBuildTests(projectFiles, options = {}) {
       throw Object.assign(new Error("Sandbox dependency installation failed."), { status: 422, code: "PROJECT_RUN_INSTALL_FAILED", logs, stages });
     }
 
-    const script = [
-      "set +e",
-      ...(validated.hasBuild ? ["echo '[Build]'", "npm run build", "BUILD_STATUS=$?"] : ["BUILD_STATUS=0"]),
-      ...(validated.hasTest ? ["echo '[Tests]'", "npm test", "TEST_STATUS=$?"] : ["TEST_STATUS=0"]),
-      "if [ \"$BUILD_STATUS\" -ne 0 ] || [ \"$TEST_STATUS\" -ne 0 ]; then exit 1; fi",
-    ].join("\n");
-    const checkArgs = [
-      ...dockerBaseArgs(workspace, "none", image),
-      "sh", "-lc", script,
-    ];
-    const checks = await runDocker(checkArgs, { ...options, timeoutMs: options.checkTimeoutMs || CHECK_TIMEOUT_MS });
-    logs += "\n[Build and tests]\n" + checks.output;
-    const checkStatus = checks.timedOut ? "timed_out" : checks.code === 0 ? "passed" : "failed";
-    if (validated.hasBuild) stages.push({ name: "build", status: checkStatus });
-    if (validated.hasTest) stages.push({ name: "test", status: checkStatus });
-    if (checks.timedOut) {
-      throw Object.assign(new Error("Build and test execution exceeded the 2-minute time limit."), { status: 408, code: "PROJECT_RUN_TIMEOUT", logs, stages });
+    let checksFailed = false;
+    for (const checkName of ["build", "test"]) {
+      if (checkName === "build" && !validated.hasBuild) continue;
+      if (checkName === "test" && !validated.hasTest) continue;
+      const checkArgs = [
+        ...dockerBaseArgs(workspace, "none", image),
+        "npm", "run", checkName,
+      ];
+      const check = await runDocker(checkArgs, {
+        ...options,
+        timeoutMs: options.checkTimeoutMs || CHECK_TIMEOUT_MS,
+        maxLogBytes: Math.max(1024, MAX_LOG_BYTES - Buffer.byteLength(logs, "utf8")),
+      });
+      logs += `\\n[${checkName === "build" ? "Build" : "Tests"}]\\n` + check.output;
+      const status = check.timedOut ? "timed_out" : check.code === 0 ? "passed" : "failed";
+      stages.push({ name: checkName, status });
+      if (check.timedOut) {
+        throw Object.assign(new Error(`${checkName === "build" ? "Build" : "Test"} execution exceeded the 2-minute time limit.`), { status: 408, code: "PROJECT_RUN_TIMEOUT", logs, stages });
+      }
+      if (check.code !== 0) checksFailed = true;
     }
-    if (checks.code !== 0) {
+    if (checksFailed) {
       throw Object.assign(new Error("The project build or tests failed inside the isolated runner."), { status: 422, code: "PROJECT_RUN_CHECKS_FAILED", logs, stages });
     }
     return {

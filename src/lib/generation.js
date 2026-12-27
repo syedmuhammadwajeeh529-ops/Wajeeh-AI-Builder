@@ -139,7 +139,7 @@ export async function generateProjectContent({ project, plan, providerKey, model
   return { plan, files };
 }
 
-export async function persistGeneration({ project, plan, files, providerKey, model, durationMs, startedAt, usageKey, checkpoint = false }) {
+export async function persistGeneration({ project, plan, files, providerKey, model, durationMs, startedAt, usageKey, signal, checkpoint = false }) {
   if (!checkpoint) {
   await appData.entities.ProjectFile.deleteMany({ project_id: project.id });
   await appData.entities.ProjectFile.bulkCreate(
@@ -156,6 +156,7 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
 
   }
 
+  throwIfGenerationCancelled(signal);
   const tags = (plan.tech_tags?.length ? plan.tech_tags : project.tech_tags) ?? [];
   const updated = await appData.entities.Project.update(project.id, {
     name: project.name,
@@ -192,6 +193,7 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
     files_count: files.length,
   });
 
+  throwIfGenerationCancelled(signal);
   // Close the billing session only after all project data and history are saved.
   // If persistence fails, the checkpoint remains resumable within its session window.
   if (usageKey) await finalizeGenerationUsage({ data: { usageKey } });

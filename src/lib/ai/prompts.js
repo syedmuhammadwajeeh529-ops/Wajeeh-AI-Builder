@@ -13,6 +13,9 @@ export const SDK_GENERATION_GUIDANCE = `WAJEEH SDK INTEGRATION
 export const PLANNER_SYSTEM =
   "You are the architecture engine of a multi-stack software generator. You design complete, runnable software projects. The user's requested technology stack is a hard constraint: you never substitute another language, framework or database for it, and you never default to React.";
 
+export const QUESTIONS_SYSTEM =
+  "You are a product discovery assistant for a software generator. Ask only high-impact questions that materially change the project. Never ask about choices already answered in the brief or selected technology stack.";
+
 export const PLAN_SCHEMA = {
   type: "object",
   properties: {
@@ -38,6 +41,28 @@ export const PLAN_SCHEMA = {
     },
   },
   required: ["project_name", "architecture", "files", "run_instructions", "tech_tags", "previewable"],
+};
+
+export const QUESTIONS_SCHEMA = {
+  type: "object",
+  properties: {
+    questions: {
+      type: "array",
+      minItems: 2,
+      maxItems: 5,
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          question: { type: "string" },
+          context: { type: "string" },
+          suggested_answers: { type: "array", items: { type: "string" } },
+        },
+        required: ["id", "question"],
+      },
+    },
+  },
+  required: ["questions"],
 };
 
 export const FILES_SCHEMA = {
@@ -78,8 +103,35 @@ export const MODIFY_SCHEMA = {
   required: ["reply", "changes"],
 };
 
-export function buildPlanPrompt({ idea, name, stack }) {
+export function buildQuestionsPrompt({ idea, stack }) {
+  return `Prepare the clarification questions for a software project.
+
+PROJECT BRIEF
+"""
+${idea}
+"""
+
+REQUESTED STACK (already selected; do not ask the user to choose it)
+${stack}
+
+TASK
+Ask 2 to 5 concise, high-impact questions whose answers will materially change the project. Focus on missing product decisions such as target users, core workflows, roles and permissions, data to store, integrations, or visual direction. Do not ask about details already explicit in the brief or stack. Do not ask generic questions such as "anything else?". Offer 2 to 4 short suggested answers only when they genuinely help; the user can always type a custom answer.
+
+RULES
+- Ask one clear thing per question.
+- Prefer questions with concrete consequences for architecture or features.
+- Do not propose the project architecture or file plan yet.
+- Return only the JSON object described by the schema.`;
+}
+
+export function buildPlanPrompt({ idea, name, stack, generationMode = "plan", answers = [] }) {
+  const answerBrief = answers.length
+    ? answers.map((item, index) => `${index + 1}. ${item.question}\nAnswer: ${item.answer || "No preference; choose a sensible default."}`).join("\n\n")
+    : "No clarification answers were supplied.";
+
   return `Design a complete software project.
+
+GENERATION MODE: ${generationMode === "auto" ? "AUTO" : "PLAN"}
 
 BRIEF
 """
@@ -89,19 +141,26 @@ ${idea}
 REQUESTED STACK (hard constraint — do not replace it)
 ${stack}
 
+USER CLARIFICATIONS
+${answerBrief}
+
 ${name ? `The developer named the project "${name}". Use that name unless the brief clearly implies another.` : ""}
 
 TASK
-1. Understand the brief and the requested stack.
+1. Understand the brief, selected stack, and every clarification answer.
 2. Design the architecture: modules, data flow, storage, auth, and how the pieces talk to each other.
 3. Plan every file the project needs to run.
+
+${generationMode === "auto"
+    ? "AUTO MODE: Do not ask follow-up questions. Make sensible decisions for any missing details, record them as assumptions, and produce the complete implementation plan immediately."
+    : "PLAN MODE: Treat the user's answers as requirements. Reflect them in the architecture, features, data model and file plan. Do not ask another round of questions; resolve remaining gaps with clearly stated assumptions."}
 
 ${SDK_GENERATION_GUIDANCE}
 
 RULES
 - NEVER swap the requested language or framework for another one (never turn a Python, Java, PHP, C#, Flutter or plain HTML project into React).
 - If two requested technologies genuinely cannot work together, keep the primary language/framework and describe the conflict plus the smallest workable adjustment in "incompatibilities". Leave it empty when everything is compatible.
-- If the brief is silent on something important, decide sensibly and list the decision in "assumptions".
+- If the brief or clarification answers are silent on something important, decide sensibly and list the decision in "assumptions". Never contradict an explicit user answer.
 - Plan every file required for a complete, runnable implementation. There is no fixed minimum or maximum file count. Include the entry point, source modules, dependency manifest (requirements.txt, package.json, pom.xml, *.csproj, composer.json, pubspec.yaml…), configuration, README.md, and any required tests, database schema/migrations, assets metadata, or deployment files. Keep the project appropriately scoped: do not omit necessary files to hit a target count, and do not create filler files.
 - Use real relative paths with forward slashes and correct extensions (e.g. src/main.py, app/routes.py, templates/index.html, styles/main.css).
 - Include frontend and backend files when the project has both, and schema/migration files when it uses a database.

@@ -22,7 +22,7 @@ const TEXT_EXTENSIONS = new Set([
 
 function safeFilename(value) {
   let name = String(value || "upload").replace(/\\/g, "/").split("/").pop() || "upload";
-  name = name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 255);
+  name = Array.from(name).filter((character) => { const code = character.charCodeAt(0); return code > 31 && code !== 127; }).join("").trim().slice(0, 255);
   return name || "upload";
 }
 

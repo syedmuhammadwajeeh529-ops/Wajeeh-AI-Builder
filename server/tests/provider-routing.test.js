@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { selectProviders, isRetryableProviderError } from "../../src/lib/ai/routing.server.js";
 import { runCompletion } from "../../src/lib/ai/engine.server.js";
+import { getModelMetadata, getProvider } from "../../src/lib/ai/providers.js";
 
 test("automatic routing uses configured providers in order", () => {
   const env = { AI_PROVIDER_ORDER: "openrouter,gemini,openrouter,openai", OPENROUTER_API_KEY: "test", GEMINI_API_KEY: "test" };
@@ -225,4 +226,24 @@ test("automatic routing includes providers configured with a user's encrypted ke
     selectProviders("auto", undefined, env, ["openrouter"]).map((provider) => provider.key),
     ["openrouter"],
   );
+});
+
+
+test("provider catalog exposes supported model capabilities and rejects unknown model IDs", () => {
+  const openai = getProvider("openai");
+  assert.ok(openai.models.includes("gpt-6.3-astra"));
+  assert.ok(openai.models.includes("gpt-6-luna"));
+  assert.throws(() => selectProviders("openai", "gpt-6.4-unknown", { OPENAI_API_KEY: "test" }));
+
+  const astra = getModelMetadata("openai", "gpt-6.3-astra");
+  assert.equal(astra.contextWindow, 1_050_000);
+  assert.equal(astra.supportsStructuredOutputs, true);
+  assert.equal(astra.supportsTemperature, false);
+  assert.equal(astra.defaultReasoningEffort, "low");
+  assert.deepEqual(astra.builderInputModalities, ["text"]);
+
+  const hydrogen = getModelMetadata("gemini", "gemini-4-hydrogen");
+  assert.equal(hydrogen.contextWindow, 1_048_576);
+  assert.ok(hydrogen.inputModalities.includes("image"));
+  assert.deepEqual(hydrogen.builderInputModalities, ["text"]);
 });

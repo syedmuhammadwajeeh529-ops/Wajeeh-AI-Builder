@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { getDatabasePool } from "../db.js";
 
+const GENERATION_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_FILE_ATTEMPTS = 6;
+
 export function creditError(code, message, status = 429) {
   const error = new Error(message);
   error.status = status;
@@ -386,7 +389,7 @@ export async function setGenerationAllowance(userId, idempotencyKey, plannedPath
   if (!paths.length || paths.length > 10000 || !/^[a-f0-9]{64}$/.test(String(planFingerprint || ""))) {
     throw creditError("INVALID_GENERATION_PLAN", "The generated file plan is not valid.", 400);
   }
-  const maxFileRequests = Math.ceil(paths.length / 3) * 3;
+  const maxFileRequests = Math.ceil(paths.length / 3) * MAX_FILE_ATTEMPTS;
   const initialAttempts = Object.fromEntries(paths.map((path) => [path, 0]));
   const [result] = await getDatabasePool().execute(
     `UPDATE credit_ledger
@@ -432,7 +435,7 @@ export async function approveGenerationPlan(userId, idempotencyKey, planFingerpr
     const ageMs = now.getTime() - createdAt.getTime();
     if (
       metadata.operation !== "/plan" || metadata.finalized ||
-      !Number.isFinite(ageMs) || ageMs < 0 || ageMs > 30 * 60 * 1000 ||
+      !Number.isFinite(ageMs) || ageMs < 0 || ageMs > GENERATION_SESSION_TTL_MS ||
       Number(metadata.max_file_requests || 0) < 1 ||
       metadata.plan_fingerprint !== fingerprint
     ) {
@@ -493,7 +496,7 @@ export async function claimGenerationFileBatch(userId, idempotencyKey, batchPath
       ageMs > 30 * 60 * 1000 ||
       maxRequests < 1 ||
       usedRequests >= maxRequests ||
-      paths.some((path) => !plannedPaths.includes(path) || Number(attempts[path] || 0) >= 3)
+      paths.some((path) => !plannedPaths.includes(path) || Number(attempts[path] || 0) >= MAX_FILE_ATTEMPTS)
     ) {
       throw creditError("GENERATION_USAGE_SESSION_EXPIRED", "This file-generation session has expired or reached its retry limit. Create a new project plan.", 409);
     }

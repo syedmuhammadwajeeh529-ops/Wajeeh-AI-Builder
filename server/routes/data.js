@@ -341,6 +341,7 @@ router.post("/", async (request, response, next) => {
       if (entity === "Project") {
         await pool.execute("DELETE FROM project_version_snapshots WHERE project_id = ? AND owner_id = ?", [String(id), ownerId]);
         await pool.execute("DELETE FROM project_entity_definitions WHERE project_id = ? AND owner_id = ?", [String(id), ownerId]);
+        await pool.execute("DELETE FROM user_uploads WHERE project_id = ? AND owner_id = ?", [String(id), ownerId]);
       }
       if (entity === "ProjectVersion") {
         await pool.execute("DELETE FROM project_version_snapshots WHERE version_id = ? AND owner_id = ?", [String(id), ownerId]);

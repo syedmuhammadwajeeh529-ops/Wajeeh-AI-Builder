@@ -11,7 +11,7 @@ Confirmed from the current `main` source and migrations:
 - React 19 + Vite frontend, Express 5 API, and MySQL 8 as the sole application database.
 - First-party email/password authentication, email verification, password recovery, Google OAuth, and HttpOnly session cookies. Verification and password-reset tokens are atomically single-use; password reset and session revocation are transactional and covered by a MySQL concurrency test.
 - Per-user ownership checks in the MySQL data API.
-- Project creation, file tree and source editing, AI-assisted change proposals, explicit review before applying changes, ZIP export, and project version records.
+- Project creation, file tree and source editing, AI-assisted change proposals, explicit review before applying changes, ZIP export, project version records, and private file attachments on workspace chat messages.
 - Exactly two generation modes: Auto builds from the initial idea without follow-up questions or approval pauses; Plan asks questions, uses the answers to prepare a plan, and waits for approval. Stack preset/custom selection remains separate.
 - AI planning followed by bounded file-generation batches, missing-file retries, and visible failure when required files remain missing.
 - Distinct audio notifications for generation completion and AI attention requests, with a saved on/off preference and browser-gesture audio unlocking.
@@ -28,7 +28,7 @@ Confirmed from the current `main` source and migrations:
 | Usage limits and credit visibility | Fractional token metering, task-scoped sessions, overage-safe completion, and local reset countdowns are implemented on this branch; CI is pending | P0 | Meter server-side, enforce atomically, and expose a transparent ledger. |
 | Subscription checkout and plan management | Stripe packages exist, but no complete checkout/webhook entitlement flow was confirmed | P1 | Build only after metering is reliable. |
 | Multiple AI providers and model choice | Only Gemini is enabled | P1 | Add server-side provider adapters, encrypted user secrets, model capability checks, and failover. |
-| File uploads and durable asset storage | Project source is stored in MySQL; a general user asset-storage service was not confirmed | P1 | Add private object storage, signed uploads/downloads, quotas, and ownership checks. |
+| File uploads and durable asset storage | Private project-scoped uploads are stored in MySQL; every workspace message accepts multiple attachments with no per-message count cap. Text/code formats are added to AI context; other binary formats remain downloadable. | P1 | Move large-scale assets to private object storage when configured; add format-specific document/image extraction and account storage visibility. |
 | Version history and restore | Version records are created; complete diff/restore workflow was not confirmed | P1 | Make snapshots restorable and show file-level diffs before rollback. |
 | Testing, logs, and AI-assisted repair | No complete generated-app test/diagnostics center was confirmed | P1 | Add build/test results, runtime logs, error grouping, and repair proposals. |
 | Deployments, hosting, and custom domains | No complete publish/deploy service was confirmed | P1 | Add deployment targets and environment-variable management without locking generated apps to Wajeeh. |

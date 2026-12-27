@@ -14,6 +14,7 @@ import usageRouter from "./routes/usage.js";
 import exportsRouter from "./routes/exports.js";
 import versionsRouter from "./routes/versions.js";
 import entityDefinitionsRouter from "./routes/entity-definitions.js";
+import uploadsRouter from "./routes/uploads.js";
 import sdkRouter from "./routes/sdk.js";
 
 const app = express();
@@ -53,6 +54,7 @@ app.use("/api/usage", requireSessionUser, usageRouter);
 app.use("/api/exports", requireSessionUser, exportsRouter);
 app.use("/api/versions", requireSessionUser, versionsRouter);
 app.use("/api/entity-definitions", requireSessionUser, entityDefinitionsRouter);
+app.use("/api/uploads", requireSessionUser, uploadsRouter);
 app.use("/api/sdk", requireSessionUser, sdkRouter);
 app.use("/api/ai", requireSessionUser, aiLimiter, aiRouter);
 

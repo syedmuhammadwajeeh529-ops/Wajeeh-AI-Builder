@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Bot, Code2, Files, Loader2, MonitorPlay } from "lucide-react";
 import { toast } from "sonner";
 import { appData } from "@/api/appData";
+import { uploadProjectFile, deleteProjectUpload } from "@/api/dataClient";
 import { useAuth } from "@/lib/AuthContext";
 import FileTree from "@/components/workspace/FileTree";
 import EditorPane from "@/components/workspace/EditorPane";
@@ -242,42 +243,41 @@ function WorkspacePage() {
     }
   };
 
-  const handleSend = async (text) => {
+  const handleSend = async (text, selectedFiles = []) => {
     setSending(true);
+    let uploaded = [];
+    let messageSaved = false;
     try {
+      for (const file of selectedFiles) uploaded.push(await uploadProjectFile(file, projectId));
+      const messageText = text.trim() || "Please inspect the attached files and use them as context for my request.";
       let activeConversation = conversation;
       if (!activeConversation) {
         activeConversation = await appData.entities.ChatConversation.create({
-          project_id: projectId,
-          title: "Project assistant",
-          message_count: 0,
+          project_id: projectId, title: "Project assistant", message_count: 0,
         });
         setConversation(activeConversation);
       }
-
       const userMessage = await appData.entities.ChatMessage.create({
         project_id: projectId,
         conversation_id: activeConversation.id,
         role: "user",
-        content: text,
+        content: messageText,
+        attachments: JSON.stringify(uploaded),
         status: "message",
       });
+      messageSaved = true;
       setMessages((previous) => [...previous, userMessage]);
 
-      // Hand the assistant the real file contents (open file's unsaved draft
-      // included) so it edits what exists instead of rewriting blind.
       const { included, skipped } = selectFileContext({
-        files: files.map((file) =>
-          file.path === activePath && drafts[activePath] !== undefined
-            ? { ...file, content: drafts[activePath] }
-            : file,
-        ),
-        request: text,
+        files: files.map((file) => file.path === activePath && drafts[activePath] !== undefined
+          ? { ...file, content: drafts[activePath] } : file),
+        request: messageText,
         activePath,
       });
-
       const result = await modifyProjectFiles({
         data: {
+          projectId,
+          attachmentIds: uploaded.map((file) => file.id),
           projectName: project.name,
           stack: stackBrief(project),
           architecture: project.architecture,
@@ -285,7 +285,7 @@ function WorkspacePage() {
             ...included.map((file) => ({ path: file.path, language: file.language, content: file.content })),
             ...skipped.map((file) => ({ path: file.path })),
           ],
-          request: text,
+          request: messageText,
           providerKey: project.ai_provider || "gemini",
           model: project.ai_model,
         },
@@ -303,25 +303,24 @@ function WorkspacePage() {
       });
       setMessages((previous) => [...previous, assistantMessage]);
       appData.entities.ChatConversation.update(activeConversation.id, {
-        message_count: messages.length + 2,
-        last_message_at: new Date().toISOString(),
+        message_count: messages.length + 2, last_message_at: new Date().toISOString(),
       }).catch(() => {});
-      if (result.changes.length) {
-        setPending({ messageId: assistantMessage.id, changes: result.changes, reply: result.reply });
-      }
+      if (result.changes.length) setPending({ messageId: assistantMessage.id, changes: result.changes, reply: result.reply });
+      return true;
     } catch (error) {
+      if (!messageSaved) await Promise.all(uploaded.map((file) => deleteProjectUpload(file.id).catch(() => {})));
       toast.error(error?.message ?? "The assistant could not complete that request");
-      try {
-        const failure = await appData.entities.ChatMessage.create({
-          project_id: projectId,
-          role: "assistant",
-          content: `The request failed: ${error?.message ?? "unknown error"}`,
-          status: "failed",
-        });
-        setMessages((previous) => [...previous, failure]);
-      } catch {
-        /* keep the toast as the only signal */
+      if (messageSaved) {
+        try {
+          const failure = await appData.entities.ChatMessage.create({
+            project_id: projectId, role: "assistant",
+            content: "The request failed: " + (error?.message ?? "unknown error"),
+            status: "failed",
+          });
+          setMessages((previous) => [...previous, failure]);
+        } catch { /* keep the toast as the only signal */ }
       }
+      return messageSaved;
     } finally {
       setSending(false);
     }

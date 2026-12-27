@@ -42,3 +42,34 @@ function createEntityClient(entity) {
 export const dataClient = {
   entities: Object.fromEntries(ENTITY_NAMES.map((entity) => [entity, createEntityClient(entity)])),
 };
+
+export async function uploadProjectFile(file, projectId) {
+  const response = await fetch("/api/uploads?projectId=" + encodeURIComponent(projectId), {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/octet-stream",
+      "X-File-Name": encodeURIComponent(file.name),
+      "X-File-Mime-Type": file.type || "application/octet-stream",
+    },
+    body: file,
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(result.error || "The file could not be uploaded");
+    error.status = response.status;
+    error.code = result.code;
+    throw error;
+  }
+  return result;
+}
+
+export async function deleteProjectUpload(id) {
+  const response = await fetch("/api/uploads/" + encodeURIComponent(id), {
+    method: "DELETE",
+    credentials: "include",
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || "The uploaded file could not be removed");
+  return result;
+}

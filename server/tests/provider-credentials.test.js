@@ -4,7 +4,7 @@ import test from "node:test";
 import express from "express";
 import { closeDatabasePool, getDatabasePool } from "../db.js";
 import credentialsRouter from "../routes/provider-credentials.js";
-import { decryptProviderApiKey, encryptProviderApiKey } from "../ai/provider-secrets.js";
+import { decryptProviderApiKey, encryptProviderApiKey, getUserProviderCredentials } from "../ai/provider-secrets.js";
 
 test("provider credential encryption authenticates both owner and provider identity", () => {
   const env = { PROVIDER_CREDENTIALS_ENCRYPTION_KEY: randomBytes(32).toString("base64") };
@@ -83,6 +83,7 @@ test("provider credential API stores encrypted keys and enforces account isolati
   assert.equal(rows[0].auth_tag.length, 16);
   assert.equal(rows[0].ciphertext.includes(Buffer.from(secret)), false);
   assert.equal(decryptProviderApiKey(rows[0], owner, "openai"), secret);
+  assert.equal((await getUserProviderCredentials(owner)).openai, secret);
 
   const listed = await call("/");
   const openai = listed.body.providers.find((item) => item.providerKey === "openai");

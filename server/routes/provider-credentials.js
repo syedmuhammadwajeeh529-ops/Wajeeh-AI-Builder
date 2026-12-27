@@ -4,6 +4,7 @@ import {
   deleteUserProviderCredential,
   listUserProviderCredentialStatuses,
   saveUserProviderCredential,
+  providerCredentialEncryptionAvailable,
 } from "../ai/provider-secrets.js";
 
 const router = Router();
@@ -23,7 +24,7 @@ router.get("/", async (request, response, next) => {
     const saved = await listUserProviderCredentialStatuses(ownerId);
     const byKey = new Map(saved.map((row) => [row.provider_key, row]));
     return response.json({
-      storageAvailable: Boolean(process.env.PROVIDER_CREDENTIALS_ENCRYPTION_KEY),
+      storageAvailable: providerCredentialEncryptionAvailable(),
       providers: PROVIDER_CATALOG.map((provider) => {
         const record = byKey.get(provider.key);
         return {

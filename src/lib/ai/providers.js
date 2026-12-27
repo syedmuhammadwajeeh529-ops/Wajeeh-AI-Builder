@@ -6,9 +6,26 @@ const GEMINI_FLASH_INTRO_PRICING = [
 ];
 
 const geminiModelMetadata = {
+  "gemini-helium": {
+    label: "Gemini Helium",
+    description: "Fast, efficient model for coding execution, parallel agents, and high-volume everyday tasks.",
+    accessLabel: "Free and paid API tiers; free-tier quotas are limited",
+    contextWindow: 1_048_576,
+    maxOutputTokens: 65_536,
+    inputModalities: ["text", "image", "video", "audio", "documents"],
+    builderInputModalities: ["text"],
+    outputModalities: ["text"],
+    supportsStructuredOutputs: true,
+    supportsFunctionCalling: true,
+    supportsTemperature: false,
+    reasoningEfforts: ["minimal", "low", "medium", "high", "xhigh"],
+    defaultReasoningEffort: "medium",
+    pricing: { input: 1.5, cachedInput: 0.075, output: 7.5 },
+  },
   "gemini-4-neon": {
     label: "Gemini 4 Neon",
     description: "Frontier model for complex reasoning and demanding agent workflows.",
+    accessLabel: "Paid API key or eligible Google AI Pro/Ultra plan",
     contextWindow: 1_048_576,
     maxOutputTokens: 65_536,
     inputModalities: ["text", "image", "video", "audio"],
@@ -24,6 +41,7 @@ const geminiModelMetadata = {
   "gemini-4-carbon": {
     label: "Gemini 4 Carbon",
     description: "Highest-capability model for difficult architecture and long-horizon reasoning.",
+    accessLabel: "Paid API key or Google AI Ultra plan",
     contextWindow: 1_048_576,
     maxOutputTokens: 65_536,
     inputModalities: ["text", "image", "video", "audio"],
@@ -40,6 +58,7 @@ const geminiModelMetadata = {
   "gemini-4-hydrogen": {
     label: "Gemini 4 Hydrogen",
     description: "Fast general-purpose reasoning for everyday coding and agent workflows.",
+    accessLabel: "Free and paid API tiers; free-tier quotas are limited",
     contextWindow: 1_048_576,
     maxOutputTokens: 65_536,
     inputModalities: ["text", "image", "video", "audio"],
@@ -55,6 +74,7 @@ const geminiModelMetadata = {
   "gemini-3.8-flash": {
     label: "Gemini 3.8 Flash",
     description: "Fast, stable general-purpose model with a large context window.",
+    accessLabel: "Free and paid API tiers",
     contextWindow: 1_048_576,
     maxOutputTokens: 65_536,
     inputModalities: ["text", "image", "video", "audio"],
@@ -70,6 +90,7 @@ const geminiModelMetadata = {
   "gemini-3.5-flash": {
     label: "Gemini 3.5 Flash",
     description: "Balanced multimodal model for general generation.",
+    accessLabel: "Free and paid API tiers",
     contextWindow: 1_048_576,
     maxOutputTokens: 65_536,
     inputModalities: ["text", "image", "video", "audio"],
@@ -84,6 +105,7 @@ const geminiModelMetadata = {
   "gemini-3.5-flash-lite": {
     label: "Gemini 3.5 Flash-Lite",
     description: "Lower-cost, low-latency model for routine tasks.",
+    accessLabel: "Free and paid API tiers",
     contextWindow: 1_048_576,
     maxOutputTokens: 65_536,
     inputModalities: ["text", "image", "video", "audio"],
@@ -98,6 +120,7 @@ const geminiModelMetadata = {
   "gemini-3.1-flash-lite": {
     label: "Gemini 3.1 Flash-Lite",
     description: "Economical model for lightweight generation and extraction.",
+    accessLabel: "Free and paid API tiers",
     contextWindow: 1_048_576,
     maxOutputTokens: 65_536,
     inputModalities: ["text", "image", "video", "audio"],
@@ -198,7 +221,7 @@ export const PROVIDER_CATALOG = [
   {
     key: "gemini", name: "Google Gemini", category: "hosted",
     description: "Google Gemini through its OpenAI-compatible API.",
-    models: Object.keys(geminiModelMetadata), defaultModel: "gemini-3.8-flash",
+    models: Object.keys(geminiModelMetadata), defaultModel: "gemini-helium",
     modelMetadata: geminiModelMetadata,
     requiresKey: true, apiKeyEnv: "GEMINI_API_KEY", requiresBaseUrl: false,
     defaultBaseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",

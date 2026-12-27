@@ -13,8 +13,11 @@ test("automatic routing uses configured providers in order", () => {
 });
 
 test("only transient failures are retryable", () => {
-  for (const status of [408, 429, 500, 503]) assert.equal(isRetryableProviderError({ status }), true);
-  for (const status of [400, 401, 403, 404]) assert.equal(isRetryableProviderError({ status }), false);
+  for (const status of [408, 429, 500, 503, 599]) assert.equal(isRetryableProviderError({ status }), true);
+  for (const status of [400, 401, 403, 404, 501]) assert.equal(isRetryableProviderError({ status }), false);
+  assert.equal(isRetryableProviderError({ retryable: true }), true);
+  assert.equal(isRetryableProviderError({ retryable: false }), false);
+  assert.equal(isRetryableProviderError({ status: 503, retryable: false }), false);
 });
 
 test("automatic completion fails over after a rate limit", async () => {

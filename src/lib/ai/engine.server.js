@@ -109,6 +109,7 @@ async function postChat({ provider, baseUrl, apiKey, body, signal }) {
 
   if (response.ok) return response;
   const detail = await safeText(response);
+  if (signal.aborted) throw createProviderTimeoutError(provider);
   if (
     shouldRetryWithoutResponseFormat({
       status: response.status,

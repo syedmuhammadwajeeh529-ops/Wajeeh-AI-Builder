@@ -55,7 +55,7 @@ Create an API key in OpenRouter and set `OPENROUTER_API_KEY` on the Node.js serv
 
 The shared catalog in `src/lib/ai/providers.js` records each model's context window, maximum output tokens, model-supported input/output modalities, structured-output and function-calling support, temperature support, default reasoning effort, and built-in pricing where available.
 
-The builder currently sends **text input only**. A model's image, audio, or video capability does not mean those inputs are already supported by the builder UI or generation pipeline. The catalog keeps model capabilities separate from the modalities currently implemented by the builder.
+The builder currently sends **text input only**. A model's image, audio, or video capability does not mean those inputs are already supported by the builder UI or generation pipeline. The catalog keeps model capabilities separate from the modalities currently implemented by the builder. The current Chat Completions adapter also uses the standard per-request output limits; Gemini's optional long-decode mode up to the full unified context window is not yet implemented.
 
 The provider settings screen shows the selected model's context/output limits and capability summary. The server applies model-specific request parameters. For example, reasoning models receive their configured `reasoning_effort`; models that do not support sampling temperature do not receive a `temperature` parameter.
 

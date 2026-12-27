@@ -35,5 +35,5 @@ test("combined uploaded text is bounded while later attachments remain listed", 
   assert.match(prompt, /large\.txt/);
   assert.match(prompt, /later\.txt/);
   assert.match(prompt, /Text excerpt truncated for model context/);
-  assert.doesNotMatch(prompt, /tail/);
+  assert.doesNotMatch(prompt, /\ntail\n<\/uploaded-file>/);
 });

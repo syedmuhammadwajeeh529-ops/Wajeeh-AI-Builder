@@ -182,3 +182,18 @@ test("prices Gemini Helium using its published standard API rates", () => {
   assert.equal(result.costUsd, 0.009);
   assert.equal(result.credits, 0.9);
 });
+
+
+test("switches Gemini 3.8 Flash to its scheduled 2027 standard price", () => {
+  const usage = {
+    providerKey: "gemini",
+    model: "gemini-3.8-flash",
+    inputTokens: 1000,
+    outputTokens: 1000,
+  };
+  const env = { MESSAGE_CREDIT_USD_VALUE: "0.01" };
+  const before = calculateMessageUsageCost(usage, env, new Date("2026-12-31T23:59:59.000Z"));
+  const after = calculateMessageUsageCost(usage, env, new Date("2027-01-01T00:00:00.000Z"));
+  assert.equal(before.costUsd, 0.0045);
+  assert.equal(after.costUsd, 0.009);
+});

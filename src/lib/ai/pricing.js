@@ -30,8 +30,13 @@ export function resolveTokenPricing(providerKey, model, env = process.env, now =
   } catch {
     throw pricingError("AI_TOKEN_PRICING_INVALID", "AI token pricing configuration is invalid.");
   }
-  const candidate = configured?.[providerKey]?.[model] ??
-    getModelMetadata(providerKey, model).pricing;
+  let catalogPricing = null;
+  try {
+    catalogPricing = getModelMetadata(providerKey, model).pricing;
+  } catch {
+    // Automatic routing may not have selected a concrete provider yet.
+  }
+  const candidate = configured?.[providerKey]?.[model] ?? catalogPricing;
   const date = now.toISOString().slice(0, 10);
   const rates = Array.isArray(candidate)
     ? candidate.find((entry) => (!entry.effectiveFrom || date >= entry.effectiveFrom) &&

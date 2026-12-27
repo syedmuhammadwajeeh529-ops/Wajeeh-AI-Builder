@@ -45,3 +45,46 @@ test("automatic completion fails over after a rate limit", async () => {
     }
   }
 });
+
+test("automatic completion fails over when a provider request times out", async () => {
+  const oldFetch = globalThis.fetch;
+  const old = {
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
+    AI_PROVIDER_ORDER: process.env.AI_PROVIDER_ORDER,
+    AI_PROVIDER_TIMEOUT_MS: process.env.AI_PROVIDER_TIMEOUT_MS,
+  };
+  process.env.GEMINI_API_KEY = "test";
+  process.env.OPENROUTER_API_KEY = "test";
+  process.env.AI_PROVIDER_ORDER = "gemini,openrouter";
+  process.env.AI_PROVIDER_TIMEOUT_MS = "10";
+  const urls = [];
+  globalThis.fetch = async (url, options) => {
+    urls.push(String(url));
+    if (urls.length === 1) {
+      return new Promise((resolve, reject) => {
+        // Keep the test event loop alive while AbortSignal.timeout's unref'd timer fires.
+        const keepAlive = setTimeout(() => {}, 50);
+        options.signal.addEventListener("abort", () => {
+          clearTimeout(keepAlive);
+          reject(options.signal.reason);
+        }, { once: true });
+      });
+    }
+    return Response.json({ choices: [{ message: { content: '{"recovered":true}' } }] });
+  };
+  try {
+    assert.deepEqual(
+      await runCompletion({ providerKey: "auto", prompt: "test", responseFormat: "json" }),
+      { recovered: true },
+    );
+    assert.equal(urls.length, 2);
+    assert.match(urls[0], /googleapis/);
+    assert.match(urls[1], /openrouter/);
+  } finally {
+    globalThis.fetch = oldFetch;
+    for (const [key, value] of Object.entries(old)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});

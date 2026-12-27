@@ -5,6 +5,22 @@ import { shouldRetryWithoutResponseFormat } from "./transport.js";
 // Provider credentials are read only by the Node.js server and are never
 // accepted from or returned to the browser.
 
+const DEFAULT_PROVIDER_TIMEOUT_MS = 30_000;
+const MAX_PROVIDER_TIMEOUT_MS = 120_000;
+
+function getProviderTimeoutMs() {
+  const configured = Number.parseInt(process.env.AI_PROVIDER_TIMEOUT_MS, 10);
+  if (!Number.isSafeInteger(configured) || configured < 1) return DEFAULT_PROVIDER_TIMEOUT_MS;
+  return Math.min(configured, MAX_PROVIDER_TIMEOUT_MS);
+}
+
+function createProviderTimeoutError(provider) {
+  const error = new Error(provider.name + " timed out while waiting for a response.");
+  error.code = "AI_PROVIDER_TIMEOUT";
+  error.retryable = true;
+  return error;
+}
+
 function assertBaseUrl(provider, url) {
   if (!url) {
     throw new Error(
@@ -64,7 +80,7 @@ function buildChatBody({ provider, model, prompt, system, schema, responseFormat
   return body;
 }
 
-async function postChat({ provider, baseUrl, apiKey, body }) {
+async function postChat({ provider, baseUrl, apiKey, body, signal }) {
   const resolvedBase = assertBaseUrl(provider, baseUrl || provider.defaultBaseUrl);
   let response;
   try {
@@ -81,15 +97,19 @@ async function postChat({ provider, baseUrl, apiKey, body }) {
           : {}),
       },
       body: JSON.stringify(body),
+      signal,
     });
-  } catch {
+  } catch (cause) {
+    if (signal.aborted) throw createProviderTimeoutError(provider);
     const error = new Error("Could not reach " + provider.name + ".");
     error.retryable = true;
+    error.cause = cause;
     throw error;
   }
 
   if (response.ok) return response;
   const detail = await safeText(response);
+  if (signal.aborted) throw createProviderTimeoutError(provider);
   if (
     shouldRetryWithoutResponseFormat({
       status: response.status,
@@ -99,18 +119,19 @@ async function postChat({ provider, baseUrl, apiKey, body }) {
   ) {
     const fallback = { ...body };
     delete fallback.response_format;
-    return postChat({ provider, baseUrl, apiKey, body: fallback });
+    return postChat({ provider, baseUrl, apiKey, body: fallback, signal });
   }
   const error = new Error(provider.name + " returned HTTP " + response.status + ".");
   error.status = response.status;
   throw error;
 }
 
-async function readChatResponse(response, provider, requireUsage = false) {
+async function readChatResponse(response, provider, requireUsage = false, signal) {
   let payload;
   try {
     payload = await response.json();
   } catch {
+    if (signal?.aborted) throw createProviderTimeoutError(provider);
     throw new Error(provider.name + " returned a response that could not be read.");
   }
   const content = payload?.choices?.[0]?.message?.content;
@@ -144,8 +165,19 @@ async function invokeOpenAiCompatible({ provider, baseUrl, model, prompt, system
   const apiKey = readApiKey(provider);
   const resolvedModel = model || provider.defaultModel;
   const body = buildChatBody({ provider, model: resolvedModel, prompt, system, schema, responseFormat });
-  const response = await postChat({ provider, baseUrl: provider.defaultBaseUrl, apiKey, body });
-  return { ...(await readChatResponse(response, provider, requireUsage)), providerKey: provider.key, model: resolvedModel };
+  const controller = AbortSignal.timeout(getProviderTimeoutMs());
+  const response = await postChat({
+    provider,
+    baseUrl: provider.defaultBaseUrl,
+    apiKey,
+    body,
+    signal: controller,
+  });
+  return {
+    ...(await readChatResponse(response, provider, requireUsage, controller)),
+    providerKey: provider.key,
+    model: resolvedModel,
+  };
 }
 
 /** Single server-side entry point for every model call. */

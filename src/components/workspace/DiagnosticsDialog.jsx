@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Activity, AlertCircle, AlertTriangle, Check, FileCode2, Info, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
-import { applyProjectRepair, proposeProjectRepairs, runProjectDiagnostics } from "@/api/diagnostics";
+import { applyProjectRepair, proposeProjectRepairs, runProjectBuildTests, runProjectDiagnostics } from "@/api/diagnostics";
 import { versionRequest } from "@/api/versions";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
@@ -18,18 +18,25 @@ export default function DiagnosticsDialog({ project, open, onOpenChange, onOpenF
   const [repairProposal, setRepairProposal] = useState(null);
   const [repairBusy, setRepairBusy] = useState(false);
   const [repairError, setRepairError] = useState("");
+  const [runnerBusy, setRunnerBusy] = useState(false);
+  const [runnerResult, setRunnerResult] = useState(null);
+  const [runnerError, setRunnerError] = useState("");
 
   useEffect(() => {
     if (!open) {
       setError("");
       setRepairError("");
       setRepairProposal(null);
+      setRunnerResult(null);
+      setRunnerError("");
       return;
     }
     setResult(null);
     setError("");
     setRepairError("");
     setRepairProposal(null);
+    setRunnerResult(null);
+    setRunnerError("");
   }, [open, project?.id]);
 
   const run = async () => {
@@ -44,6 +51,28 @@ export default function DiagnosticsDialog({ project, open, onOpenChange, onOpenF
       setError(err?.message || "Could not run project diagnostics.");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const runBuildTests = async () => {
+    if (!project?.id || runnerBusy) return;
+    setRunnerBusy(true);
+    setRunnerError("");
+    setRunnerResult(null);
+    try {
+      setRunnerResult(await runProjectBuildTests(project.id));
+    } catch (err) {
+      setRunnerError(err?.message || "Could not run the isolated project checks.");
+      if (err?.logs || err?.stages) {
+        setRunnerResult({
+          status: "failed",
+          logs: err.logs || "",
+          errorGroups: err.errorGroups || [],
+          stages: err.stages || [],
+        });
+      }
+    } finally {
+      setRunnerBusy(false);
     }
   };
 
@@ -84,19 +113,52 @@ export default function DiagnosticsDialog({ project, open, onOpenChange, onOpenF
   };
 
   return (
-    <Dialog open={open} onOpenChange={(value) => { if (!busy && !repairBusy) onOpenChange(value); }}>
+    <Dialog open={open} onOpenChange={(value) => { if (!busy && !repairBusy && !runnerBusy) onOpenChange(value); }}>
       <DialogContent className="max-h-[85vh] overflow-hidden sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-[15px]">
             <Activity className="h-4 w-4 text-primary" /> Project diagnostics
           </DialogTitle>
           <DialogDescription className="text-[12px]">
-            Static checks for file paths, JSON, JavaScript and plain TypeScript syntax, local imports, and project setup. Generated code is never executed.
+            Static checks are read-only. Optional build and test scripts run separately inside the isolated Docker sandbox below.
           </DialogDescription>
         </DialogHeader>
 
         {error && <p role="alert" className="rounded border border-destructive/30 bg-destructive/5 p-2 text-[12px] text-destructive">{error}</p>}
         {repairError && <p role="alert" className="rounded border border-destructive/30 bg-destructive/5 p-2 text-[12px] text-destructive">{repairError}</p>}
+        <section className="space-y-2 rounded border border-border p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[12px] font-medium">Run build and tests</p>
+              <p className="mt-0.5 text-[10.5px] text-muted-foreground">Node.js/npm projects with a lockfile. Runs in a resource-limited Docker container, not inside the builder server.</p>
+            </div>
+            <button type="button" disabled={runnerBusy || busy || repairBusy} onClick={runBuildTests}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded bg-primary px-3 text-[11px] font-medium text-primary-foreground disabled:opacity-50">
+              {runnerBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Activity className="h-3.5 w-3.5" />}
+              {runnerBusy ? "Running sandbox…" : "Run build & tests"}
+            </button>
+          </div>
+          <p className="text-[9.5px] leading-4 text-muted-foreground">Dependency lifecycle scripts are disabled during installation. Build and test scripts run with network access disabled, with CPU, memory, process, file-size, and time limits. Docker must be available to the API host.</p>
+          {runnerError && <p role="alert" className="text-[11px] text-destructive">{runnerError}</p>}
+          {runnerResult && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                <span className={runnerResult.status === "passed" ? "rounded border border-emerald-500/30 px-2 py-1 text-emerald-600" : "rounded border border-destructive/30 px-2 py-1 text-destructive"}>{runnerResult.status === "passed" ? "Passed" : "Failed"}</span>
+                {(runnerResult.stages || []).map((stage) => <span key={stage.name} className="rounded border px-2 py-1 text-muted-foreground">{stage.name}: {stage.status}</span>)}
+              </div>
+              {(runnerResult.errorGroups || []).length > 0 && (
+                <div className="space-y-1">
+                  <p className="text-[10px] font-semibold">Grouped errors</p>
+                  {runnerResult.errorGroups.map((group, index) => <p key={index} className="rounded bg-destructive/5 px-2 py-1 text-[10px] text-destructive">{group.count > 1 ? `${group.count}× ` : ""}{group.message}</p>)}
+                </div>
+              )}
+              <details open className="rounded border border-border">
+                <summary className="cursor-pointer px-2 py-1.5 text-[10px] font-medium">Execution logs</summary>
+                <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words border-t border-border bg-secondary/40 p-2 font-mono text-[9px] leading-4">{runnerResult.logs || "No output was returned."}</pre>
+              </details>
+            </div>
+          )}
+        </section>
 
         {!result ? (
           <div className="space-y-3">

@@ -59,4 +59,10 @@ test("diagnostics API analyzes only projects owned by the authenticated account"
   assert.ok(owned.body.diagnostics.some((item) => item.code === "SYNTAX_ERROR"));
   const foreign = await call(otherOwner);
   assert.equal(foreign.status, 404);
+  const foreignExecution = await fetch(`http://127.0.0.1:${server.address().port}/diagnostics/${projectId}/execute`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-test-owner": otherOwner },
+    body: JSON.stringify({}),
+  });
+  assert.equal(foreignExecution.status, 404);
 });

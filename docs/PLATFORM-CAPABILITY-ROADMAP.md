@@ -17,7 +17,7 @@ Confirmed from the current `main` source and migrations:
 - Distinct audio notifications for generation completion and AI attention requests, with a saved on/off preference and browser-gesture audio unlocking.
 - A server-side AI engine with OpenAI-compatible adapters for Google Gemini, OpenRouter, and OpenAI; encrypted per-user credentials, a model capability/pricing catalog, model-specific request parameters, and pricing-aware automatic failover.
 - Basic project dashboard and generation history.
-- An owner-scoped static diagnostics center with JSON/JavaScript/plain-TypeScript syntax checks, local-import resolution, manifest/setup checks, unsafe-path detection, and editor navigation; it also produces metered AI repair proposals with user approval, a version snapshot, and stale-file conflict protection. Generated code is not executed.
+- An owner-scoped static diagnostics center with JSON/JavaScript/plain-TypeScript syntax checks, local-import resolution, manifest/setup checks, unsafe-path detection, and editor navigation; it also produces metered AI repair proposals with user approval, a version snapshot, and stale-file conflict protection. A separate Docker runner supports bounded Node.js/npm build and test checks without executing generated code inside the API process.
 - A database foundation for plans, subscriptions, monthly message/integration credit periods, a credit ledger, and daily message limits (`migrations/0005_credit_system.sql`).
 
 ## Base44-style capabilities worth building
@@ -31,7 +31,7 @@ Confirmed from the current `main` source and migrations:
 | Multiple AI providers and model choice | Gemini, OpenRouter, and OpenAI adapters; encrypted per-user credentials; supported model catalog; capability metadata; built-in token pricing; connection tests; and pricing-aware automatic failover are implemented | P1 | Keep the catalog and provider pricing current; add more providers only with verified endpoint compatibility. |
 | File uploads and durable asset storage | Private project-scoped uploads are stored in MySQL; every workspace message accepts multiple attachments with no per-message count cap. Text/code formats are added to AI context; other binary formats remain downloadable. | P1 | Move large-scale assets to private object storage when configured; add format-specific document/image extraction and account storage visibility. |
 | Version history and restore | Snapshot preview, file-level added/modified/deleted comparison, line-level text diffs, and backup-protected restore are implemented | Complete | Keep ownership checks on every snapshot operation and handle binary files without rendering them as text. |
-| Testing, logs, and AI-assisted repair | Static diagnostics plus metered, reviewable AI repair proposals with snapshot-backed apply and stale-file conflict checks are implemented; isolated build/test execution and runtime logs remain | P1 | Add an isolated execution runner, build/test logs, and error grouping. |
+| Testing, logs, and AI-assisted repair | Static diagnostics, metered AI repair proposals, and the Docker-isolated Node.js/npm build/test runner with execution logs and grouped error output are implemented; long-running runtime logs remain | P1 | Add an isolated execution runner, build/test logs, and error grouping. |
 | Deployments, hosting, and custom domains | No complete publish/deploy service was confirmed | P1 | Add deployment targets and environment-variable management without locking generated apps to Wajeeh. |
 | Connectors and third-party integrations | No general OAuth connector manager was confirmed | P2 | Add secure OAuth/API connections and reusable integration actions. |
 | Workflow automation and schedules | No workflow engine was confirmed | P2 | Add event, schedule, webhook, and manual triggers with execution history. |
@@ -77,7 +77,8 @@ These are product requirements, not cosmetic extras:
 - [x] Add version diff/restore with per-file change status, line-level text diffs, owner-scoped comparison, and backup-protected restoration.
 - [x] Add a safe static diagnostics center for JSON, JavaScript/plain-TypeScript syntax, relative imports, project manifests, file paths, and setup warnings, with owner-scoped API access and workspace editor navigation.
 - [x] Add metered AI repair proposals limited to existing non-sensitive files, user review, snapshot-backed apply, and stale-file conflict detection.
-- [ ] Add isolated generated-app build/test execution, runtime logs, and grouped build/test errors.
+- [x] Implement and verify isolated Node.js/npm build/test execution, execution logs, and grouped build/test errors.
+- [ ] Add long-running generated-app runtime logs and error grouping.
 
 ### P2: Production app lifecycle
 - Add private asset storage and secure file uploads.

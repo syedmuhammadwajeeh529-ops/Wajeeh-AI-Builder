@@ -52,6 +52,7 @@ test("AI repair proposals apply only against their original files and a matching
     "INSERT INTO project_version_snapshots (version_id, project_id, owner_id, files) VALUES (?, ?, ?, CAST(? AS JSON))",
     [backupVersion, project, owner, JSON.stringify(backupFiles)],
   );
+  await pool.execute("UPDATE app_records SET data = JSON_SET(data, '$.version', 2) WHERE entity = 'Project' AND id = ? AND owner_id = ?", [project, owner]);
   await pool.execute(
     "INSERT INTO app_records (id, entity, owner_id, project_id, data) VALUES (?, 'ProjectRepairProposal', ?, ?, CAST(? AS JSON))",
     [proposal, owner, project, JSON.stringify({
@@ -76,6 +77,9 @@ test("AI repair proposals apply only against their original files and a matching
   assert.equal(applied.status, 200);
   assert.equal(applied.body.applied, true);
   assert.deepEqual(applied.body.paths, ["src/app.js"]);
+  assert.equal(applied.body.version.version_number, 3);
+  const [afterSnapshotRows] = await pool.execute("SELECT files FROM project_version_snapshots WHERE version_id = ? AND owner_id = ?", [applied.body.version.id, owner]);
+  assert.equal(afterSnapshotRows[0].files[0].content, fixed);
   const [updatedRows] = await pool.execute(
     "SELECT data FROM app_records WHERE entity = 'ProjectFile' AND id = ? AND owner_id = ?",
     [file, owner],
@@ -89,12 +93,13 @@ test("AI repair proposals apply only against their original files and a matching
   );
   await pool.execute(
     "INSERT INTO app_records (id, entity, owner_id, project_id, data) VALUES (?, 'ProjectVersion', ?, ?, CAST(? AS JSON))",
-    [staleBackupVersion, owner, project, JSON.stringify({ project_id: project, version_number: 3, source: "ai-repair" })],
+    [staleBackupVersion, owner, project, JSON.stringify({ project_id: project, version_number: 4, source: "ai-repair" })],
   );
   await pool.execute(
     "INSERT INTO project_version_snapshots (version_id, project_id, owner_id, files) VALUES (?, ?, ?, CAST(? AS JSON))",
     [staleBackupVersion, project, owner, JSON.stringify([{ path: "src/app.js", content: fixed }])],
   );
+  await pool.execute("UPDATE app_records SET data = JSON_SET(data, '$.version', 4) WHERE entity = 'Project' AND id = ? AND owner_id = ?", [project, owner]);
   await pool.execute(
     "INSERT INTO app_records (id, entity, owner_id, project_id, data) VALUES (?, 'ProjectRepairProposal', ?, ?, CAST(? AS JSON))",
     [staleProposal, owner, project, JSON.stringify({

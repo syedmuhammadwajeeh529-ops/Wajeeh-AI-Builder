@@ -10,7 +10,7 @@ import GenerationProgress from "@/components/new/GenerationProgress";
 import StackBadge from "@/components/Projects/StackBedge";
 import { APP_TYPES, DEPLOYMENT_OPTIONS, PRESET_BY_KEY } from "@/lib/stackPreset";
 import { generateProjectContent, persistGeneration, recordGenerationFailure } from "@/lib/generation";
-import { planProject } from "@/lib/ai-fns";
+import { planProject, approveGenerationPlan } from "@/lib/ai-fns";
 import { stackBrief } from "@/lib/stackPreset";
 import { getProvider } from "@/lib/ai/providers";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -171,6 +171,7 @@ function NewProjectPage() {
     let project;
 
     try {
+      await approveGenerationPlan({ data: { usageKey, plan } });
       project = await appData.entities.Project.create(payload);
       setCreatedId(project.id);
       await appData.entities.Project.update(project.id, {

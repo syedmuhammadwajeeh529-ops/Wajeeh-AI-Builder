@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { closeDatabasePool, getDatabasePool } from "../db.js";
 import {
+  approveGenerationPlan,
   claimGenerationFileBatch,
   consumeMessageCredit,
   finalizeMessageUsage,
@@ -61,7 +62,18 @@ test("fractional token billing allows an in-flight generation to finish and reco
   assert.equal(beforeProviderUsage.messages.remaining, 0.1);
   assert.equal(beforeProviderUsage.messages.remaining_today, 0.1);
 
-  await setGenerationAllowance(userId, usageKey, ["src/App.jsx"]);
+  const planFingerprint = "a".repeat(64);
+  await setGenerationAllowance(userId, usageKey, ["src/App.jsx"], planFingerprint);
+  await assert.rejects(
+    claimGenerationFileBatch(userId, usageKey, ["src/App.jsx"]),
+    { code: "GENERATION_USAGE_SESSION_EXPIRED" },
+  );
+  await assert.rejects(
+    approveGenerationPlan(userId, usageKey, "b".repeat(64)),
+    { code: "GENERATION_PLAN_APPROVAL_MISMATCH" },
+  );
+  assert.deepEqual(await approveGenerationPlan(userId, usageKey, planFingerprint), { approved: true });
+  assert.deepEqual(await approveGenerationPlan(userId, usageKey, planFingerprint), { approved: true });
   await claimGenerationFileBatch(userId, usageKey, ["src/App.jsx"]);
 
   const usage = {

@@ -379,11 +379,11 @@ export async function finalizeMessageUsage(userId, idempotencyKey, now = new Dat
   }
 }
 
-export async function setGenerationAllowance(userId, idempotencyKey, plannedPaths) {
+export async function setGenerationAllowance(userId, idempotencyKey, plannedPaths, planFingerprint) {
   const paths = Array.isArray(plannedPaths)
     ? [...new Set(plannedPaths.map((path) => String(path).trim()).filter(Boolean))]
     : [];
-  if (!paths.length || paths.length > 10000) {
+  if (!paths.length || paths.length > 10000 || !/^[a-f0-9]{64}$/.test(String(planFingerprint || ""))) {
     throw creditError("INVALID_GENERATION_PLAN", "The generated file plan is not valid.", 400);
   }
   const maxFileRequests = Math.ceil(paths.length / 3) * 3;
@@ -395,16 +395,65 @@ export async function setGenerationAllowance(userId, idempotencyKey, plannedPath
        '$.max_file_requests', ?,
        '$.file_requests_used', 0,
        '$.planned_paths', CAST(? AS JSON),
-       '$.file_attempts', CAST(? AS JSON)
+       '$.file_attempts', CAST(? AS JSON),
+       '$.plan_fingerprint', ?,
+       '$.plan_approved', CAST('false' AS JSON)
      )
      WHERE user_id = ? AND credit_type = 'message' AND entry_type = 'session'
        AND idempotency_key = ?`,
-    [maxFileRequests, JSON.stringify(paths), JSON.stringify(initialAttempts), String(userId), String(idempotencyKey)],
+    [maxFileRequests, JSON.stringify(paths), JSON.stringify(initialAttempts), String(planFingerprint), String(userId), String(idempotencyKey)],
   );
   if (!result.affectedRows) {
     throw creditError("GENERATION_USAGE_SESSION_MISSING", "The generation usage session expired. Please create a new plan.", 409);
   }
   return { maxFileRequests, plannedFileCount: paths.length };
+}
+
+
+export async function approveGenerationPlan(userId, idempotencyKey, planFingerprint, now = new Date()) {
+  const ownerId = String(userId);
+  const key = String(idempotencyKey || "").trim();
+  const fingerprint = String(planFingerprint || "");
+  if (!key || key.length > 128 || !/^[a-f0-9]{64}$/.test(fingerprint)) {
+    throw creditError("INVALID_GENERATION_APPROVAL", "A valid plan approval is required.", 400);
+  }
+  const connection = await getDatabasePool().getConnection();
+  try {
+    await connection.beginTransaction();
+    const [rows] = await connection.execute(
+      `SELECT id, metadata, created_at FROM credit_ledger
+       WHERE user_id = ? AND credit_type = 'message' AND entry_type = 'session'
+         AND idempotency_key = ? LIMIT 1 FOR UPDATE`,
+      [ownerId, key],
+    );
+    if (!rows.length) throw creditError("GENERATION_USAGE_SESSION_MISSING", "The generation usage session expired. Create a new plan.", 409);
+    const metadata = parseJson(rows[0].metadata);
+    const createdAt = rows[0].created_at instanceof Date ? rows[0].created_at : new Date(rows[0].created_at);
+    const ageMs = now.getTime() - createdAt.getTime();
+    if (
+      metadata.operation !== "/plan" || metadata.finalized ||
+      !Number.isFinite(ageMs) || ageMs < 0 || ageMs > 30 * 60 * 1000 ||
+      Number(metadata.max_file_requests || 0) < 1 ||
+      metadata.plan_fingerprint !== fingerprint
+    ) {
+      throw creditError("GENERATION_PLAN_APPROVAL_MISMATCH", "This plan has changed or expired. Create a new plan before generating files.", 409);
+    }
+    if (!metadata.plan_approved) {
+      await connection.execute(
+        `UPDATE credit_ledger
+         SET metadata = JSON_SET(COALESCE(metadata, JSON_OBJECT()), '$.plan_approved', CAST('true' AS JSON), '$.plan_approved_at', ?)
+         WHERE id = ? AND user_id = ?`,
+        [now.toISOString(), rows[0].id, ownerId],
+      );
+    }
+    await connection.commit();
+    return { approved: true };
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
 }
 
 export async function claimGenerationFileBatch(userId, idempotencyKey, batchPaths, now = new Date()) {
@@ -438,7 +487,7 @@ export async function claimGenerationFileBatch(userId, idempotencyKey, batchPath
     const plannedPaths = Array.isArray(metadata.planned_paths) ? metadata.planned_paths : [];
     const attempts = metadata.file_attempts && typeof metadata.file_attempts === "object" ? metadata.file_attempts : {};
     if (
-      metadata.operation !== "/plan" || metadata.finalized ||
+      metadata.operation !== "/plan" || metadata.finalized || metadata.plan_approved !== true ||
       !Number.isFinite(ageMs) ||
       ageMs < 0 ||
       ageMs > 30 * 60 * 1000 ||

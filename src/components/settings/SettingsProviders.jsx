@@ -4,15 +4,23 @@ import { toast } from "sonner";
 import { appData } from "@/api/appData";
 import ProviderCard from "@/components/settings/ProviderCard";
 import { ensureProviderConfigs } from "@/lib/projectData";
+import { listProviderCredentials } from "@/api/providerCredentials";
 
 export default function SettingsProviders() {
   const [configs, setConfigs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [credentials, setCredentials] = useState([]);
+  const [storageAvailable, setStorageAvailable] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const list = await ensureProviderConfigs();
+      const [list, credentialState] = await Promise.all([
+        ensureProviderConfigs(),
+        listProviderCredentials(),
+      ]);
       setConfigs(list);
+      setCredentials(credentialState.providers ?? []);
+      setStorageAvailable(Boolean(credentialState.storageAvailable));
     } catch (error) {
       toast.error(error?.message ?? "Could not load providers");
     } finally {
@@ -55,13 +63,21 @@ export default function SettingsProviders() {
         </div>
       ) : (
         <div className="space-y-2.5">
+          {!storageAvailable && (
+            <p role="status" className="rounded border border-border bg-background/60 px-3 py-2 text-[11px] leading-5 text-muted-foreground">
+              To save personal provider keys, configure PROVIDER_CREDENTIALS_ENCRYPTION_KEY on the Node.js server. Server environment keys will continue to work.
+            </p>
+          )}
           {configs.map((config) => (
             <ProviderCard
               key={config.id}
               config={config}
+              credential={credentials.find((item) => item.providerKey === config.provider_key)}
+              storageAvailable={storageAvailable}
               isDefault={Boolean(config.is_default)}
               onSetDefault={setDefault}
               onSaved={load}
+              onCredentialSaved={load}
             />
           ))}
         </div>

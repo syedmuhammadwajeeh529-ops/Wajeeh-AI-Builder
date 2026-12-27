@@ -5,6 +5,7 @@ import { getDatabasePool } from "../db.js";
 import { consumeMessageCredit, finalizeMessageUsage } from "../billing/credits.js";
 import { completion } from "./ai.js";
 import { analyzeProject } from "../diagnostics/analyze-project.js";
+import { getSandboxStatus, runNodeProjectChecks } from "../diagnostics/sandbox-runner.js";
 
 const router = Router();
 const MAX_REPAIR_FILES = 6;
@@ -367,6 +368,77 @@ router.post("/:projectId/repair/apply", async (request, response, next) => {
     next(error);
   } finally {
     db.release();
+  }
+});
+
+
+router.get("/:projectId/sandbox/status", async (request, response, next) => {
+  const projectId = String(request.params.projectId || "");
+  const ownerId = String(request.user.id);
+  try {
+    const [projects] = await getDatabasePool().execute(
+      "SELECT id FROM app_records WHERE entity = 'Project' AND id = ? AND owner_id = ? LIMIT 1",
+      [projectId, ownerId],
+    );
+    if (!projects.length) return response.status(404).json({ error: "Project not found", code: "PROJECT_NOT_FOUND" });
+    return response.json(await getSandboxStatus());
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/:projectId/runs", async (request, response, next) => {
+  const projectId = String(request.params.projectId || "");
+  const ownerId = String(request.user.id);
+  try {
+    const pool = getDatabasePool();
+    const [projects] = await pool.execute(
+      "SELECT id FROM app_records WHERE entity = 'Project' AND id = ? AND owner_id = ? LIMIT 1",
+      [projectId, ownerId],
+    );
+    if (!projects.length) return response.status(404).json({ error: "Project not found", code: "PROJECT_NOT_FOUND" });
+    const [rows] = await pool.execute(
+      "SELECT id, data FROM app_records WHERE entity = 'ProjectDiagnosticsRun' AND project_id = ? AND owner_id = ? ORDER BY JSON_UNQUOTE(JSON_EXTRACT(data, '$.createdAt')) DESC LIMIT 10",
+      [projectId, ownerId],
+    );
+    return response.json({
+      runs: rows.map((row) => ({ id: String(row.id), ...parse(row.data) })),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/:projectId/test", async (request, response, next) => {
+  const projectId = String(request.params.projectId || "");
+  const ownerId = String(request.user.id);
+  try {
+    const pool = getDatabasePool();
+    const [projects] = await pool.execute(
+      "SELECT data FROM app_records WHERE entity = 'Project' AND id = ? AND owner_id = ? LIMIT 1",
+      [projectId, ownerId],
+    );
+    if (!projects.length) return response.status(404).json({ error: "Project not found", code: "PROJECT_NOT_FOUND" });
+    const [fileRows] = await pool.execute(
+      "SELECT data FROM app_records WHERE entity = 'ProjectFile' AND project_id = ? AND owner_id = ? ORDER BY id LIMIT 501",
+      [projectId, ownerId],
+    );
+    const result = await runNodeProjectChecks({
+      files: fileRows.map((row) => parse(row.data)),
+    });
+    const runId = randomUUID();
+    const runData = {
+      project_id: projectId,
+      createdAt: new Date().toISOString(),
+      ...result,
+    };
+    await pool.execute(
+      "INSERT INTO app_records (id, entity, owner_id, project_id, data) VALUES (?, 'ProjectDiagnosticsRun', ?, ?, CAST(? AS JSON))",
+      [runId, ownerId, projectId, JSON.stringify(runData)],
+    );
+    return response.json({ id: runId, ...runData });
+  } catch (error) {
+    next(error);
   }
 });
 

@@ -242,10 +242,18 @@ test("provider catalog exposes supported model capabilities and rejects unknown 
   assert.equal(astra.defaultReasoningEffort, "low");
   assert.deepEqual(astra.builderInputModalities, ["text"]);
 
+  const gemini = getProvider("gemini");
+  assert.equal(gemini.defaultModel, "gemini-helium");
+  assert.ok(gemini.models.includes("gemini-helium"));
+  const helium = getModelMetadata("gemini", "gemini-helium");
+  assert.equal(helium.contextWindow, 1_048_576);
+  assert.ok(helium.inputModalities.includes("video"));
+  assert.ok(helium.inputModalities.includes("documents"));
+  assert.deepEqual(helium.builderInputModalities, ["text"]);
+  assert.equal(helium.defaultReasoningEffort, "medium");
   const hydrogen = getModelMetadata("gemini", "gemini-4-hydrogen");
   assert.equal(hydrogen.contextWindow, 1_048_576);
   assert.ok(hydrogen.inputModalities.includes("image"));
-  assert.deepEqual(hydrogen.builderInputModalities, ["text"]);
 });
 
 

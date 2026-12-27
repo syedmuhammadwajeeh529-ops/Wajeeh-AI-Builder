@@ -161,22 +161,36 @@ async function readChatResponse(response, provider, requireUsage = false, signal
   };
 }
 
-async function invokeOpenAiCompatible({ provider, baseUrl, apiKey, model, prompt, system, schema, responseFormat, requireUsage }) {
+function createGenerationCancelledError() {
+  return Object.assign(new Error("Generation was paused by the user."), {
+    status: 409,
+    code: "AI_GENERATION_CANCELLED",
+    retryable: false,
+  });
+}
+
+async function invokeOpenAiCompatible({ provider, baseUrl, apiKey, model, prompt, system, schema, responseFormat, requireUsage, signal }) {
   const resolvedModel = model || provider.defaultModel;
   const body = buildChatBody({ provider, model: resolvedModel, prompt, system, schema, responseFormat });
-  const controller = AbortSignal.timeout(getProviderTimeoutMs());
-  const response = await postChat({
-    provider,
-    baseUrl: provider.defaultBaseUrl,
-    apiKey,
-    body,
-    signal: controller,
-  });
-  return {
-    ...(await readChatResponse(response, provider, requireUsage, controller)),
-    providerKey: provider.key,
-    model: resolvedModel,
-  };
+  const timeoutSignal = AbortSignal.timeout(getProviderTimeoutMs());
+  const requestSignal = signal ? AbortSignal.any([timeoutSignal, signal]) : timeoutSignal;
+  try {
+    const response = await postChat({
+      provider,
+      baseUrl: provider.defaultBaseUrl,
+      apiKey,
+      body,
+      signal: requestSignal,
+    });
+    return {
+      ...(await readChatResponse(response, provider, requireUsage, requestSignal)),
+      providerKey: provider.key,
+      model: resolvedModel,
+    };
+  } catch (error) {
+    if (signal?.aborted) throw createGenerationCancelledError();
+    throw error;
+  }
 }
 
 /** Single server-side entry point for every model call. */
@@ -190,6 +204,7 @@ export async function runCompletion({
   schema,
   onUsage,
   userProviderCredentials = {},
+  signal,
 }) {
   const format = resolveResponseFormat(responseFormat);
   const credentials = userProviderCredentials && typeof userProviderCredentials === "object" ? userProviderCredentials : {};
@@ -203,6 +218,7 @@ export async function runCompletion({
         model: model || provider.defaultModel,
         prompt, system, schema, responseFormat: format,
         requireUsage: typeof onUsage === "function",
+        signal,
       });
     } catch (error) {
       lastError = error;

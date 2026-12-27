@@ -7,13 +7,13 @@ A multi-stack AI software builder. The application frontend uses React 19 and Vi
 - **Frontend:** React 19, TanStack Router, TanStack Query, Vite (client-rendered SPA).
 - **Backend:** Node.js and Express 5.
 - **Database:** MySQL 8 using the `mysql2` driver.
-- **Initial AI provider:** Google Gemini 3.8 Flash. Provider calls run server-side and the API key is read from the Node.js environment, never exposed to browser code.
+- **AI providers:** Google Gemini 3.8 Flash, OpenRouter, and OpenAI through a shared OpenAI-compatible chat-completions adapter. Gemini is the default; optional providers are included in automatic routing only when their server-side API keys are configured. Provider calls and credentials stay on the Node.js server.
 
 No Cloudflare services, Workers, D1, or Wrangler are part of the architecture.
 
 Express provides email/password authentication, email verification, password recovery, Google OAuth, the MySQL data API for projects, files, versions, providers, chat and generation history, and authenticated AI generation endpoints. The React UI is a client-rendered SPA. Vite handles frontend development and builds, while Express serves the production build and all application APIs.
 
-The initial release intentionally exposes one AI provider, Google Gemini. Additional providers can be added after the core generation flow is stable.
+The provider settings and server-side routing layer support Gemini, OpenRouter, and OpenAI. See [docs/AI-PROVIDERS.md](docs/AI-PROVIDERS.md) for API-key setup, model allowlists, automatic failover, and security details.
 
 Two-factor authentication is not currently available.
 
@@ -22,11 +22,11 @@ Two-factor authentication is not currently available.
 - Node.js 22 or later
 - npm
 - MySQL 8.0 or later
-- A Google Gemini API key for AI generation
+- A Google Gemini API key for the default AI provider (OpenRouter and OpenAI keys are optional)
 
 ## Local development
 
-Copy `.env.example` to `.env`, configure the MySQL connection and set `GEMINI_API_KEY`, then run:
+Copy `.env.example` to `.env`, configure the MySQL connection and set `GEMINI_API_KEY`. Add `OPENROUTER_API_KEY` and/or `OPENAI_API_KEY` if you want those providers available, then run:
 
 ```bash
 npm install
@@ -85,8 +85,8 @@ GitHub Actions runs these checks against MySQL 8.4. When the repository secret `
 
 ## Environment and secrets
 
-- Keep database credentials and the Gemini API key in the Node.js server environment.
-- Never put secrets in `VITE_*` variables or generated source code.
+- Keep database credentials and all provider API keys in the Node.js server environment. Gemini uses `GEMINI_API_KEY`; optional OpenRouter and OpenAI use `OPENROUTER_API_KEY` and `OPENAI_API_KEY`.
+- Never put secrets in `VITE_*` variables or generated source code. Provider keys must remain server-side.
 - `.env` is ignored by Git. Only the placeholder `.env.example` is committed.
 
 ## Migration principles

@@ -15,7 +15,7 @@ Confirmed from the current `main` source and migrations:
 - Exactly two generation modes: Auto builds from the initial idea without follow-up questions or approval pauses; Plan asks questions, uses the answers to prepare a plan, and waits for approval. Stack preset/custom selection remains separate.
 - AI planning followed by bounded file-generation batches, missing-file retries, and visible failure when required files remain missing.
 - Distinct audio notifications for generation completion and AI attention requests, with a saved on/off preference and browser-gesture audio unlocking.
-- A server-side AI engine with Gemini as the currently enabled provider.
+- A server-side AI engine with OpenAI-compatible adapters for Google Gemini, OpenRouter, and OpenAI; Gemini is the default, optional providers are enabled by server-side environment keys, and automatic routing can fail over across configured providers.
 - Basic project dashboard and generation history.
 - A database foundation for plans, subscriptions, monthly message/integration credit periods, a credit ledger, and daily message limits (`migrations/0005_credit_system.sql`).
 
@@ -27,7 +27,7 @@ Confirmed from the current `main` source and migrations:
 | Project database and authentication | Present for Wajeeh accounts and project records | High | Add a visual schema/data manager for generated apps later. |
 | Usage limits and credit visibility | Fractional token metering, task-scoped sessions, overage-safe completion, and local reset countdowns are implemented on this branch; CI is pending | P0 | Meter server-side, enforce atomically, and expose a transparent ledger. |
 | Subscription checkout and plan management | Stripe packages exist, but no complete checkout/webhook entitlement flow was confirmed | P1 | Build only after metering is reliable. |
-| Multiple AI providers and model choice | Only Gemini is enabled | P1 | Add server-side provider adapters, encrypted user secrets, model capability checks, and failover. |
+| Multiple AI providers and model choice | Gemini, OpenRouter, and OpenAI adapters; provider model allowlists; server-side credentials; connection tests; and retryable automatic failover are implemented | P1 | Add encrypted per-user provider secrets and expand model capability metadata/catalogs. |
 | File uploads and durable asset storage | Private project-scoped uploads are stored in MySQL; every workspace message accepts multiple attachments with no per-message count cap. Text/code formats are added to AI context; other binary formats remain downloadable. | P1 | Move large-scale assets to private object storage when configured; add format-specific document/image extraction and account storage visibility. |
 | Version history and restore | Snapshot preview, file-level added/modified/deleted comparison, line-level text diffs, and backup-protected restore are implemented | Complete | Keep ownership checks on every snapshot operation and handle binary files without rendering them as text. |
 | Testing, logs, and AI-assisted repair | No complete generated-app test/diagnostics center was confirmed | P1 | Add build/test results, runtime logs, error grouping, and repair proposals. |
@@ -65,8 +65,9 @@ These are product requirements, not cosmetic extras:
 - [ ] Add integration-credit consumption when actual connector/integration actions are introduced.
 
 ### P1: AI engine and project reliability
-- Add OpenAI-compatible provider adapters (for example Gemini, OpenAI, and OpenRouter) plus non-compatible adapters where justified.
-- Add encrypted provider credentials, model selection, provider health checks, retry policy, and configurable failover.
+- [x] Add OpenAI-compatible provider adapters for Gemini, OpenAI, and OpenRouter, with provider-specific endpoints/headers, model allowlists, server-side keys, and adapter tests.
+- [x] Add provider selection, connection health checks, retry policy, and configurable automatic failover for transient provider failures.
+- [ ] Add encrypted per-user provider credentials and expanded model capability metadata.
 - Add generation cost estimation, resumable generation jobs, and explicit cancellation.
 - [x] Add version diff/restore with per-file change status, line-level text diffs, owner-scoped comparison, and backup-protected restoration.
 - [ ] Add a generated-project test/diagnostics center.

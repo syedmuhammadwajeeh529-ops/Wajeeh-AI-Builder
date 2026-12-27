@@ -174,6 +174,7 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
     last_generated_at: new Date().toISOString(),
   });
 
+  throwIfGenerationCancelled(signal);
   await recordVersion(updated, {
     label: "Initial generation",
     summary: plan.architecture?.slice(0, 500) ?? "",
@@ -181,6 +182,7 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
     source: "generation",
   });
 
+  throwIfGenerationCancelled(signal);
   await appData.entities.GenerationHistory.create({
     project_id: project.id,
     project_name: project.name,
@@ -193,7 +195,6 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
     files_count: files.length,
   });
 
-  throwIfGenerationCancelled(signal);
   // Close the billing session only after all project data and history are saved.
   // If persistence fails, the checkpoint remains resumable within its session window.
   if (usageKey) await finalizeGenerationUsage({ data: { usageKey } });

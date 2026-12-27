@@ -12,7 +12,7 @@ const STATUS = {
   draft: { label: "draft", cls: "border-border bg-secondary text-muted-foreground" },
 };
 
-export default function WorkspaceHeader({ project, onExport, exporting, fileCount }) {
+export default function WorkspaceHeader({ project, onExport, exporting, fileCount, exportUsage }) {
   const status = STATUS[project?.status] ?? STATUS.draft;
   const [versionsOpen, setVersionsOpen] = useState(false);
 
@@ -58,12 +58,17 @@ export default function WorkspaceHeader({ project, onExport, exporting, fileCoun
         <button
           type="button"
           onClick={onExport}
-          disabled={exporting || !fileCount}
+          disabled={exporting || !fileCount || exportUsage?.remaining === 0}
           className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-2.5 text-[12px] font-medium text-primary-foreground disabled:opacity-50"
         >
           {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
           Export ZIP
         </button>
+        {exportUsage?.limit !== null && exportUsage?.limit !== undefined && (
+          <span className="hidden text-[10px] text-muted-foreground sm:inline" aria-live="polite">
+            {exportUsage.remaining}/{exportUsage.limit} exports left this month
+          </span>
+        )}
       </div>
 
       <VersionHistoryDialog project={project} open={versionsOpen} onOpenChange={setVersionsOpen} />

@@ -157,6 +157,13 @@ export async function deleteProject(project) {
   await appData.entities.Project.delete(project.id);
 }
 
+export async function getProjectExportUsage() {
+  const response = await fetch("/api/exports", { credentials: "include" });
+  const usage = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(usage.error || "Could not load export allowance.");
+  return usage;
+}
+
 export async function exportProjectZip(project, files) {
   const entries = files
     .filter((file) => file.kind !== "folder" && file.path)
@@ -171,10 +178,10 @@ export async function exportProjectZip(project, files) {
   const response = await fetch(`/api/exports/${encodeURIComponent(project.id)}`, {
     method: "POST", credentials: "include",
   });
-  const usage = await response.json();
+  const usage = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(usage.error || "Could not reserve an export.");
   downloadBlob(archive, `${slug || "project"}.zip`);
-  return bundled.length;
+  return { count: bundled.length, usage };
 }
 
 export async function ensureProviderConfigs() {

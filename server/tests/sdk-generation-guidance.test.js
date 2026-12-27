@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildPlanPrompt, buildFilesPrompt } from "../../src/lib/ai/prompts.js";
+import { buildPlanPrompt, buildQuestionsPrompt, buildFilesPrompt } from "../../src/lib/ai/prompts.js";
 
 test("planning and file generation both receive SDK integration guidance", () => {
   const plan = buildPlanPrompt({ idea: "Task manager", stack: "React + Node.js" });
@@ -12,4 +12,28 @@ test("planning and file generation both receive SDK integration guidance", () =>
     assert.match(prompt, /Preserve the requested language, framework and database/);
     assert.match(prompt, /authenticated builder session/);
   }
+});
+
+test("Auto planning never asks follow-up questions and Plan planning uses answers", () => {
+  const auto = buildPlanPrompt({ idea: "A recipe app", stack: "Python + FastAPI", generationMode: "auto" });
+  assert.match(auto, /AUTO MODE: Do not ask follow-up questions/);
+  assert.match(auto, /make sensible decisions/);
+
+  const plan = buildPlanPrompt({
+    idea: "A recipe app",
+    stack: "Python + FastAPI",
+    generationMode: "plan",
+    answers: [{ question: "Who is it for?", answer: "Home cooks" }],
+  });
+  assert.match(plan, /PLAN MODE/);
+  assert.match(plan, /Who is it for\?/);
+  assert.match(plan, /Home cooks/);
+});
+
+test("clarification questions are asked before architecture planning and respect the chosen stack", () => {
+  const prompt = buildQuestionsPrompt({ idea: "A booking app for tutors", stack: "Python + Django" });
+  assert.match(prompt, /2 to 5 concise, high-impact questions/);
+  assert.match(prompt, /do not ask the user to choose it/);
+  assert.match(prompt, /Python \+ Django/);
+  assert.match(prompt, /Do not propose the project architecture or file plan yet/);
 });

@@ -5,6 +5,7 @@ import { getDatabasePool } from "../db.js";
 import { consumeMessageCredit, finalizeMessageUsage } from "../billing/credits.js";
 import { completion } from "./ai.js";
 import { analyzeProject } from "../diagnostics/analyze-project.js";
+import { runProjectBuildTests } from "../diagnostics/run-project.js";
 
 const router = Router();
 const MAX_REPAIR_FILES = 6;
@@ -104,6 +105,46 @@ router.post("/:projectId/run", async (request, response, next) => {
     });
   } catch (error) {
     next(error);
+  }
+});
+
+
+router.post("/:projectId/execute", async (request, response, next) => {
+  const projectId = String(request.params.projectId || "");
+  const ownerId = String(request.user.id);
+  if (!projectId || projectId.length > 128) {
+    return response.status(400).json({ error: "Invalid project ID", code: "INVALID_PROJECT_ID" });
+  }
+  try {
+    const pool = getDatabasePool();
+    const [projects] = await pool.execute(
+      "SELECT id FROM app_records WHERE entity = 'Project' AND id = ? AND owner_id = ? LIMIT 1",
+      [projectId, ownerId],
+    );
+    if (!projects.length) {
+      return response.status(404).json({ error: "Project not found", code: "PROJECT_NOT_FOUND" });
+    }
+    const [fileRows] = await pool.execute(
+      "SELECT data FROM app_records WHERE entity = 'ProjectFile' AND project_id = ? AND owner_id = ? ORDER BY id LIMIT 501",
+      [projectId, ownerId],
+    );
+    if (fileRows.length > 500) {
+      return response.status(413).json({ error: "This project has too many files for a sandbox run.", code: "PROJECT_RUN_FILE_LIMIT" });
+    }
+    const files = fileRows.map((row) => parse(row.data));
+    const result = await runProjectBuildTests(files);
+    return response.json(result);
+  } catch (error) {
+    if (Number.isInteger(error.status)) {
+      return response.status(error.status).json({
+        error: error.message,
+        code: error.code || "PROJECT_RUN_FAILED",
+        ...(error.logs !== undefined ? { logs: error.logs } : {}),
+        ...(error.stages !== undefined ? { stages: error.stages } : {}),
+        ...(error.errorGroups !== undefined ? { errorGroups: error.errorGroups } : {}),
+      });
+    }
+    return next(error);
   }
 });
 

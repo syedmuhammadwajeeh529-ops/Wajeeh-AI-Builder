@@ -31,7 +31,7 @@ export function startGenerationJob(ownerId, jobId) {
   const entry = jobs.get(key) || { cancelled: false, controller: null, expiresAt: 0 };
   if (entry.cancelled) throw generationCancelledError();
   if (entry.controller && !entry.controller.signal.aborted) {
-    return Object.assign(new Error("This generation batch is already running."), {
+    throw Object.assign(new Error("This generation batch is already running."), {
       status: 409,
       code: "GENERATION_BATCH_ALREADY_ACTIVE",
       retryable: false,

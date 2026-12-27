@@ -27,6 +27,13 @@ function hashContent(value) {
   return createHash("sha256").update(String(value ?? ""), "utf8").digest("hex");
 }
 
+function isSafeProjectPath(filePath) {
+  const value = String(filePath || "");
+  if (!value || value.length > 240 || value.startsWith("/") ||
+      /^[A-Za-z]:/.test(value) || value.includes("\\") || value.includes("\0")) return false;
+  return value.split("/").every((part) => part && part !== "." && part !== "..");
+}
+
 function isSensitiveFile(filePath, content) {
   const name = String(filePath).split("/").pop().toLowerCase();
   if (
@@ -128,6 +135,7 @@ router.post("/:projectId/repair", async (request, response, next) => {
       .map((filePath) => fileByPath.get(filePath))
       .filter((file) => file && typeof file.content === "string" &&
         file.content.length <= MAX_REPAIR_SOURCE_CHARS &&
+        isSafeProjectPath(file.path) &&
         !file.content.includes("\0") &&
         !isSensitiveFile(file.path, file.content))
       .slice(0, MAX_REPAIR_FILES);
@@ -286,7 +294,7 @@ router.post("/:projectId/repair/apply", async (request, response, next) => {
       const currentEntry = currentById.get(String(change.file_id));
       const current = currentEntry?.data;
       const backup = backupByPath.get(change.path);
-      if (!current || current.path !== change.path ||
+      if (!current || !isSafeProjectPath(change.path) || current.path !== change.path ||
           hashContent(current.content) !== change.base_hash ||
           !backup || hashContent(backup.content) !== change.base_hash) {
         throw fail(409, `The file ${change.path} changed after this proposal was created. Run diagnostics and request a new repair.`, "REPAIR_FILE_CONFLICT");

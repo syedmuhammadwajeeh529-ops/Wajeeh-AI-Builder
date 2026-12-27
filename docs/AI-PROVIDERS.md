@@ -7,11 +7,12 @@ Provider credentials can come from deployment-level environment variables or enc
 ## Google Gemini
 
 - Environment variable: `GEMINI_API_KEY`
-- Default model: `gemini-3.8-flash`
+- Default model: `gemini-helium`
 - API endpoint: `https://generativelanguage.googleapis.com/v1beta/openai`
 
 Supported model IDs:
 
+- `gemini-helium`
 - `gemini-4-carbon`
 - `gemini-4-neon`
 - `gemini-4-hydrogen`
@@ -21,6 +22,8 @@ Supported model IDs:
 - `gemini-3.1-flash-lite`
 
 Create a key in Google AI Studio and set `GEMINI_API_KEY` on the Node.js server, or save a personal key in Settings → AI providers.
+
+Gemini 4 Neon and Carbon require an eligible paid API entitlement; they are not available on the Gemini Developer API free tier. Gemini Helium and Hydrogen are available on free and paid API tiers, subject to their current quotas.
 
 ## OpenAI
 
@@ -65,6 +68,7 @@ Built-in prices are USD per million tokens for the standard endpoint. The curren
 | Gemini 4 Carbon | $4.00 | $0.20 | $20.00 |
 | Gemini 4 Neon | $3.00 | $0.15 | $15.00 |
 | Gemini 4 Hydrogen | $1.50 | $0.075 | $7.50 |
+| Gemini Helium | $1.50 | $0.075 | $7.50 |
 | Gemini 3.8 Flash through 31-12-2026 | $0.75 | $0.075 | $3.75 |
 | Gemini 3.8 Flash from 01-01-2027 | $1.50 | $0.15 | $7.50 |
 | Gemini 3.5 Flash | $1.50 | $0.15 | $9.00 |

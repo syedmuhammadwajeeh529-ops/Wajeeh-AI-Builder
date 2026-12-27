@@ -126,7 +126,7 @@ export default function DiagnosticsDialog({ project, open, onOpenChange, onOpenF
               <p className="font-mono text-[10px] text-muted-foreground">{result.summary.checksRun} checks · {new Date(result.generatedAt).toLocaleString()}</p>
               <div className="flex items-center gap-1.5">
                 {(result.summary.errors > 0 || result.summary.warnings > 0) && (
-                  <button type="button" disabled={repairBusy || busy} onClick={suggestRepairs}
+                  <button type="button" disabled={repairBusy || busy || Boolean(repairProposal)} onClick={suggestRepairs}
                     className="inline-flex h-7 items-center gap-1 rounded border border-primary/30 bg-primary/5 px-2 text-[10.5px] text-primary hover:bg-primary/10 disabled:opacity-50">
                     {repairBusy && !repairProposal ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
                     Suggest AI fixes

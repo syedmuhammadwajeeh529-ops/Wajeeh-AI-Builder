@@ -10,9 +10,12 @@ import {
   MODIFY_SCHEMA,
   PLAN_SCHEMA,
   PLANNER_SYSTEM,
+  QUESTIONS_SCHEMA,
+  QUESTIONS_SYSTEM,
   buildFilesPrompt,
   buildModifyPrompt,
   buildPlanPrompt,
+  buildQuestionsPrompt,
 } from "../../src/lib/ai/prompts.js";
 
 const router = Router();
@@ -57,6 +60,17 @@ const plannedFile = z.object({
 const planSchema = z.object({
   idea: z.string().min(20).max(16000),
   name: z.string().max(120).optional(),
+  stack: z.string().min(2).max(2500),
+  generationMode: z.enum(["auto", "plan"]).default("plan"),
+  answers: z.array(z.object({
+    question: z.string().min(1).max(500),
+    answer: z.string().max(2000),
+  })).max(5).optional(),
+  ...providerFields,
+});
+
+const questionsRequestSchema = z.object({
+  idea: z.string().min(20).max(16000),
   stack: z.string().min(2).max(2500),
   ...providerFields,
 });
@@ -124,6 +138,28 @@ export function normaliseFiles(rawFiles) {
   return files;
 }
 
+export function normaliseQuestions(rawQuestions) {
+  const seen = new Set();
+  return (Array.isArray(rawQuestions) ? rawQuestions : [])
+    .slice(0, 5)
+    .map((question, index) => {
+      const id = String(question?.id || `question-${index + 1}`).slice(0, 64);
+      const text = String(question?.question || "").trim().slice(0, 500);
+      if (!text || seen.has(id)) return null;
+      seen.add(id);
+      return {
+        id,
+        question: text,
+        context: String(question?.context || "").trim().slice(0, 300),
+        suggested_answers: (Array.isArray(question?.suggested_answers) ? question.suggested_answers : [])
+          .map((answer) => String(answer).trim().slice(0, 100))
+          .filter(Boolean)
+          .slice(0, 4),
+      };
+    })
+    .filter(Boolean);
+}
+
 export function resolvePlannedPath(returned, batch) {
   const clean = String(returned ?? "")
     .split("\\").join("/")
@@ -182,6 +218,27 @@ async function completion(data, options, request) {
   });
 }
 
+router.post("/questions", async (request, response, next) => {
+  try {
+    const data = parseBody(questionsRequestSchema, request);
+    const raw = await completion(data, {
+      system: QUESTIONS_SYSTEM,
+      prompt: buildQuestionsPrompt(data),
+      responseFormat: "json",
+      schema: QUESTIONS_SCHEMA,
+    }, request);
+    const questions = normaliseQuestions(raw?.questions);
+    if (questions.length < 2) {
+      return response.status(502).json({ error: "The AI did not return enough useful clarification questions. Please try again.", code: "EMPTY_QUESTIONS" });
+    }
+    return response.json({ questions });
+  } catch (error) {
+    next(error);
+  } finally {
+    await finalizeMessageUsage(request.user.id, request.aiUsageKey).catch(() => {});
+  }
+});
+
 router.post("/plan", async (request, response, next) => {
   try {
     const data = parseBody(planSchema, request);
@@ -203,7 +260,12 @@ router.post("/plan", async (request, response, next) => {
       files,
     };
     const planFingerprint = createHash("sha256").update(JSON.stringify(plan)).digest("hex");
-    if (files.length) await setGenerationAllowance(request.user.id, request.aiUsageKey, files.map((file) => file.path), planFingerprint);
+    if (files.length) {
+      await setGenerationAllowance(request.user.id, request.aiUsageKey, files.map((file) => file.path), planFingerprint);
+      if (data.generationMode === "auto") {
+        await approveGenerationPlan(request.user.id, request.aiUsageKey, planFingerprint);
+      }
+    }
     if (!files.length) {
       await finalizeMessageUsage(request.user.id, request.aiUsageKey);
       return response.status(502).json({ error: "The AI provider did not return a file plan. Try again.", code: "EMPTY_FILE_PLAN" });

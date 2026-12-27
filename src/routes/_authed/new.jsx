@@ -190,6 +190,7 @@ function NewProjectPage() {
         startedAt,
         usageKey: approvedUsageKey,
         signal: abortController.signal,
+        shouldPause: () => pauseRequestedRef.current,
         checkpoint: true,
       });
 

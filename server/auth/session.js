@@ -127,3 +127,18 @@ export async function requireSessionUser(request, response, next) {
     next(error);
   }
 }
+
+/**
+ * Atomically consume an unexpired, unconsumed authentication token.
+ * MySQL's conditional UPDATE ensures concurrent requests cannot both win.
+ */
+export async function consumeAuthTokenOnce(connection, tokenId) {
+  const [result] = await connection.execute(
+    `UPDATE auth_tokens
+     SET consumed_at = CURRENT_TIMESTAMP(3)
+     WHERE id = ? AND consumed_at IS NULL
+       AND expires_at > CURRENT_TIMESTAMP(3) AND attempts < 5`,
+    [tokenId],
+  );
+  return result.affectedRows === 1;
+}

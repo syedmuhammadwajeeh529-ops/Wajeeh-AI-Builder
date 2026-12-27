@@ -225,7 +225,7 @@ export default function DiagnosticsDialog({ project, open, onOpenChange, onOpenF
                 );
               })}
             </div>
-            <p className="text-[10px] text-muted-foreground">Static analysis is a first-pass review, not a successful build or test run. AI repair suggestions are optional and metered; affected non-sensitive text files are sent to your configured provider, and changes are never applied without your approval.</p>
+            <p className="text-[10px] text-muted-foreground">Static analysis is a first-pass review, not a successful build or test run. AI repair suggestions are optional and metered; affected text files that pass built-in secret-file checks are sent to your configured provider, and changes are never applied without your approval.</p>
           </div>
         )}
       </DialogContent>

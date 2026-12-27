@@ -56,7 +56,7 @@ export async function generateProjectContent({ project, plan, providerKey, model
     let remaining = batch;
 
     for (let attempt = 1; attempt <= 3 && remaining.length; attempt += 1) {
-      throwIfGenerationCancelled(signal);
+      throwIfGenerationCancelled(signal, shouldPause);
       const result = await generateFileBatch({
         data: {
           projectName: plan.project_name || project.name,
@@ -72,7 +72,7 @@ export async function generateProjectContent({ project, plan, providerKey, model
         },
         signal,
       });
-      throwIfGenerationCancelled(signal);
+      throwIfGenerationCancelled(signal, shouldPause);
 
       for (const file of result.files ?? []) {
         if (remaining.some((planned) => planned.path === file.path) && typeof file.content === "string" && file.content.trim()) {
@@ -124,7 +124,7 @@ export async function generateProjectContent({ project, plan, providerKey, model
     });
   }
 
-  throwIfGenerationCancelled(signal);
+  throwIfGenerationCancelled(signal, shouldPause);
   const byPath = new Map(generated.map((file) => [file.path, file.content]));
   const missing = plan.files.filter((file) => !byPath.has(file.path) || !byPath.get(file.path)?.trim());
   if (missing.length) {
@@ -156,7 +156,7 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
 
   }
 
-  throwIfGenerationCancelled(signal);
+  throwIfGenerationCancelled(signal, shouldPause);
   const tags = (plan.tech_tags?.length ? plan.tech_tags : project.tech_tags) ?? [];
   const updated = await appData.entities.Project.update(project.id, {
     name: project.name,
@@ -174,7 +174,7 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
     last_generated_at: new Date().toISOString(),
   });
 
-  throwIfGenerationCancelled(signal);
+  throwIfGenerationCancelled(signal, shouldPause);
   await recordVersion(updated, {
     label: "Initial generation",
     summary: plan.architecture?.slice(0, 500) ?? "",
@@ -182,7 +182,7 @@ export async function persistGeneration({ project, plan, files, providerKey, mod
     source: "generation",
   });
 
-  throwIfGenerationCancelled(signal);
+  throwIfGenerationCancelled(signal, shouldPause);
   await appData.entities.GenerationHistory.create({
     project_id: project.id,
     project_name: project.name,

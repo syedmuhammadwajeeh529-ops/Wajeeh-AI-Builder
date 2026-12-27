@@ -88,3 +88,83 @@ test("automatic completion fails over when a provider request times out", async 
     }
   }
 });
+
+test("authentication and validation failures never trigger provider failover", async () => {
+  const oldFetch = globalThis.fetch;
+  const old = {
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
+    AI_PROVIDER_ORDER: process.env.AI_PROVIDER_ORDER,
+  };
+  process.env.GEMINI_API_KEY = "test";
+  process.env.OPENROUTER_API_KEY = "test";
+  process.env.AI_PROVIDER_ORDER = "gemini,openrouter";
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return new Response("unauthorized", { status: 401 });
+  };
+  try {
+    await assert.rejects(
+      runCompletion({ providerKey: "auto", prompt: "test", responseFormat: "text" }),
+      { status: 401 },
+    );
+    assert.equal(calls, 1);
+    for (const status of [400, 401, 403, 404, 422]) {
+      assert.equal(isRetryableProviderError({ status }), false);
+    }
+  } finally {
+    globalThis.fetch = oldFetch;
+    for (const [key, value] of Object.entries(old)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
+
+test("billing callback failures never trigger another provider request", async () => {
+  const oldFetch = globalThis.fetch;
+  const old = {
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
+    AI_PROVIDER_ORDER: process.env.AI_PROVIDER_ORDER,
+  };
+  process.env.GEMINI_API_KEY = "test";
+  process.env.OPENROUTER_API_KEY = "test";
+  process.env.AI_PROVIDER_ORDER = "gemini,openrouter";
+  let calls = 0;
+  let callbackCalls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return Response.json({
+      choices: [{ message: { content: "billable result" } }],
+      usage: { prompt_tokens: 12, completion_tokens: 8 },
+    });
+  };
+  const billingError = Object.assign(new Error("credit ledger unavailable"), {
+    status: 503,
+    retryable: true,
+    code: "AI_BILLING_ERROR",
+  });
+  try {
+    await assert.rejects(
+      runCompletion({
+        providerKey: "auto",
+        prompt: "test",
+        responseFormat: "text",
+        onUsage: async () => {
+          callbackCalls += 1;
+          throw billingError;
+        },
+      }),
+      (error) => error === billingError,
+    );
+    assert.equal(callbackCalls, 1);
+    assert.equal(calls, 1);
+    assert.equal(isRetryableProviderError(billingError), false);
+  } finally {
+    globalThis.fetch = oldFetch;
+    for (const [key, value] of Object.entries(old)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});

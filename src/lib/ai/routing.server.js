@@ -18,8 +18,17 @@ export function selectProviders(providerKey, model, env = process.env) {
 }
 
 export function isRetryableProviderError(error) {
-  if (["AI_USAGE_METADATA_MISSING", "AI_TOKEN_PRICING_UNAVAILABLE", "AI_TOKEN_PRICING_INVALID",
-    "MESSAGE_CREDIT_VALUE_INVALID", "INVALID_AI_USAGE"].includes(error?.code)) return false;
+  if ([
+    "AI_USAGE_METADATA_MISSING",
+    "AI_TOKEN_PRICING_UNAVAILABLE",
+    "AI_TOKEN_PRICING_INVALID",
+    "MESSAGE_CREDIT_VALUE_INVALID",
+    "INVALID_AI_USAGE",
+    "AI_PROVIDER_AUTHENTICATION_FAILED",
+    "AI_PROVIDER_INVALID_REQUEST",
+    "AI_BILLING_ERROR",
+    "AI_CREDIT_LIMIT_EXCEEDED",
+  ].includes(error?.code)) return false;
   // An explicit opt-out is authoritative, even if an upstream also supplied
   // a status that would normally be considered transient.
   if (error?.retryable === false) return false;

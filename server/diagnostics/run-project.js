@@ -94,7 +94,7 @@ function runDocker(args, { spawnImpl = spawn, timeoutMs, maxLogBytes = MAX_LOG_B
           const killer = spawnImpl("docker", ["kill", containerName], { stdio: "ignore", windowsHide: true });
           killer?.once("error", () => undefined);
         } catch (error) {
-          append(\`Could not stop timed-out sandbox container: \${error.message}\n\`);
+          append(\`Could not stop timed-out sandbox container: ${error.message}\n\`);
         }
       }
       child?.kill("SIGKILL");

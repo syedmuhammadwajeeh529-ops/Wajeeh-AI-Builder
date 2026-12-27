@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { randomUUID } from "node:crypto";
-import { claimGenerationFileBatch, consumeMessageCredit, finalizeMessageUsage, recordMessageUsage, calculateMessageUsageCost, setGenerationAllowance } from "../billing/credits.js";
+import { createHash, randomUUID } from "node:crypto";
+import { approveGenerationPlan, claimGenerationFileBatch, consumeMessageCredit, finalizeMessageUsage, recordMessageUsage, calculateMessageUsageCost, setGenerationAllowance } from "../billing/credits.js";
 import { z, ZodError } from "zod";
 import { selectProviders } from "../../src/lib/ai/routing.server.js";
 import { estimateWithPricing } from "../../src/lib/ai/generation-estimate.server.js";
@@ -20,7 +20,7 @@ const router = Router();
 // A user task opens one usage session. Every model call records its actual token
 // usage into that session; internal file batches remain authorized until finalization.
 router.use(async (request, response, next) => {
-  if (request.method !== "POST" || request.path === "/test-provider" || request.path === "/finalize") return next();
+  if (request.method !== "POST" || request.path === "/test-provider" || request.path === "/finalize" || request.path === "/approve") return next();
   // The server issues fresh keys for user actions. Only /files may reuse
   // the short-lived key returned by /plan, and its retry allowance is bounded.
   const isFileBatch = request.path === "/files";
@@ -192,7 +192,18 @@ router.post("/plan", async (request, response, next) => {
       schema: PLAN_SCHEMA,
     }, request);
     const files = normaliseFiles(raw?.files);
-    if (files.length) await setGenerationAllowance(request.user.id, request.aiUsageKey, files.map((file) => file.path));
+    const plan = {
+      project_name: String(raw?.project_name ?? data.name ?? "").slice(0, 120),
+      architecture: String(raw?.architecture ?? "").slice(0, 8000),
+      assumptions: String(raw?.assumptions ?? "").slice(0, 4000),
+      incompatibilities: String(raw?.incompatibilities ?? "").slice(0, 2000),
+      previewable: Boolean(raw?.previewable),
+      run_instructions: String(raw?.run_instructions ?? "").slice(0, 6000),
+      tech_tags: (Array.isArray(raw?.tech_tags) ? raw.tech_tags : []).slice(0, 4).map((tag) => String(tag).slice(0, 24)),
+      files,
+    };
+    const planFingerprint = createHash("sha256").update(JSON.stringify(plan)).digest("hex");
+    if (files.length) await setGenerationAllowance(request.user.id, request.aiUsageKey, files.map((file) => file.path), planFingerprint);
     if (!files.length) {
       await finalizeMessageUsage(request.user.id, request.aiUsageKey);
       return response.status(502).json({ error: "The AI provider did not return a file plan. Try again.", code: "EMPTY_FILE_PLAN" });
@@ -201,19 +212,26 @@ router.post("/plan", async (request, response, next) => {
     const estimate = estimateWithPricing({ files, architecture: String(raw?.architecture ?? "").slice(0, 8000) }, provider.key, data.model || provider.defaultModel);
     return response.json({
       estimate,
-      plan: {
-        project_name: String(raw?.project_name ?? data.name ?? "").slice(0, 120),
-        architecture: String(raw?.architecture ?? "").slice(0, 8000),
-        assumptions: String(raw?.assumptions ?? "").slice(0, 4000),
-        incompatibilities: String(raw?.incompatibilities ?? "").slice(0, 2000),
-        previewable: Boolean(raw?.previewable),
-        run_instructions: String(raw?.run_instructions ?? "").slice(0, 6000),
-        tech_tags: (Array.isArray(raw?.tech_tags) ? raw.tech_tags : []).slice(0, 4).map((tag) => String(tag).slice(0, 24)),
-        files,
-      },
+      plan,
     });
   } catch (error) {
     await finalizeMessageUsage(request.user.id, request.aiUsageKey).catch(() => {});
+    next(error);
+  }
+});
+
+
+router.post("/approve", async (request, response, next) => {
+  try {
+    const usageKey = String(request.body?.usageKey || "");
+    const plan = request.body?.plan;
+    if (!usageKey || usageKey.length > 128 || !plan || typeof plan !== "object" || Array.isArray(plan)) {
+      return response.status(400).json({ error: "A valid generation plan and usage key are required.", code: "INVALID_GENERATION_APPROVAL" });
+    }
+    const fingerprint = createHash("sha256").update(JSON.stringify(plan)).digest("hex");
+    const result = await approveGenerationPlan(request.user.id, usageKey, fingerprint);
+    return response.json(result);
+  } catch (error) {
     next(error);
   }
 });

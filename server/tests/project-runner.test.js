@@ -81,7 +81,8 @@ test("build and test scripts run after install networking is disconnected", asyn
   assert.ok(calls[0].includes("--security-opt=no-new-privileges"));
   assert.ok(calls[0].includes("--pids-limit=64"));
   assert.ok(calls[0].some((arg) => String(arg).includes("/workspace:rw,exec")));
-  assert.ok(calls[1][0] === "cp");
+  assert.ok(calls[0].some((arg) => String(arg).includes("dst=/input,readonly")));
+  assert.ok(calls[1][0] === "exec" && calls[1].some((arg) => String(arg).includes(".runner-ready")));
   assert.ok(calls[2].includes("npm") && calls[2].includes("ci") && calls[2].includes("--ignore-scripts"));
   assert.deepEqual(calls[3].slice(0, 4), ["network", "disconnect", "bridge", calls[3][3]]);
   assert.ok(calls[4].includes("build"));

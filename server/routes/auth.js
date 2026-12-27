@@ -4,7 +4,7 @@ import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { getDatabasePool } from "../db.js";
 import { sendAuthEmail } from "../auth/email.js";
-import { appendSetCookie, createSession, hashToken, readCookie, requireSessionUser, revokeCurrentSession } from "../auth/session.js";
+import { appendSetCookie, consumeAuthTokenOnce, createSession, hashToken, readCookie, requireSessionUser, revokeCurrentSession } from "../auth/session.js";
 
 const router = Router();
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -152,18 +152,32 @@ router.post("/verify-email", codeLimiter, async (request, response, next) => {
     );
     const token = tokenRows[0];
     if (!token || !safeEqual(token.token_hash, hashToken(code))) {
-      if (token) await getDatabasePool().execute("UPDATE auth_tokens SET attempts = attempts + 1 WHERE id = ?", [token.id]);
+      if (token) await getDatabasePool().execute(
+        `UPDATE auth_tokens SET attempts = attempts + 1
+         WHERE id = ? AND consumed_at IS NULL AND expires_at > CURRENT_TIMESTAMP(3) AND attempts < 5`,
+        [token.id],
+      );
       return response.status(400).json({ error: "Invalid or expired verification code", code: "INVALID_CODE" });
     }
 
-    await getDatabasePool().execute(
-      "UPDATE auth_tokens SET consumed_at = CURRENT_TIMESTAMP(3) WHERE id = ?",
-      [token.id],
-    );
-    await getDatabasePool().execute(
-      "UPDATE users SET status = 'active', email_verified_at = CURRENT_TIMESTAMP(3), updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?",
-      [user.id],
-    );
+    const connection = await getDatabasePool().getConnection();
+    try {
+      await connection.beginTransaction();
+      if (!(await consumeAuthTokenOnce(connection, token.id))) {
+        await connection.rollback();
+        return response.status(400).json({ error: "Invalid or expired verification code", code: "INVALID_CODE" });
+      }
+      await connection.execute(
+        "UPDATE users SET status = 'active', email_verified_at = CURRENT_TIMESTAMP(3), updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?",
+        [user.id],
+      );
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback().catch(() => {});
+      throw error;
+    } finally {
+      connection.release();
+    }
     await createSession(request, response, user.id);
     return response.json({ success: true, user: publicUser({ ...user, status: "active", email_verified_at: new Date() }) });
   } catch (error) {
@@ -284,18 +298,28 @@ router.post("/reset-password", codeLimiter, async (request, response, next) => {
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
-    await getDatabasePool().execute(
-      "UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?",
-      [passwordHash, token.user_id],
-    );
-    await getDatabasePool().execute(
-      "UPDATE auth_tokens SET consumed_at = CURRENT_TIMESTAMP(3) WHERE id = ?",
-      [token.id],
-    );
-    await getDatabasePool().execute(
-      "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP(3) WHERE user_id = ? AND revoked_at IS NULL",
-      [token.user_id],
-    );
+    const connection = await getDatabasePool().getConnection();
+    try {
+      await connection.beginTransaction();
+      if (!(await consumeAuthTokenOnce(connection, token.id))) {
+        await connection.rollback();
+        return response.status(400).json({ error: "This password reset link is invalid or expired", code: "INVALID_RESET_TOKEN" });
+      }
+      await connection.execute(
+        "UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP(3) WHERE id = ?",
+        [passwordHash, token.user_id],
+      );
+      await connection.execute(
+        "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP(3) WHERE user_id = ? AND revoked_at IS NULL",
+        [token.user_id],
+      );
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback().catch(() => {});
+      throw error;
+    } finally {
+      connection.release();
+    }
     return response.json({ success: true });
   } catch (error) {
     next(error);

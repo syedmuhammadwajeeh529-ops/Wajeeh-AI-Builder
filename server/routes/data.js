@@ -132,11 +132,23 @@ function encodeCursor(value) {
   return Buffer.from(JSON.stringify(value)).toString("base64url");
 }
 
-function decodeCursor(value) {
+export function decodeCursor(value) {
   if (!value) return null;
   try {
     const parsed = JSON.parse(Buffer.from(String(value), "base64url").toString("utf8"));
-    if (!parsed || typeof parsed.id !== "string" || !["created_at", "updated_at", "id"].includes(parsed.sort)) return null;
+    if (
+      !parsed ||
+      typeof parsed.id !== "string" ||
+      !parsed.id ||
+      parsed.id.length > 128 ||
+      typeof parsed.descending !== "boolean" ||
+      !["created_at", "updated_at", "id"].includes(parsed.sort)
+    ) return null;
+    if (parsed.sort === "id") {
+      if (typeof parsed.value !== "string" || !parsed.value || parsed.value.length > 128) return null;
+    } else if (typeof parsed.value !== "string" || !Number.isFinite(Date.parse(parsed.value))) {
+      return null;
+    }
     return parsed;
   } catch {
     return null;

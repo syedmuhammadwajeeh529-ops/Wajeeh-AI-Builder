@@ -4,7 +4,7 @@ import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { getDatabasePool } from "../db.js";
 import { sendAuthEmail } from "../auth/email.js";
-import { createSession, hashToken, requireSessionUser, revokeCurrentSession } from "../auth/session.js";
+import { appendSetCookie, createSession, hashToken, readCookie, requireSessionUser, revokeCurrentSession } from "../auth/session.js";
 
 const router = Router();
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -12,6 +12,7 @@ const PASSWORD_MIN_LENGTH = 8;
 const PASSWORD_MAX_LENGTH = 128;
 const VERIFICATION_TTL_MINUTES = 10;
 const RESET_TTL_MINUTES = 30;
+const OAUTH_STATE_COOKIE = "wajeeh_oauth_state";
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
 const codeLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: true, legacyHeaders: false });
 
@@ -313,6 +314,16 @@ function safeReturnPath(raw) {
   }
 }
 
+function setOAuthStateCookie(response, state) {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  appendSetCookie(response, `${OAUTH_STATE_COOKIE}=${encodeURIComponent(state)}; HttpOnly; Path=/api/auth/google/callback; SameSite=Lax; Max-Age=600${secure}`);
+}
+
+function clearOAuthStateCookie(response) {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  appendSetCookie(response, `${OAUTH_STATE_COOKIE}=; HttpOnly; Path=/api/auth/google/callback; SameSite=Lax; Max-Age=0${secure}`);
+}
+
 function googleConfig(request) {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
@@ -334,6 +345,7 @@ router.get("/google", async (request, response, next) => {
       "INSERT INTO auth_oauth_states (state_hash, return_to, expires_at) VALUES (?, ?, DATE_ADD(CURRENT_TIMESTAMP(3), INTERVAL 10 MINUTE))",
       [hashToken(state), returnTo],
     );
+    setOAuthStateCookie(response, state);
     const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
     url.search = new URLSearchParams({
       client_id: config.clientId,
@@ -358,7 +370,11 @@ router.get("/google/callback", async (request, response, next) => {
     const config = googleConfig(request);
     const state = String(request.query.state || "");
     const code = String(request.query.code || "");
-    if (!state || !code) return response.redirect(302, "/login?oauthError=google_sign_in_failed");
+    const browserState = readCookie(request, OAUTH_STATE_COOKIE);
+    if (!state || !code || !browserState || !safeEqual(state, browserState)) {
+      clearOAuthStateCookie(response);
+      return response.redirect(302, "/login?oauthError=invalid_oauth_state");
+    }
 
     const [stateRows] = await getDatabasePool().execute(
       `SELECT state_hash, return_to FROM auth_oauth_states
@@ -367,7 +383,11 @@ router.get("/google/callback", async (request, response, next) => {
       [hashToken(state)],
     );
     const savedState = stateRows[0];
-    if (!savedState) return response.redirect(302, "/login?oauthError=invalid_oauth_state");
+    if (!savedState) {
+      clearOAuthStateCookie(response);
+      return response.redirect(302, "/login?oauthError=invalid_oauth_state");
+    }
+    clearOAuthStateCookie(response);
     await getDatabasePool().execute(
       "UPDATE auth_oauth_states SET consumed_at = CURRENT_TIMESTAMP(3) WHERE state_hash = ?",
       [savedState.state_hash],

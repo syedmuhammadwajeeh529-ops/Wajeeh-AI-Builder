@@ -57,7 +57,7 @@ function dockerBaseArgs(containerName, image) {
     "--network", "bridge",
     "--memory=768m", "--memory-swap=768m", "--cpus=1", "--pids-limit=64",
     "--read-only",
-    "--tmpfs=/workspace:rw,exec,nosuid,nodev,size=128m,mode=1777",
+    "--tmpfs=/workspace:rw,exec,nosuid,nodev,size=384m,mode=1777",
     "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=128m",
     "--cap-drop=ALL", "--security-opt=no-new-privileges",
     "--user=1000:1000", "--ulimit=nofile=256:256",

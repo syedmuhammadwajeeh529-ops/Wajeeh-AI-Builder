@@ -3,6 +3,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { Cpu, FolderCode, LayoutDashboard, LogOut, Plus, Settings } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { cn } from "@/lib/utils";
+import { AUDIO_NOTIFICATION_EVENT, playAudioNotification, unlockAudioNotifications } from "@/lib/audioNotifications";
 
 const NAV = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -37,6 +38,28 @@ export default function AppShell({ children }) {
     if (user?.preferences?.theme === "light") root.classList.remove("dark");
     else root.classList.add("dark");
   }, [user?.preferences?.theme]);
+
+  useEffect(() => {
+    const unlock = () => {
+      void unlockAudioNotifications();
+      document.removeEventListener("pointerdown", unlock);
+      document.removeEventListener("keydown", unlock);
+    };
+    const handleNotification = (event) => {
+      if (user?.preferences?.audioNotifications === false) return;
+      playAudioNotification(event.detail?.type);
+    };
+
+    // Unlock Web Audio on the first real interaction, before async build events.
+    document.addEventListener("pointerdown", unlock);
+    document.addEventListener("keydown", unlock);
+    window.addEventListener(AUDIO_NOTIFICATION_EVENT, handleNotification);
+    return () => {
+      document.removeEventListener("pointerdown", unlock);
+      document.removeEventListener("keydown", unlock);
+      window.removeEventListener(AUDIO_NOTIFICATION_EVENT, handleNotification);
+    };
+  }, [user?.preferences?.audioNotifications]);
 
   return (
     <div className="min-h-screen bg-background">

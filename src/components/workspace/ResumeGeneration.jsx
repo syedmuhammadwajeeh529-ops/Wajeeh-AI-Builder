@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { generateProjectContent, persistGeneration, recordGenerationFailure } from "@/lib/generation";
+import { notifyAudioNotification } from "@/lib/audioNotifications";
 
 // A checkpoint is stored on the project and completed files are stored as
 // ProjectFile records. Resume is explicit so opening a workspace never spends
@@ -28,6 +29,7 @@ export default function ResumeGeneration({ project, onComplete }) {
         startedAt: checkpoint.startedAt,
         durationMs: Date.now() - checkpoint.startedAt, usageKey: checkpoint.usageKey, checkpoint: true,
       });
+      notifyAudioNotification("complete");
       toast.success("Generation completed");
       await onComplete();
     } catch (err) {

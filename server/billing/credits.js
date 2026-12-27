@@ -487,7 +487,7 @@ export async function claimGenerationFileBatch(userId, idempotencyKey, batchPath
     const plannedPaths = Array.isArray(metadata.planned_paths) ? metadata.planned_paths : [];
     const attempts = metadata.file_attempts && typeof metadata.file_attempts === "object" ? metadata.file_attempts : {};
     if (
-      metadata.operation !== "/plan" || metadata.finalized ||
+      metadata.operation !== "/plan" || metadata.finalized || metadata.plan_approved !== true ||
       !Number.isFinite(ageMs) ||
       ageMs < 0 ||
       ageMs > 30 * 60 * 1000 ||

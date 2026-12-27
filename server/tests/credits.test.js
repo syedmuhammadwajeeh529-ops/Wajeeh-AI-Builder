@@ -134,3 +134,21 @@ test("models without a configured price remain unavailable rather than free", ()
     { code: "AI_TOKEN_PRICING_UNAVAILABLE" },
   );
 });
+
+
+test("prices Gemini 4 frontier models using their standard catalog rates", () => {
+  const neon = calculateMessageUsageCost({
+    providerKey: "gemini",
+    model: "gemini-4-neon",
+    inputTokens: 1000,
+    outputTokens: 1000,
+  }, { MESSAGE_CREDIT_USD_VALUE: "0.01" });
+  const carbon = calculateMessageUsageCost({
+    providerKey: "gemini",
+    model: "gemini-4-carbon",
+    inputTokens: 1000,
+    outputTokens: 1000,
+  }, { MESSAGE_CREDIT_USD_VALUE: "0.01" });
+  assert.equal(neon.costUsd, 0.018);
+  assert.equal(carbon.costUsd, 0.024);
+});

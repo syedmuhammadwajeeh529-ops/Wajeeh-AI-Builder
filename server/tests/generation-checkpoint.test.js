@@ -21,3 +21,13 @@ test("duplicate saved paths do not count twice", () => {
   assert.equal(checkpointFiles(plan, saved).length, 1);
   assert.deepEqual(pendingCheckpointFiles(plan, saved), []);
 });
+
+
+test("checkpoint batch persistence updates existing paths and inserts only missing paths", async () => {
+  const { checkpointBatchOperations } = await import("../../src/lib/generation-checkpoint.js");
+  const batch = [{ path: "a.js", content: "updated" }, { path: "b.js", content: "new" }];
+  const saved = [{ id: "file-a", path: "a.js", kind: "file", content: "old" }];
+  const operations = checkpointBatchOperations(batch, saved);
+  assert.deepEqual(operations.updates, [{ id: "file-a", file: batch[0] }]);
+  assert.deepEqual(operations.creates, [batch[1]]);
+});

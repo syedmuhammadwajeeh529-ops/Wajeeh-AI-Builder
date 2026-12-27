@@ -72,7 +72,7 @@ router.post("/", express.raw({ type: "application/octet-stream", limit: MAX_UPLO
     let decodedName = rawName;
     try { decodedName = decodeURIComponent(rawName); } catch { /* retain literal filename */ }
     const filename = safeFilename(decodedName);
-    const mimeType = String(request.get("content-type") || "application/octet-stream").split(";")[0].trim().toLowerCase().slice(0, 127) || "application/octet-stream";
+    const mimeType = String(request.get("x-file-mime-type") || request.get("content-type") || "application/octet-stream").split(";")[0].trim().toLowerCase().slice(0, 127) || "application/octet-stream";
     const { text, truncated } = extractUploadText(request.body, filename, mimeType);
     const id = randomUUID();
     const pool = getDatabasePool();

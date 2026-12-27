@@ -173,6 +173,7 @@ function NewProjectPage() {
         onProgress: setProgress,
       });
 
+      setProgress({ phase: "saving", message: "Saving your completed project…", percent: 94, plan: approvedPlan });
       const finalProject = {
         ...project,
         name: form.name.trim() ? project.name : approvedPlan.project_name || project.name,

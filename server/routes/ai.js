@@ -251,6 +251,7 @@ router.post("/plan", async (request, response, next) => {
     const files = normaliseFiles(raw?.files);
     const plan = {
       project_name: String(raw?.project_name ?? data.name ?? "").slice(0, 120),
+      project_type: String(raw?.project_type ?? "Other").slice(0, 80),
       architecture: String(raw?.architecture ?? "").slice(0, 8000),
       assumptions: String(raw?.assumptions ?? "").slice(0, 4000),
       incompatibilities: String(raw?.incompatibilities ?? "").slice(0, 2000),

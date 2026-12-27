@@ -54,7 +54,7 @@ app.use("/api/auth", authRouter);
 app.use("/api/data", requireSessionUser, dataRouter);
 app.use("/api/usage", requireSessionUser, usageRouter);
 app.use("/api/provider-credentials", requireSessionUser, providerCredentialsRouter);
-app.use("/api/diagnostics", requireSessionUser, diagnosticsRouter);
+app.use("/api/diagnostics", requireSessionUser, aiLimiter, diagnosticsRouter);
 app.use("/api/exports", requireSessionUser, exportsRouter);
 app.use("/api/versions", requireSessionUser, versionsRouter);
 app.use("/api/entity-definitions", requireSessionUser, entityDefinitionsRouter);

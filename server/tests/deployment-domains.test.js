@@ -12,6 +12,7 @@ test("custom domain normalization accepts DNS names and rejects unsafe or invali
 
 test("Netlify TXT challenge host stays within the requested domain hierarchy", () => {
   assert.equal(normalizeChallengeHost("example.com", "www.example.com"), "netlify-challenge.example.com");
+  assert.equal(normalizeChallengeHost("netlify-challenge.example.com", "example.com"), "netlify-challenge.example.com");
   assert.throws(() => normalizeChallengeHost("attacker.test", "www.example.com"), { code: "INVALID_CHALLENGE_HOST" });
 });
 

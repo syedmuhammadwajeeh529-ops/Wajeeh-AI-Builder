@@ -28,8 +28,8 @@ function associatedData(ownerId, projectId, name, version = KEY_VERSION) {
 }
 
 export function encryptDeploymentSecret(value, ownerId, projectId, name, env = process.env) {
-  const cipher = createCipheriv("aes-256-gcm", readKey(env), randomBytes(12));
-  const nonce = cipher.getIV();
+  const nonce = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", readKey(env), nonce);
   cipher.setAAD(associatedData(ownerId, projectId, name));
   const ciphertext = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
   return { nonce, ciphertext, authTag: cipher.getAuthTag(), keyVersion: KEY_VERSION };

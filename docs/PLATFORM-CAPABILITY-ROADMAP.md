@@ -82,7 +82,8 @@ These are product requirements, not cosmetic extras:
 
 ### P2: Production app lifecycle
 - Add private asset storage and secure file uploads.
-- Add deployment profiles, build artifacts, deploy logs, environment secrets, custom domains, and rollback.
+- [x] Add owner-scoped deployment profiles and draft deployment records, backed by MySQL migrations and authenticated APIs.
+- [ ] Add immutable build artifacts, provider execution adapters, deployment logs, encrypted environment secrets, custom domains, and rollback.
 - Complete TOTP MFA and account/device security controls.
 - Add Stripe checkout, signed webhooks, subscription changes, invoices, and entitlement synchronization.
 

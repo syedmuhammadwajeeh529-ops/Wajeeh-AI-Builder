@@ -86,7 +86,8 @@ These are product requirements, not cosmetic extras:
 - [x] Add owner/project-scoped deployment environment secrets with AES-256-GCM encryption, authenticated encryption context, metadata-only listing, and masked write responses.
 - [x] Add immutable, SHA-256-checksummed ZIP artifacts linked to immutable project-version snapshots, with owner-scoped metadata/download APIs and secret-file exclusions.
 - [x] Add a Netlify ZIP deployment adapter, encrypted-token resolution, owner-scoped execution/status/log APIs, and provider-safe error handling.
-- [ ] Add custom domains, DNS verification, and rollback.
+- [x] Add owner-scoped Netlify custom domains, TXT ownership challenges, DNS target verification, provider assignment, SSL provisioning checks, and domain removal.
+- [ ] Add safe deployment rollback and verification.
 - Complete TOTP MFA and account/device security controls.
 - Add Stripe checkout, signed webhooks, subscription changes, invoices, and entitlement synchronization.
 

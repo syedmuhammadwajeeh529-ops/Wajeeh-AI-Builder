@@ -11,6 +11,7 @@ test("deployment profiles validate provider identity and keep config as structur
 test("deployment profiles reject invalid provider keys and unknown fields", () => {
   assert.equal(profileSchema.safeParse({ providerKey: "../bad", name: "Prod", config: {} }).success, false);
   assert.equal(profileSchema.safeParse({ providerKey: "vercel", name: "Prod", token: "secret" }).success, false);
+  assert.equal(profileSchema.safeParse({ providerKey: "vercel", name: "Prod", config: { apiKey: "do-not-store" } }).success, false);
 });
 
 test("deployment creation accepts optional owned profile and version identifiers only", () => {

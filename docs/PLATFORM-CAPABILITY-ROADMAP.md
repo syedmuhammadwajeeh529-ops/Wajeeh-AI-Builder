@@ -84,7 +84,8 @@ These are product requirements, not cosmetic extras:
 - Add private asset storage and secure file uploads.
 - [x] Add owner-scoped deployment profiles and draft deployment records, backed by MySQL migrations and authenticated APIs.
 - [x] Add owner/project-scoped deployment environment secrets with AES-256-GCM encryption, authenticated encryption context, metadata-only listing, and masked write responses.
-- [ ] Add immutable build artifacts, provider execution adapters, deployment logs, custom domains, and rollback.
+- [x] Add immutable, SHA-256-checksummed ZIP artifacts linked to immutable project-version snapshots, with owner-scoped metadata/download APIs and secret-file exclusions.
+- [ ] Add provider execution adapters, deployment logs, custom domains, and rollback.
 - Complete TOTP MFA and account/device security controls.
 - Add Stripe checkout, signed webhooks, subscription changes, invoices, and entitlement synchronization.
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Activity, AlertCircle, AlertTriangle, Check, FileCode2, Info, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
-import { applyProjectRepair, proposeProjectRepairs, runProjectBuildTests, runProjectDiagnostics } from "@/api/diagnostics";
+import { Activity, AlertCircle, AlertTriangle, Check, FileCode2, Info, Loader2, Play, RefreshCw, Sparkles, Square, X } from "lucide-react";
+import { applyProjectRepair, getProjectRuntimeLogs, proposeProjectRepairs, runProjectBuildTests, runProjectDiagnostics, startProjectRuntime, stopProjectRuntime } from "@/api/diagnostics";
 import { versionRequest } from "@/api/versions";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
@@ -21,6 +21,9 @@ export default function DiagnosticsDialog({ project, open, onOpenChange, onOpenF
   const [runnerBusy, setRunnerBusy] = useState(false);
   const [runnerResult, setRunnerResult] = useState(null);
   const [runnerError, setRunnerError] = useState("");
+  const [runtimeBusy, setRuntimeBusy] = useState(false);
+  const [runtimeResult, setRuntimeResult] = useState(null);
+  const [runtimeError, setRuntimeError] = useState("");
 
   useEffect(() => {
     if (!open) {
@@ -29,6 +32,7 @@ export default function DiagnosticsDialog({ project, open, onOpenChange, onOpenF
       setRepairProposal(null);
       setRunnerResult(null);
       setRunnerError("");
+      setRuntimeError("");
       return;
     }
     setResult(null);
@@ -37,6 +41,8 @@ export default function DiagnosticsDialog({ project, open, onOpenChange, onOpenF
     setRepairProposal(null);
     setRunnerResult(null);
     setRunnerError("");
+    setRuntimeResult(null);
+    setRuntimeError("");
   }, [open, project?.id]);
 
   const run = async () => {
@@ -73,6 +79,51 @@ export default function DiagnosticsDialog({ project, open, onOpenChange, onOpenF
       }
     } finally {
       setRunnerBusy(false);
+    }
+  };
+
+  const startRuntime = async () => {
+    if (!project?.id || runtimeBusy) return;
+    setRuntimeBusy(true);
+    setRuntimeError("");
+    try {
+      const started = await startProjectRuntime(project.id);
+      const logs = await getProjectRuntimeLogs(project.id).catch(() => null);
+      setRuntimeResult(logs || started);
+      toast.success("Project runtime started in an isolated container.");
+    } catch (err) {
+      setRuntimeError(err?.message || "Could not start the project runtime.");
+      if (err?.logs) setRuntimeResult({ status: "failed", logs: err.logs, errorGroups: [] });
+    } finally {
+      setRuntimeBusy(false);
+    }
+  };
+
+  const refreshRuntime = async () => {
+    if (!project?.id || runtimeBusy) return;
+    setRuntimeBusy(true);
+    setRuntimeError("");
+    try {
+      setRuntimeResult(await getProjectRuntimeLogs(project.id));
+    } catch (err) {
+      setRuntimeError(err?.message || "Could not retrieve runtime logs.");
+    } finally {
+      setRuntimeBusy(false);
+    }
+  };
+
+  const stopRuntime = async () => {
+    if (!project?.id || runtimeBusy) return;
+    setRuntimeBusy(true);
+    setRuntimeError("");
+    try {
+      await stopProjectRuntime(project.id);
+      setRuntimeResult((current) => current ? { ...current, status: "stopped" } : { status: "stopped", logs: "", errorGroups: [] });
+      toast.success("Project runtime stopped.");
+    } catch (err) {
+      setRuntimeError(err?.message || "Could not stop the project runtime.");
+    } finally {
+      setRuntimeBusy(false);
     }
   };
 
@@ -155,6 +206,49 @@ export default function DiagnosticsDialog({ project, open, onOpenChange, onOpenF
               <details open className="rounded border border-border">
                 <summary className="cursor-pointer px-2 py-1.5 text-[10px] font-medium">Execution logs</summary>
                 <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words border-t border-border bg-secondary/40 p-2 font-mono text-[9px] leading-4">{runnerResult.logs || "No output was returned."}</pre>
+              </details>
+            </div>
+          )}
+        </section>
+
+        <section className="space-y-2 rounded border border-border p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[12px] font-medium">Run application and inspect runtime logs</p>
+              <p className="mt-0.5 text-[10.5px] text-muted-foreground">Starts scripts.start (or scripts.dev) in a separate resource-limited Docker container. Runtime networking is disabled after dependency installation.</p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <button type="button" disabled={runtimeBusy || runnerBusy || busy || repairBusy || runtimeResult?.status === "running"} onClick={startRuntime}
+                className="inline-flex h-8 items-center gap-1 rounded bg-primary px-2.5 text-[10.5px] font-medium text-primary-foreground disabled:opacity-50">
+                {runtimeBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3" />} Start
+              </button>
+              <button type="button" disabled={runtimeBusy || !runtimeResult || runtimeResult.status === "stopped"} onClick={refreshRuntime}
+                className="inline-flex h-8 items-center gap-1 rounded border border-border px-2.5 text-[10.5px] text-foreground disabled:opacity-50">
+                <RefreshCw className="h-3 w-3" /> Refresh logs
+              </button>
+              <button type="button" disabled={runtimeBusy || !runtimeResult || runtimeResult.status === "stopped"} onClick={stopRuntime}
+                className="inline-flex h-8 items-center gap-1 rounded border border-border px-2.5 text-[10.5px] text-destructive disabled:opacity-50">
+                <Square className="h-3 w-3" /> Stop
+              </button>
+            </div>
+          </div>
+          <p className="text-[9.5px] leading-4 text-muted-foreground">Node.js/npm only. Requires package.json, a lockfile, and scripts.start or scripts.dev. The runtime has no published host port and cannot access the network. It is for process diagnostics, not public hosting or preview.</p>
+          {runtimeError && <p role="alert" className="text-[11px] text-destructive">{runtimeError}</p>}
+          {runtimeResult && (
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 text-[10px]">
+                <span className={runtimeResult.status === "running" || runtimeResult.status === "starting" ? "rounded border border-emerald-500/30 px-2 py-1 text-emerald-600" : "rounded border border-border px-2 py-1 text-muted-foreground"}>Runtime: {runtimeResult.status}</span>
+                {runtimeResult.script && <span className="text-muted-foreground">npm run {runtimeResult.script}</span>}
+              </div>
+              {(runtimeResult.errorGroups || []).length > 0 && (
+                <div className="space-y-1">
+                  <p className="text-[10px] font-semibold">Grouped runtime errors</p>
+                  {runtimeResult.errorGroups.map((group, index) => <p key={index} className="rounded bg-destructive/5 px-2 py-1 text-[10px] text-destructive">{group.count > 1 ? `${group.count}× ` : ""}{group.message}</p>)}
+                </div>
+              )}
+              <details open className="rounded border border-border">
+                <summary className="cursor-pointer px-2 py-1.5 text-[10px] font-medium">Application logs</summary>
+                <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words border-t border-border bg-secondary/40 p-2 font-mono text-[9px] leading-4">{runtimeResult.logs || "No runtime output yet. Refresh logs in a moment."}</pre>
               </details>
             </div>
           )}

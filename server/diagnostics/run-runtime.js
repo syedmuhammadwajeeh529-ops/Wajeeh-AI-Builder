@@ -117,6 +117,7 @@ export async function startProjectRuntime(projectId, ownerId, projectFiles) {
   if (runtimes.size >= MAX_ACTIVE_RUNTIMES) throw fail(429, "PROJECT_RUNTIME_BUSY", "Two project runtimes are already active. Stop one before starting another.");
 
   const containerName = runtimeName(ownerId, projectId);
+  await stopContainer(containerName);
   const workspace = await writeWorkspace(validated.files);
   const runtimeId = randomUUID();
   let created = false;
@@ -140,7 +141,7 @@ export async function startProjectRuntime(projectId, ownerId, projectFiles) {
     if (install.code !== 0) throw Object.assign(fail(422, "PROJECT_RUNTIME_INSTALL_FAILED", "Dependency installation failed inside the isolated runtime."), { logs: install.output });
     const disconnected = await docker(["network", "disconnect", "bridge", containerName], { timeoutMs: 15000 });
     if (disconnected.code !== 0) throw fail(503, "PROJECT_RUNTIME_NETWORK_ISOLATION_FAILED", "Could not disable network access; the application was not started.");
-    const started = await docker(["exec", "-d", "--user", "1000:1000", containerName, "npm", "run", validated.script], { timeoutMs: 15000 });
+    const started = await docker(["exec", "-d", "--user", "1000:1000", containerName, "sh", "-lc", `npm run ${validated.script} > /tmp/runtime.log 2>&1; echo $? > /tmp/runtime.exit`], { timeoutMs: 15000 });
     if (started.code !== 0) throw Object.assign(fail(422, "PROJECT_RUNTIME_PROCESS_FAILED", "The application process could not be started."), { logs: started.output });
     const runtime = { runtimeId, containerName, workspace, projectId, ownerId, script: validated.script, startedAt: new Date().toISOString(), filesChecked: validated.files.length, sourceBytes: validated.totalBytes };
     runtimes.set(key, runtime);
@@ -154,16 +155,18 @@ export async function startProjectRuntime(projectId, ownerId, projectFiles) {
 
 export async function getProjectRuntimeLogs(projectId, ownerId) {
   const runtime = runtimes.get(`${ownerId}:${projectId}`);
-  if (!runtime) throw fail(404, "PROJECT_RUNTIME_NOT_FOUND", "No active runtime was found for this project.");
-  const result = await docker(["logs", "--tail", "500", runtime.containerName], { timeoutMs: 15000 });
-  const inspect = await docker(["inspect", "--format", "{{.State.Status}}", runtime.containerName], { timeoutMs: 10000 });
-  const status = inspect.code === 0 ? inspect.output.trim() : "stopped";
+  const containerName = runtime?.containerName || runtimeName(ownerId, projectId);
+  const inspect = await docker(["inspect", "--format", "{{.State.Status}}", containerName], { timeoutMs: 10000 });
+  if (inspect.code !== 0) throw fail(404, "PROJECT_RUNTIME_NOT_FOUND", "No active runtime was found for this project.");
+  const result = await docker(["exec", containerName, "sh", "-lc", "cat /tmp/runtime.log 2>/dev/null || true"], { timeoutMs: 15000 });
+  const processState = await docker(["exec", containerName, "sh", "-lc", "if [ -f /tmp/runtime.exit ]; then echo exited; else echo running; fi"], { timeoutMs: 10000 });
+  const status = processState.code === 0 ? processState.output.trim() : "unknown";
   const logs = result.output.slice(-MAX_LOG_BYTES);
   return {
-    runtimeId: runtime.runtimeId,
+    runtimeId: runtime?.runtimeId || null,
     status,
-    script: runtime.script,
-    startedAt: runtime.startedAt,
+    script: runtime?.script || null,
+    startedAt: runtime?.startedAt || null,
     logs,
     errorGroups: groupBuildErrors(logs),
   };

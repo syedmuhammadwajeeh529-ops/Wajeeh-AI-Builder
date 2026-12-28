@@ -21,11 +21,11 @@ export function normalizeDomain(value) {
 }
 
 export function normalizeChallengeHost(value, domain) {
-  const host = normalizeDomain(value);
+  const supplied = String(value || "").trim().toLowerCase();
+  const base = supplied.startsWith("netlify-challenge.") ? supplied.slice("netlify-challenge.".length) : supplied;
+  const host = normalizeDomain(base);
   const allowed = new Set([domain, domain.split(".").slice(-2).join(".")]);
-  if (!allowed.has(host) || host === domain && domain.split(".").length === 2) {
-    throw domainError(400, "The TXT challenge host must be the domain apex or its parent domain.", "INVALID_CHALLENGE_HOST");
-  }
+  if (!allowed.has(host)) throw domainError(400, "The TXT challenge host must be the domain apex or its parent domain.", "INVALID_CHALLENGE_HOST");
   return `netlify-challenge.${host}`;
 }
 
@@ -124,7 +124,9 @@ export async function verifyDeploymentDomain(deploymentId, ownerId, domainId) {
     await netlifyRequest(`/sites/${encodeURIComponent(config.siteId)}`, token, {
       method: "PATCH",
       headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ custom_domain: domain.domain, txt_record_value: domain.challenge_value }),
+      body: JSON.stringify(site.custom_domain
+        ? { domain_aliases: [...new Set([...(Array.isArray(site.domain_aliases) ? site.domain_aliases : []), domain.domain])], txt_record_value: domain.challenge_value }
+        : { custom_domain: domain.domain, txt_record_value: domain.challenge_value }),
     });
     await db.execute("UPDATE deployment_domains SET txt_verified_at = CURRENT_TIMESTAMP(3) WHERE id = ? AND owner_id = ?", [domainId, ownerId]);
   }
@@ -157,9 +159,11 @@ export async function removeDeploymentDomain(deploymentId, ownerId, domainId) {
   if (!rows.length) throw domainError(404, "Custom domain not found.", "DOMAIN_NOT_FOUND");
   const site = await netlifyRequest(`/sites/${encodeURIComponent(config.siteId)}`, token, { method: "GET", headers: { accept: "application/json" } });
   if (String(site.custom_domain || "").toLowerCase() === rows[0].domain) {
+    const aliases = Array.isArray(site.domain_aliases) ? site.domain_aliases : [];
+    const [nextPrimary, ...remainingAliases] = aliases;
     await netlifyRequest(`/sites/${encodeURIComponent(config.siteId)}`, token, {
       method: "PATCH", headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ custom_domain: null }),
+      body: JSON.stringify({ custom_domain: nextPrimary || null, domain_aliases: remainingAliases }),
     });
   } else {
     const aliases = Array.isArray(site.domain_aliases) ? site.domain_aliases : [];

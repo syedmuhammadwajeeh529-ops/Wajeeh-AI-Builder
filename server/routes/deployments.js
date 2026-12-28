@@ -8,7 +8,10 @@ const providerKey = z.string().trim().min(2).max(60).regex(/^[a-z0-9][a-z0-9_-]*
 const profileSchema = z.object({
   providerKey,
   name: z.string().trim().min(1).max(120),
-  config: z.record(z.string(), z.unknown()).default({}),
+  config: z.record(z.string(), z.unknown()).default({}).refine(
+    (config) => Object.keys(config).every((key) => !/(secret|token|password|api.?key|credential|private.?key)/i.test(key)),
+    "Credentials must be stored in the encrypted secrets manager, not deployment profile config",
+  ),
 }).strict();
 const deploymentSchema = z.object({
   profileId: z.string().min(1).max(128).optional(),

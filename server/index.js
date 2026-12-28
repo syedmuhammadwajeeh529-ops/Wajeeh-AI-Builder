@@ -19,6 +19,7 @@ import sdkRouter from "./routes/sdk.js";
 import providerCredentialsRouter from "./routes/provider-credentials.js";
 import diagnosticsRouter from "./routes/diagnostics.js";
 import deploymentsRouter from "./routes/deployments.js";
+import deploymentSecretsRouter from "./routes/deployment-secrets.js";
 
 const app = express();
 const port = Number.parseInt(process.env.API_PORT || process.env.PORT || "3001", 10);
@@ -57,6 +58,7 @@ app.use("/api/usage", requireSessionUser, usageRouter);
 app.use("/api/provider-credentials", requireSessionUser, providerCredentialsRouter);
 app.use("/api/diagnostics", requireSessionUser, aiLimiter, diagnosticsRouter);
 app.use("/api/deployments", requireSessionUser, deploymentsRouter);
+app.use("/api/deployment-secrets", requireSessionUser, deploymentSecretsRouter);
 app.use("/api/exports", requireSessionUser, exportsRouter);
 app.use("/api/versions", requireSessionUser, versionsRouter);
 app.use("/api/entity-definitions", requireSessionUser, entityDefinitionsRouter);

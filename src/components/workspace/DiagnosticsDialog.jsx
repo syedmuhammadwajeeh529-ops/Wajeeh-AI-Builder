@@ -45,6 +45,16 @@ export default function DiagnosticsDialog({ project, open, onOpenChange, onOpenF
     setRuntimeError("");
   }, [open, project?.id]);
 
+  useEffect(() => {
+    if (!open || !project?.id || !["running", "starting"].includes(runtimeResult?.status)) return undefined;
+    const timer = setInterval(() => {
+      getProjectRuntimeLogs(project.id)
+        .then((next) => setRuntimeResult(next))
+        .catch((err) => setRuntimeError(err?.message || "Could not refresh runtime logs."));
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [open, project?.id, runtimeResult?.status]);
+
   const run = async () => {
     if (!project?.id || busy) return;
     setBusy(true);

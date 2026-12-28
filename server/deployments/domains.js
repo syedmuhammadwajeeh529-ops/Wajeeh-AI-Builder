@@ -11,6 +11,7 @@ function domainError(status, message, code) {
 
 export function normalizeDomain(value) {
   const input = String(value || "").trim().replace(/\.$/, "");
+  if (/[\/:?#@\s]/.test(input)) throw domainError(400, "Enter a valid fully qualified domain name.", "INVALID_DOMAIN");
   const domain = domainToASCII(input).toLowerCase();
   if (!domain || domain.length > 253 || domain.includes("://") || domain.includes("/") ||
       !domain.split(".").every((label) => label.length >= 1 && label.length <= 63 && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(label)) ||

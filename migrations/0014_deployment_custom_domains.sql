@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS deployment_domains (
+  id VARCHAR(128) NOT NULL PRIMARY KEY,
+  deployment_id VARCHAR(128) NOT NULL,
+  owner_id VARCHAR(128) NOT NULL,
+  project_id VARCHAR(128) NOT NULL,
+  domain VARCHAR(253) NOT NULL,
+  record_type ENUM('apex','subdomain') NOT NULL,
+  challenge_host VARCHAR(253) NOT NULL,
+  challenge_value VARCHAR(128) NOT NULL,
+  status ENUM('pending_verification','pending_dns','pending_ssl','active','failed') NOT NULL DEFAULT 'pending_verification',
+  dns_instructions JSON NOT NULL,
+  txt_verified_at DATETIME(3) NULL,
+  dns_verified_at DATETIME(3) NULL,
+  ssl_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uq_deployment_domain_global (domain),
+  KEY idx_deployment_domains_owner_project (owner_id, project_id, created_at),
+  KEY idx_deployment_domains_deployment_owner (deployment_id, owner_id),
+  CONSTRAINT fk_deployment_domains_owner FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

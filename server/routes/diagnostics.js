@@ -6,6 +6,7 @@ import { consumeMessageCredit, finalizeMessageUsage } from "../billing/credits.j
 import { completion } from "./ai.js";
 import { analyzeProject } from "../diagnostics/analyze-project.js";
 import { runProjectBuildTests } from "../diagnostics/run-project.js";
+import { startProjectRuntime, getProjectRuntimeLogs, stopProjectRuntime } from "../diagnostics/run-runtime.js";
 
 const router = Router();
 const MAX_REPAIR_FILES = 6;
@@ -145,6 +146,76 @@ router.post("/:projectId/execute", async (request, response, next) => {
       });
     }
     return next(error);
+  }
+});
+
+async function loadOwnedProjectFiles(projectId, ownerId) {
+  const pool = getDatabasePool();
+  const [projects] = await pool.execute(
+    "SELECT id FROM app_records WHERE entity = 'Project' AND id = ? AND owner_id = ? LIMIT 1",
+    [projectId, ownerId],
+  );
+  if (!projects.length) throw fail(404, "Project not found", "PROJECT_NOT_FOUND");
+  const [fileRows] = await pool.execute(
+    "SELECT data FROM app_records WHERE entity = 'ProjectFile' AND project_id = ? AND owner_id = ? ORDER BY id LIMIT 501",
+    [projectId, ownerId],
+  );
+  if (fileRows.length > 500) throw fail(413, "This project has too many files for a runtime.", "PROJECT_RUNTIME_FILE_LIMIT");
+  return fileRows.map((row) => parse(row.data));
+}
+
+function runtimeErrorResponse(error, response, next) {
+  if (Number.isInteger(error.status)) {
+    return response.status(error.status).json({
+      error: error.message,
+      code: error.code || "PROJECT_RUNTIME_FAILED",
+      ...(error.logs !== undefined ? { logs: error.logs } : {}),
+    });
+  }
+  return next(error);
+}
+
+router.post("/:projectId/runtime/start", async (request, response, next) => {
+  const projectId = String(request.params.projectId || "");
+  const ownerId = String(request.user.id);
+  if (!projectId || projectId.length > 128) return response.status(400).json({ error: "Invalid project ID", code: "INVALID_PROJECT_ID" });
+  try {
+    const files = await loadOwnedProjectFiles(projectId, ownerId);
+    return response.json(await startProjectRuntime(projectId, ownerId, files));
+  } catch (error) {
+    return runtimeErrorResponse(error, response, next);
+  }
+});
+
+router.get("/:projectId/runtime/logs", async (request, response, next) => {
+  const projectId = String(request.params.projectId || "");
+  const ownerId = String(request.user.id);
+  if (!projectId || projectId.length > 128) return response.status(400).json({ error: "Invalid project ID", code: "INVALID_PROJECT_ID" });
+  try {
+    const [projects] = await getDatabasePool().execute(
+      "SELECT id FROM app_records WHERE entity = 'Project' AND id = ? AND owner_id = ? LIMIT 1",
+      [projectId, ownerId],
+    );
+    if (!projects.length) return response.status(404).json({ error: "Project not found", code: "PROJECT_NOT_FOUND" });
+    return response.json(await getProjectRuntimeLogs(projectId, ownerId));
+  } catch (error) {
+    return runtimeErrorResponse(error, response, next);
+  }
+});
+
+router.post("/:projectId/runtime/stop", async (request, response, next) => {
+  const projectId = String(request.params.projectId || "");
+  const ownerId = String(request.user.id);
+  if (!projectId || projectId.length > 128) return response.status(400).json({ error: "Invalid project ID", code: "INVALID_PROJECT_ID" });
+  try {
+    const [projects] = await getDatabasePool().execute(
+      "SELECT id FROM app_records WHERE entity = 'Project' AND id = ? AND owner_id = ? LIMIT 1",
+      [projectId, ownerId],
+    );
+    if (!projects.length) return response.status(404).json({ error: "Project not found", code: "PROJECT_NOT_FOUND" });
+    return response.json(await stopProjectRuntime(projectId, ownerId));
+  } catch (error) {
+    return runtimeErrorResponse(error, response, next);
   }
 });
 

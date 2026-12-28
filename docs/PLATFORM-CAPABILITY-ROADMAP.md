@@ -17,7 +17,7 @@ Confirmed from the current `main` source and migrations:
 - Distinct audio notifications for generation completion and AI attention requests, with a saved on/off preference and browser-gesture audio unlocking.
 - A server-side AI engine with OpenAI-compatible adapters for Google Gemini, OpenRouter, and OpenAI; encrypted per-user credentials, a model capability/pricing catalog, model-specific request parameters, and pricing-aware automatic failover.
 - Basic project dashboard and generation history.
-- An owner-scoped static diagnostics center with JSON/JavaScript/plain-TypeScript syntax checks, local-import resolution, manifest/setup checks, unsafe-path detection, and editor navigation; it also produces metered AI repair proposals with user approval, a version snapshot, and stale-file conflict protection. A separate Docker runner supports bounded Node.js/npm build and test checks without executing generated code inside the API process.
+- An owner-scoped static diagnostics center with JSON/JavaScript/plain-TypeScript syntax checks, local-import resolution, manifest/setup checks, unsafe-path detection, and editor navigation; it also produces metered AI repair proposals with user approval, a version snapshot, and stale-file conflict protection. A separate Docker runner supports bounded Node.js/npm build and test checks, plus isolated long-running Node.js application processes with owner-scoped start/stop/log APIs and grouped runtime errors. Generated processes run without network access or published host ports and never execute inside the API process.
 - A database foundation for plans, subscriptions, monthly message/integration credit periods, a credit ledger, and daily message limits (`migrations/0005_credit_system.sql`).
 
 ## Base44-style capabilities worth building
@@ -78,7 +78,7 @@ These are product requirements, not cosmetic extras:
 - [x] Add a safe static diagnostics center for JSON, JavaScript/plain-TypeScript syntax, relative imports, project manifests, file paths, and setup warnings, with owner-scoped API access and workspace editor navigation.
 - [x] Add metered AI repair proposals limited to existing non-sensitive files, user review, snapshot-backed apply, and stale-file conflict detection.
 - [x] Implement and verify isolated Node.js/npm build/test execution, execution logs, and grouped build/test errors.
-- [ ] Add long-running generated-app runtime logs and error grouping.
+- [x] Add long-running generated-app runtime logs and error grouping using an isolated Docker process, owner-scoped controls, bounded logs, and normalized error groups.
 
 ### P2: Production app lifecycle
 - Add private asset storage and secure file uploads.

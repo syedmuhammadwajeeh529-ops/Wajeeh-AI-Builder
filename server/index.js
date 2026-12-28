@@ -20,6 +20,7 @@ import providerCredentialsRouter from "./routes/provider-credentials.js";
 import diagnosticsRouter from "./routes/diagnostics.js";
 import deploymentsRouter from "./routes/deployments.js";
 import deploymentSecretsRouter from "./routes/deployment-secrets.js";
+import deploymentArtifactsRouter from "./routes/deployment-artifacts.js";
 
 const app = express();
 const port = Number.parseInt(process.env.API_PORT || process.env.PORT || "3001", 10);
@@ -59,6 +60,7 @@ app.use("/api/provider-credentials", requireSessionUser, providerCredentialsRout
 app.use("/api/diagnostics", requireSessionUser, aiLimiter, diagnosticsRouter);
 app.use("/api/deployments", requireSessionUser, deploymentsRouter);
 app.use("/api/deployment-secrets", requireSessionUser, deploymentSecretsRouter);
+app.use("/api/deployment-artifacts", requireSessionUser, deploymentArtifactsRouter);
 app.use("/api/exports", requireSessionUser, exportsRouter);
 app.use("/api/versions", requireSessionUser, versionsRouter);
 app.use("/api/entity-definitions", requireSessionUser, entityDefinitionsRouter);

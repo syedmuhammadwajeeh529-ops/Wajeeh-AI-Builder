@@ -32,3 +32,32 @@ export function applyProjectRepair(projectId, proposalId, backupVersionId) {
 export function runProjectBuildTests(projectId) {
   return diagnosticsRequest(projectId, "execute");
 }
+
+async function runtimeRequest(projectId, action, method = "POST") {
+  const response = await fetch(`/api/diagnostics/${encodeURIComponent(projectId)}/runtime/${action}`, {
+    method,
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(result.error || "Project runtime request failed");
+    error.status = response.status;
+    error.code = result.code;
+    error.logs = result.logs;
+    throw error;
+  }
+  return result;
+}
+
+export function startProjectRuntime(projectId) {
+  return runtimeRequest(projectId, "start");
+}
+
+export function getProjectRuntimeLogs(projectId) {
+  return runtimeRequest(projectId, "logs", "GET");
+}
+
+export function stopProjectRuntime(projectId) {
+  return runtimeRequest(projectId, "stop");
+}

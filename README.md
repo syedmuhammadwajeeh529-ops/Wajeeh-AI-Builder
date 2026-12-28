@@ -107,3 +107,8 @@ The workspace diagnostics panel also supports starting and stopping a long-runni
 The runner excludes environment files, common credential files, and source files containing recognized credential formats. It installs dependencies with lifecycle scripts disabled, then runs the project's build and test scripts in separate containers with network access disabled. Containers use a non-root user, a read-only root filesystem, dropped Linux capabilities, no-new-privileges, and CPU, memory, process, file-size, and time limits. The runner never falls back to executing project code in the API process.
 
 `PROJECT_RUNNER_IMAGE` optionally selects the Node.js runner image. It defaults to `node:22-alpine`; production deployments should pin this setting to a reviewed image digest and keep the image patched. The build/test runner is separate from the long-running runtime controls described above; neither feature provides public hosting or preview.
+
+
+### Deployment foundation
+
+The authenticated `/api/deployments` API currently supports owner-scoped deployment profile creation/listing/deletion and draft deployment record creation/listing/lookup. Profile configuration is non-secret metadata only; credentials are deliberately excluded and will use the encrypted environment-secret layer in a later production-lifecycle change. Draft records do not build, publish, or claim to host an application.

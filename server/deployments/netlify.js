@@ -4,7 +4,7 @@ function providerError(code, message, status = 502) {
   return Object.assign(new Error(message), { status, code });
 }
 
-async function netlifyRequest(path, token, options = {}) {
+export async function netlifyRequest(path, token, options = {}) {
   let response;
   try {
     response = await fetch(`${NETLIFY_API}${path}`, {
@@ -22,6 +22,7 @@ async function netlifyRequest(path, token, options = {}) {
     if (response.status === 404) throw providerError("NETLIFY_SITE_NOT_FOUND", "The configured Netlify site could not be found.", 400);
     throw providerError("NETLIFY_REQUEST_FAILED", `Netlify rejected the deployment request (HTTP ${response.status}).`);
   }
+  if (response.status === 204) return {};
   try { return await response.json(); }
   catch { throw providerError("NETLIFY_INVALID_RESPONSE", "Netlify returned an invalid deployment response."); }
 }

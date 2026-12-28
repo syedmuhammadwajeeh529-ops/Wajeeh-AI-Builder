@@ -24,7 +24,7 @@ export function normalizeChallengeHost(value, domain) {
   const supplied = String(value || "").trim().toLowerCase();
   const base = supplied.startsWith("netlify-challenge.") ? supplied.slice("netlify-challenge.".length) : supplied;
   const host = normalizeDomain(base);
-  const allowed = new Set([domain, domain.split(".").slice(-2).join(".")]);
+  const allowed = new Set([domain, domain.split(".").slice(1).join(".")]);
   if (!allowed.has(host)) throw domainError(400, "The TXT challenge host must be the domain apex or its parent domain.", "INVALID_CHALLENGE_HOST");
   return `netlify-challenge.${host}`;
 }
@@ -84,7 +84,8 @@ export async function createDeploymentDomain(deploymentId, ownerId, input) {
   const recordType = input.recordType === "apex" || input.recordType === "subdomain"
     ? input.recordType
     : (domain.split(".").length === 2 ? "apex" : "subdomain");
-  const challengeHost = normalizeChallengeHost(input.challengeHost || domain.split(".").slice(-2).join("."), domain);
+  const defaultChallengeBase = recordType === "apex" ? domain : domain.split(".").slice(1).join(".");
+  const challengeHost = normalizeChallengeHost(input.challengeHost || defaultChallengeBase, domain);
   const challengeValue = randomBytes(24).toString("base64url");
   const site = await netlifyRequest(`/sites/${encodeURIComponent(config.siteId)}`, token, { method: "GET", headers: { accept: "application/json" } });
   const siteUrl = site.url || site.ssl_url;

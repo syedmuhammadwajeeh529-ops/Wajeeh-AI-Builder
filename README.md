@@ -111,4 +111,6 @@ The runner excludes environment files, common credential files, and source files
 
 ### Deployment foundation
 
-The authenticated `/api/deployments` API currently supports owner-scoped deployment profile creation/listing/deletion and draft deployment record creation/listing/lookup. Profile configuration is non-secret metadata only; credentials are deliberately excluded and will use the encrypted environment-secret layer in a later production-lifecycle change. Draft records do not build, publish, or claim to host an application.
+The authenticated `/api/deployments` API currently supports owner-scoped deployment profile creation/listing/deletion and draft deployment record creation/listing/lookup. Profile configuration is non-secret metadata only. Project environment secrets are stored separately with AES-256-GCM encryption using the stable server-side `PROVIDER_CREDENTIALS_ENCRYPTION_KEY`; the API returns names and masked status only, never secret values. Configure and back up the key before storing secrets. Draft records do not build, publish, or claim to host an application.
+
+The authenticated `/api/deployment-secrets` API supports listing secret metadata at `GET /projects/:projectId`, setting or replacing a secret at `PUT /projects/:projectId/:NAME` with a JSON `value`, and deleting it with `DELETE` on the same path. Names must use uppercase environment-variable syntax. Values are encrypted before database writes and are not returned by any secret-management endpoint.

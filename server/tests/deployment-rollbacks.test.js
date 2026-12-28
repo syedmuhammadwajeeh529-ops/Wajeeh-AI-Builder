@@ -5,7 +5,7 @@ import express from "express";
 import { closeDatabasePool, getDatabasePool } from "../db.js";
 import deploymentExecutionRouter from "../routes/deployment-execution.js";
 
-test("rollback rejects deployments that are not successful and hides other owners' deployments", async (t) => {
+test("rollback requires a ready deployment and enforces owner scope", async (t) => {
   const pool = getDatabasePool();
   const owner = randomUUID(), otherOwner = randomUUID(), project = randomUUID();
   const profile = randomUUID(), failedDeployment = randomUUID(), readyWithoutArtifact = randomUUID();
@@ -44,7 +44,7 @@ test("rollback rejects deployments that are not successful and hides other owner
     });
     return { status: response.status, body: await response.json() };
   };
-  assert.equal((await call(failedDeployment)).body.code, "ROLLBACK_TARGET_NOT_FOUND");
-  assert.equal((await call(readyWithoutArtifact)).body.code, "ROLLBACK_TARGET_NOT_FOUND");
+  assert.equal((await call(failedDeployment)).body.code, "ROLLBACK_TARGET_NOT_READY");
+  assert.equal((await call(readyWithoutArtifact)).body.code, "ROLLBACK_ARTIFACT_MISSING");
   assert.equal((await call(failedDeployment, otherOwner)).status, 404);
 });

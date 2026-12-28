@@ -37,8 +37,11 @@ function validateRuntimeFiles(files) {
     const parts = file.path.split("/");
     const basename = parts.at(-1)?.toLowerCase() || "";
     if (!file.path || file.path.length > 240 || file.path.startsWith("/") || /^[A-Za-z]:/.test(file.path) ||
-      file.path.includes("\\") || parts.some((part) => !part || part === "." || part === ".." || [".git", "node_modules", ".next"].includes(part.toLowerCase())) ||
-      EXCLUDED.has(basename) || basename.startsWith(".env.") || /\.(?:pem|key|p12|pfx)$/i.test(basename)) continue;
+      file.path.includes("\\\\") || parts.some((part) => !part || part === "." || part === "..")) {
+      throw fail(400, "PROJECT_RUNTIME_UNSAFE_PATH", "Project file paths must be safe relative paths.");
+    }
+    if (parts.some((part) => [".git", "node_modules", ".next"].includes(part.toLowerCase())) ||
+      EXCLUDED.has(basename) || basename.startsWith(".env.") || /\\.(?:pem|key|p12|pfx)$/i.test(basename)) continue;
     if (typeof file.content !== "string" || file.content.includes("\0") || SECRET_PATTERN.test(file.content)) continue;
     const bytes = Buffer.byteLength(file.content, "utf8");
     if (bytes > MAX_FILE_BYTES) throw fail(413, "PROJECT_RUNTIME_FILE_TOO_LARGE", `${file.path} exceeds the 1 MB runtime file limit.`);

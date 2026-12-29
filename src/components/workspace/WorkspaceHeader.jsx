@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Activity, ArrowLeft, Download, FileCode2, GitBranch, Loader2 } from "lucide-react";
+import { Activity, ArrowLeft, Download, FileCode2, GitBranch, Github, Loader2 } from "lucide-react";
+import GitHubPushDialog from "@/components/workspace/GitHubPushDialog";
 import StackBadge from "@/components/Projects/StackBedge";
 import VersionHistoryDialog from "@/components/workspace/VersionHistoryDialog";
 import DiagnosticsDialog from "@/components/workspace/DiagnosticsDialog";
@@ -14,10 +15,11 @@ const STATUS = {
   draft: { label: "draft", cls: "border-border bg-secondary text-muted-foreground" },
 };
 
-export default function WorkspaceHeader({ project, onExport, exporting, fileCount, exportUsage, onOpenFile }) {
+export default function WorkspaceHeader({ project, projectId, onExport, exporting, fileCount, exportUsage, onOpenFile }) {
   const status = STATUS[project?.status] ?? STATUS.draft;
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const [githubOpen, setGithubOpen] = useState(false);
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card/40 px-3 py-2">
@@ -68,6 +70,14 @@ export default function WorkspaceHeader({ project, onExport, exporting, fileCoun
         </button>
         <button
           type="button"
+          onClick={() => setGithubOpen(true)}
+          disabled={!fileCount}
+          className="inline-flex h-8 items-center gap-1.5 rounded border border-border px-2.5 text-[12px] text-muted-foreground hover:text-foreground disabled:opacity-50"
+        >
+          <Github className="h-3.5 w-3.5" /> GitHub
+        </button>
+        <button
+          type="button"
           onClick={onExport}
           disabled={exporting || !fileCount || exportUsage?.remaining === 0}
           className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-2.5 text-[12px] font-medium text-primary-foreground disabled:opacity-50"
@@ -84,6 +94,7 @@ export default function WorkspaceHeader({ project, onExport, exporting, fileCoun
 
       <VersionHistoryDialog project={project} open={versionsOpen} onOpenChange={setVersionsOpen} />
       <DiagnosticsDialog project={project} open={diagnosticsOpen} onOpenChange={setDiagnosticsOpen} onOpenFile={onOpenFile} />
+      <GitHubPushDialog projectId={projectId} open={githubOpen} onOpenChange={setGithubOpen} />
     </div>
   );
 }

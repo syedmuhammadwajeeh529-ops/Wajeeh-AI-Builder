@@ -11,6 +11,7 @@ This document is the current source of truth for the launch Free plan. Paid plan
 | Project-generation usage | One shared usage session for planning and all file batches | Enforced; retries and batches do not each consume another message credit |
 | Integration credits | 500 per calendar month | Granted in the database, but not consumed until integration actions exist |
 | Saved projects | 25 total | Enforced server-side during project creation; deleting a project frees a slot |
+| GitHub pushes | 10 successful pushes per rolling 7 days | Enforced server-side; pending pushes reserve a slot and failed pushes do not count |
 
 A generation session that starts with available daily and monthly balance can finish its planned work. Actual provider-reported token usage is priced and recorded; a task may therefore overdraw its balance, and the next task is blocked when the balance is exhausted. Failed AI HTTP actions are refunded. Provider connection tests are not metered.
 
@@ -19,8 +20,11 @@ A generation session that starts with available daily and monthly balance can fi
 The following must not be advertised as active Free limits until their rules and server-side enforcement are implemented:
 
 - Project idea-generation count and reset period. The proposed count of nine has no confirmed daily, weekly, or monthly reset window yet.
-- Weekly GitHub push cap.
 - Any other project, export, storage, or automation quota not listed in the enforced table.
+
+## GitHub connection and pushes
+
+Users connect a GitHub fine-grained personal access token with access limited to the target repository and Contents: Read and write permission. The server verifies the token, encrypts it with the existing provider-credential AES-256-GCM storage, and never returns it to the client. A push creates a commit on the selected existing branch from the project's current safe source files. The rolling seven-day allowance is reserved transactionally to prevent concurrent requests from exceeding the limit. Only successful remote pushes count; failed attempts release their reservation.
 
 ## Paid plans
 
@@ -28,4 +32,4 @@ Plus and Pro checkout and entitlement activation are deferred. Do not add paid a
 
 ## Verification
 
-The source values are seeded by `migrations/0005_credit_system.sql`. The database-backed test `server/tests/credits.integration.test.js` verifies the Free plan name, monthly message allowance, daily cap, and integration grant when a new account receives its Free subscription.
+The source values are seeded by `migrations/0005_credit_system.sql`; GitHub push usage is stored by `migrations/0019_github_push_attempts.sql`. The database-backed test `server/tests/credits.integration.test.js` verifies the Free plan name, monthly message allowance, daily cap, and integration grant when a new account receives its Free subscription.

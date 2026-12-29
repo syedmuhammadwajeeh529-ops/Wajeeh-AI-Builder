@@ -173,8 +173,12 @@ RULES
 - Return only the JSON object described by the schema.`;
 }
 
-export function buildFilesPrompt({ projectName, stack, architecture, allPaths, batch }) {
+export function buildFilesPrompt({ projectName, stack, architecture, allPaths, batch, referenceFiles = [] }) {
   const list = batch.map((file) => `- ${file.path}${file.language ? ` (${file.language})` : ""}${file.purpose ? ` — ${file.purpose}` : ""}`).join("\n");
+  const references = referenceFiles
+    .filter((file) => typeof file?.path === "string" && typeof file?.content === "string" && file.content.trim())
+    .map((file) => `<reference-file path="${file.path}">\n${file.content}\n</reference-file>`)
+    .join("\n\n");
   return `Write the complete source files for a generated project.
 
 PROJECT: ${projectName || "Untitled project"}
@@ -186,6 +190,9 @@ ${architecture || "Not provided."}
 FULL PLANNED FILE LIST
 ${allPaths.join("\n")}
 
+PREVIOUSLY GENERATED FILES (authoritative project context; do not rewrite these unless asked)
+${references || "(This is the first file batch; no earlier source files exist yet.)"}
+
 WRITE THESE FILES NOW, IN FULL
 ${list}
 
@@ -194,12 +201,13 @@ ${SDK_GENERATION_GUIDANCE}
 RULES
 - Return complete, working file contents for every file listed above. No placeholders, no "// rest of the code", no "...", no omitted sections.
 - Follow the requested stack exactly: correct language syntax, framework conventions and file extensions.
-- Keep everything internally consistent: imports point at files in the planned list, function and route names match across files, the frontend calls the backend routes that actually exist.
-- Include the validation, error handling and configuration a real project needs.
+- Treat the previously generated files above as the current source of truth. Reuse their actual exported names, types, routes, schemas, environment-variable names and conventions; do not invent alternatives.
+- Keep everything internally consistent: imports point at files in the planned list, function and route names match across files, the frontend calls the backend routes that actually exist. If a dependency file is in a later batch, use its planned path and the architecture contract rather than inventing a different interface.
+- Do not duplicate an existing module, route, model, utility or configuration just because it is not in this batch. Extend the established structure.
+- Include the validation, error handling, security checks and configuration a real project needs. Never leave TODOs, placeholder handlers, fake data in place of requested persistence, or buttons that do nothing.
 - If a value must be supplied by the developer (a secret, a connection string), read it from an environment variable and document it in the file.
 - Return only the JSON object described by the schema.`;
 }
-
 export function buildModifyPrompt({ projectName, stack, architecture, fileTree, request, attachments = [] }) {
   const tree = fileTree.map((file) => `- ${file.path}${file.language ? ` (${file.language})` : ""}`).join("\n");
   const shown = fileTree.filter((file) => typeof file.content === "string" && file.content.trim().length > 0);

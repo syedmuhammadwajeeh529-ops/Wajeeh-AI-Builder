@@ -37,3 +37,18 @@ test("clarification questions are asked before architecture planning and respect
   assert.match(prompt, /Python \+ Django/);
   assert.match(prompt, /Do not propose the project architecture or file plan yet/);
 });
+test("file generation uses previously generated source as bounded consistency context", () => {
+  const prompt = buildFilesPrompt({
+    projectName: "Tasks",
+    stack: "React + Node.js",
+    architecture: "The API exports createTask and listTasks.",
+    allPaths: ["server/tasks.js", "src/Tasks.jsx"],
+    batch: [{ path: "src/Tasks.jsx", purpose: "Task interface" }],
+    referenceFiles: [{ path: "server/tasks.js", content: "export const createTask = true;" }],
+  });
+  assert.ok(prompt.includes("PREVIOUSLY GENERATED FILES"));
+  assert.ok(prompt.includes("server/tasks.js"));
+  assert.ok(prompt.includes("createTask"));
+  assert.ok(prompt.includes("source of truth"));
+  assert.ok(prompt.includes("Do not duplicate an existing module"));
+});

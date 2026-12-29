@@ -8,7 +8,8 @@ import { baseName } from "@/lib/tree";
 import { loadProjectFiles } from "@/lib/projectData";
 
 const BATCH_SIZE = 3;
-
+const MAX_REFERENCE_FILES = 4;
+const MAX_REFERENCE_FILE_CHARS = 5000;
 function throwIfGenerationCancelled(signal, shouldPause = () => false) {
   if (!signal?.aborted && !shouldPause()) return;
   const error = new Error("Generation was paused by the user.");
@@ -64,6 +65,10 @@ export async function generateProjectContent({ project, plan, providerKey, model
           architecture: plan.architecture,
           allPaths,
           batch: remaining,
+          referenceFiles: generated.slice(-MAX_REFERENCE_FILES).map((file) => ({
+            path: file.path,
+            content: file.content.slice(0, MAX_REFERENCE_FILE_CHARS),
+          })),
           providerKey,
           model,
           baseUrl,

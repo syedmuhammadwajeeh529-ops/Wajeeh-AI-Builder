@@ -68,9 +68,8 @@ export async function stripeApiRequest(path, {
     throw stripeError("STRIPE_API_UNAVAILABLE", "Stripe could not be reached. Please try again.", 503);
   }
 
-  let payload;
   try {
-    payload = await response.json();
+    await response.json();
   } catch {
     throw stripeError("STRIPE_RESPONSE_INVALID", "Stripe returned an unreadable response.", 502);
   }

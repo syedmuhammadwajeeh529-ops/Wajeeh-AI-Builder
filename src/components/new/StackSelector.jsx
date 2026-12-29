@@ -1,6 +1,8 @@
 import { Check, Layers, PencilRuler } from "lucide-react";
 import { CUSTOM_STACK_FIELDS, STACK_PRESETS } from "@/lib/stackPreset";
 import { cn } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 
 export default function StackSelector({ form, onChange }) {
   return (
@@ -80,11 +82,11 @@ export default function StackSelector({ form, onChange }) {
           {CUSTOM_STACK_FIELDS.map((field) => (
             <label key={field.key} className="block">
               <span className="font-mono text-[10.5px] text-muted-foreground">{field.label}</span>
-              <input
+              <Input
                 value={form[field.key] ?? ""}
                 onChange={(event) => onChange({ [field.key]: event.target.value })}
                 placeholder={field.placeholder}
-                className="mt-1 h-9 w-full rounded-md border border-border bg-background/60 px-2.5 text-[12.5px] text-foreground placeholder:text-muted-foreground/60 focus:border-primary/50 focus:outline-none"
+                className="mt-1 h-9 rounded-md border-border bg-background/60 px-2.5 pr-10 text-[12.5px] text-foreground placeholder:text-muted-foreground/60 focus:border-primary/50 focus:outline-none"
               />
             </label>
           ))}
@@ -94,12 +96,12 @@ export default function StackSelector({ form, onChange }) {
           <span className="font-mono text-[10.5px] text-muted-foreground">
             Custom architecture notes (any stack, described in your own words)
           </span>
-          <textarea
+          <Textarea
             value={form.custom_stack}
             onChange={(event) => onChange({ custom_stack: event.target.value })}
             rows={3}
             placeholder="e.g. Elixir Phoenix backend with LiveView, Postgres, deployed with Docker behind Caddy"
-            className="mt-1 w-full resize-y rounded-md border border-border bg-background/60 px-2.5 py-2 text-[12.5px] leading-5 text-foreground placeholder:text-muted-foreground/60 focus:border-primary/50 focus:outline-none"
+            className="mt-1 resize-y rounded-md border-border bg-background/60 px-2.5 py-2 pr-10 text-[12.5px] leading-5 text-foreground placeholder:text-muted-foreground/60 focus:border-primary/50 focus:outline-none"
           />
         </label>
       </div>

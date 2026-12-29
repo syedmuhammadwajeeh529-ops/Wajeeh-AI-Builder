@@ -99,7 +99,7 @@ export default function VoiceButton({ onTranscript, disabled }) {
       setState("idle");
       secondsRef.current = 0;
       setSeconds(0);
-      const transcript = transcriptRef.current.replace(/\\s+/g, " ").trim().slice(0, 4000);
+      const transcript = transcriptRef.current.replace(/\s+/g, " ").trim().slice(0, 4000);
       if (!failedRef.current && transcript) onTranscript?.(transcript);
       else if (!failedRef.current && !transcript) toast.error("Nothing was recognised. Try again.");
     };

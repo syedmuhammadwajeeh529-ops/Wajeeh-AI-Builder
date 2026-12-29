@@ -35,7 +35,7 @@ export async function stripeApiRequest(path, {
   fetchImpl = globalThis.fetch,
 } = {}) {
   const config = readStripeConfig(env);
-  const normalizedPath = String(path || "").replace(/^\\/+/, "");
+  const normalizedPath = String(path || "").replace(/^\/+/, "");
   if (!/^v1\\/[A-Za-z0-9_./-]+$/.test(normalizedPath) || normalizedPath.includes("..")) {
     throw stripeError("STRIPE_PATH_INVALID", "The requested Stripe API path is invalid.", 400);
   }

@@ -75,7 +75,6 @@ export async function stripeApiRequest(path, {
     throw stripeError("STRIPE_RESPONSE_INVALID", "Stripe returned an unreadable response.", 502);
   }
   if (!response.ok) {
-    const code = payload?.error?.code;
     throw stripeError(
       "STRIPE_REQUEST_FAILED",
       "Stripe could not complete the billing request.",

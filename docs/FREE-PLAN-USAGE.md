@@ -10,6 +10,7 @@ This document is the current source of truth for the launch Free plan. Paid plan
 | AI message daily cap | 25 per UTC day | Enforced server-side |
 | Project-generation usage | One shared usage session for planning and all file batches | Enforced; retries and batches do not each consume another message credit |
 | Integration credits | 500 per calendar month | Granted in the database, but not consumed until integration actions exist |
+| Saved projects | 25 total | Enforced server-side during project creation; deleting a project frees a slot |
 
 A generation session that starts with available daily and monthly balance can finish its planned work. Actual provider-reported token usage is priced and recorded; a task may therefore overdraw its balance, and the next task is blocked when the balance is exhausted. Failed AI HTTP actions are refunded. Provider connection tests are not metered.
 
@@ -18,7 +19,6 @@ A generation session that starts with available daily and monthly balance can fi
 The following must not be advertised as active Free limits until their rules and server-side enforcement are implemented:
 
 - Project idea-generation count and reset period. The proposed count of nine has no confirmed daily, weekly, or monthly reset window yet.
-- Saved-project cap.
 - Weekly GitHub push cap.
 - Any other project, export, storage, or automation quota not listed in the enforced table.
 

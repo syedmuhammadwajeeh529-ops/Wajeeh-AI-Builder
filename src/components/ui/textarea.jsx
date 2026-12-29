@@ -9,7 +9,7 @@ const Textarea = React.forwardRef(({ className, onChange, value, ...props }, ref
   const appendTranscript = (transcript) => {
     const current = String(valueRef.current ?? "")
     const next = current.trim() ? `${current.trim()} ${transcript}` : transcript
-    onChange?.({ target: { value: next }, currentTarget: { value: next } })
+    onChange?.({ target: { value: next, name: props.name, type: "textarea", id: props.id }, currentTarget: { value: next, name: props.name, type: "textarea", id: props.id } })
   }
 
   return (

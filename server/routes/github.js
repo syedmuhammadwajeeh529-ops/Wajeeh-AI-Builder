@@ -11,7 +11,7 @@ const API = "https://api.github.com";
 const fail = (status, message, code) => Object.assign(new Error(message), { status, code });
 const json = (value) => typeof value === "string" ? JSON.parse(value) : value;
 
-function validToken(value) {
+export function validToken(value) {
   return typeof value === "string" && value.trim().length >= 20 && value.trim().length <= 4096 && !/[\u0000-\u001f\u007f]/.test(value);
 }
 function validRepo(value) {

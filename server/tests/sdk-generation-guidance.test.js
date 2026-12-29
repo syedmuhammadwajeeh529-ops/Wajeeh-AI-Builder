@@ -46,11 +46,11 @@ test("file generation uses previously generated source as bounded consistency co
     architecture: "The API exports createTask and listTasks.",
     allPaths: ["server/tasks.js", "src/Tasks.jsx"],
     batch: [{ path: "src/Tasks.jsx", purpose: "Task interface" }],
-    referenceFiles: [{ path: "server/tasks.js", content: "export async function createTask() {}\\nexport async function listTasks() {}" }],
+    referenceFiles: [{ path: "server/tasks.js", content: "export const createTask = true;" }],
   });
-  assert.match(prompt, /PREVIOUSLY GENERATED FILES/);
-  assert.match(prompt, /server\\/tasks\\.js/);
-  assert.match(prompt, /createTask/);
-  assert.match(prompt, /source of truth/);
-  assert.match(prompt, /Do not duplicate an existing module/);
+  assert.ok(prompt.includes("PREVIOUSLY GENERATED FILES"));
+  assert.ok(prompt.includes("server/tasks.js"));
+  assert.ok(prompt.includes("createTask"));
+  assert.ok(prompt.includes("source of truth"));
+  assert.ok(prompt.includes("Do not duplicate an existing module"));
 });

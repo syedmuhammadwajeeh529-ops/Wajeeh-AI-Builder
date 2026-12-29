@@ -97,7 +97,8 @@ async function finishPush(id, status, commitSha = null, errorCode = null) {
 router.get("/status", async (req, res, next) => {
   try {
     const ownerId = String(req.user.id);
-    const [credential] = await listUserProviderCredentialStatuses(ownerId);
+    const credentials = await listUserProviderCredentialStatuses(ownerId);
+    const credential = credentials.find((item) => item.provider_key === "github");
     const [usageRows] = await getDatabasePool().execute(
       "SELECT COUNT(*) AS used FROM github_push_attempts WHERE owner_id = ? AND status IN ('pending', 'successful') AND created_at >= DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 7 DAY)",
       [ownerId],
@@ -108,7 +109,7 @@ router.get("/status", async (req, res, next) => {
 });
 router.put("/connection", async (req, res, next) => {
   try {
-    const token = req.body?.token?.trim();
+    const token = typeof req.body?.token === "string" ? req.body.token.trim() : "";
     if (!validToken(token)) return res.status(400).json({ error: "Enter a valid GitHub fine-grained personal access token.", code: "INVALID_GITHUB_TOKEN" });
     const identity = await github(token, "/user");
     if (!identity?.login) throw fail(401, "GitHub could not verify this token.", "INVALID_GITHUB_TOKEN");

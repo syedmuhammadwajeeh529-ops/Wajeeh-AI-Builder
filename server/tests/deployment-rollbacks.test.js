@@ -110,7 +110,7 @@ test("successful rollback creates a new deployment from the original immutable a
     await pool.execute("DELETE FROM users WHERE id = ?", [owner]);
     await closeDatabasePool();
   });
-  const response = await fetch(`http://127.0.0.1:${server.address().port}/deployments/${target}/rollback`, {
+  const response = await previousFetch(`http://127.0.0.1:${server.address().port}/deployments/${target}/rollback`, {
     method: "POST", headers: { "x-test-owner": owner },
   });
   const body = await response.json();

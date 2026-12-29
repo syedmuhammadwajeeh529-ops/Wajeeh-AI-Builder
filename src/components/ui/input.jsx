@@ -6,9 +6,11 @@ import VoiceButton from "@/components/voice/VoiceButton"
 const VOICE_EXCLUDED_TYPES = new Set(["password", "hidden", "file", "checkbox", "radio", "submit", "button", "reset", "image"])
 
 const Input = React.forwardRef(({ className, type = "text", onChange, value, ...props }, ref) => {
+  const valueRef = React.useRef(value)
+  valueRef.current = value
   const supportsVoice = Boolean(onChange) && !VOICE_EXCLUDED_TYPES.has(type)
   const appendTranscript = (transcript) => {
-    const current = String(value ?? "")
+    const current = String(valueRef.current ?? "")
     const next = current.trim() ? `${current.trim()} ${transcript}` : transcript
     onChange({ target: { value: next }, currentTarget: { value: next } })
   }

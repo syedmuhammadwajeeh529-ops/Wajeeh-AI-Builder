@@ -173,8 +173,8 @@ RULES
 - Return only the JSON object described by the schema.`;
 }
 
-export function buildFilesPrompt({ projectName, stack, architecture, allPaths, batch }) {
-  const list = batch.map((file) => `- ${file.path}${file.language ? ` (${file.language})` : ""}${file.purpose ? ` — ${file.purpose}` : ""}`).join("\n");
+export function buildFilesPrompt({ projectName, stack, architecture, allPaths, batch, referenceFiles = [] }) {
+  const list = batch.map((file) => `- ${file.path}${file.language ? ` (${file.language})` : ""}${file.purpose ? ` — ${file.purpose}` : ""}`).join("\n");\n  const references = referenceFiles\n    .filter((file) => typeof file?.path === "string" && typeof file?.content === "string" && file.content.trim())\n    .map((file) => `<reference-file path="${file.path}">\\n${file.content}\\n</reference-file>`)\n    .join("\\n\\n");
   return `Write the complete source files for a generated project.
 
 PROJECT: ${projectName || "Untitled project"}

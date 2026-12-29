@@ -78,7 +78,7 @@ export default function WorkspaceHeader({ project, projectId, onExport, exportin
         </button>
         <button
           type="button"
-          onClick={onExport
+          onClick={onExport}
           disabled={exporting || !fileCount || exportUsage?.remaining === 0}
           className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-2.5 text-[12px] font-medium text-primary-foreground disabled:opacity-50"
         >
@@ -93,7 +93,8 @@ export default function WorkspaceHeader({ project, projectId, onExport, exportin
       </div>
 
       <VersionHistoryDialog project={project} open={versionsOpen} onOpenChange={setVersionsOpen} />
-      <DiagnosticsDialog project={project} open={diagnosticsOpen} onOpenChange={setDiagnosticsOpen} onOpenFile={onOpenFile} />\n      <GitHubPushDialog projectId={projectId} open={githubOpen} onOpenChange={setGithubOpen} />
+      <DiagnosticsDialog project={project} open={diagnosticsOpen} onOpenChange={setDiagnosticsOpen} onOpenFile={onOpenFile} />
+      <GitHubPushDialog projectId={projectId} open={githubOpen} onOpenChange={setGithubOpen} />
     </div>
   );
 }

@@ -30,6 +30,7 @@ export const authClient = {
     }
   },
   login: ({ email, password }) => post("/api/auth/login", { email, password }),
+  verifyMfa: (values) => post("/api/auth/mfa/verify", values),
   register: (values) => post("/api/auth/register", values),
   verifyOtp: ({ email, otpCode }) => post("/api/auth/verify-email", { email, otpCode }),
   resendOtp: (email) => post("/api/auth/resend-verification", { email }),

@@ -4,6 +4,7 @@ import SettingsGeneral from "@/components/settings/SettingsGeneral";
 import SettingsProviders from "@/components/settings/SettingsProviders";
 import SettingsDefaults from "@/components/settings/SettingsDefaults";
 import SettingsAccount from "@/components/settings/SettingsAccount";
+import SettingsSecurity from "@/components/settings/SettingsSecurity";
 
 export const Route = createFileRoute("/_authed/settings")({
   head: () => ({ meta: [{ title: "Settings · builder.wajeehcode.com" }] }),
@@ -14,6 +15,7 @@ const SECTIONS = [
   { id: "general", label: "General" },
   { id: "providers", label: "AI providers" },
   { id: "defaults", label: "Project defaults" },
+  { id: "security", label: "Security" },
   { id: "account", label: "Account" },
 ];
 
@@ -49,6 +51,7 @@ function SettingsPage() {
           <SettingsGeneral user={user} onSaved={refresh} />
           <SettingsProviders />
           <SettingsDefaults user={user} onSaved={refresh} />
+          <SettingsSecurity />
           <SettingsAccount user={user} />
         </div>
       </div>

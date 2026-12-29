@@ -4,7 +4,12 @@ import { getDatabasePool } from "../db.js";
 
 const MAX_FILES = 1000;
 const MAX_ARCHIVE_BYTES = 50 * 1024 * 1024;
-const PRIVATE_FILE_NAMES = new Set(["id_rsa", "id_ed25519", "id_ecdsa", "id_dsa"]);
+const PRIVATE_FILE_NAMES = new Set([
+  "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa",
+  ".npmrc", ".pypirc", ".netrc", ".git-credentials", ".htpasswd",
+  "credentials", "credentials.json", "secrets.json", "secrets.yaml", "secrets.yml",
+  "application_default_credentials.json",
+]);
 
 function artifactError(status, message, code) {
   return Object.assign(new Error(message), { status, code });
@@ -14,9 +19,15 @@ export function isDeployableSourcePath(path) {
   const normalized = String(path || "").replace(/\\/g, "/");
   const segments = normalized.split("/");
   const filename = segments.at(-1).toLowerCase();
-  if (segments.some((segment) => segment === ".git" || segment === "node_modules")) return false;
+  const lowerSegments = segments.map((segment) => segment.toLowerCase());
+  if (!normalized || normalized.startsWith("/") || /^[a-z]:/i.test(normalized) ||
+      normalized.includes("\0") || segments.some((segment) => !segment || segment === "." || segment === "..")) return false;
+  if (lowerSegments.some((segment) => [".git", "node_modules", ".ssh", ".aws"].includes(segment))) return false;
+  if (lowerSegments.some((segment, index) => segment === ".docker" && lowerSegments[index + 1] === "config.json")) return false;
+  if (lowerSegments.some((segment, index) => segment === ".config" && lowerSegments[index + 1] === "gcloud" && lowerSegments[index + 2] === "application_default_credentials.json")) return false;
   if (filename === ".env" || (/^\.env\./.test(filename) && ![".env.example", ".env.sample", ".env.template"].includes(filename))) return false;
-  if (PRIVATE_FILE_NAMES.has(filename) || /\.(pem|key|p12|pfx)$/i.test(filename)) return false;
+  if (/^service[-_.]?account.*\.json$/i.test(filename) || /^.*[-_.]service[-_.]?account.*\.json$/i.test(filename)) return false;
+  if (PRIVATE_FILE_NAMES.has(filename) || /\.(pem|key|p12|pfx|ppk)$/i.test(filename)) return false;
   return true;
 }
 

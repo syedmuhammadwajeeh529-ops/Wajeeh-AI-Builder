@@ -4,7 +4,7 @@ import { getDatabasePool } from "../db.js";
 import { deleteDeploymentSecret, listDeploymentSecretMetadata, saveDeploymentSecret } from "../deployments/environment-secrets.js";
 
 const router = Router();
-const secretName = z.string().min(1).max(128).regex(/^[A-Z_][A-Z0-9_]*$/, "Use uppercase environment-variable names.");
+const secretName = z.string().min(1).max(128).regex(/^[A-Z_][A-Z0-9_]*$/, "Use uppercase environment-variable names.").refine((name) => !name.startsWith("VITE_"), "VITE_ variables are exposed to browser code and cannot be stored as deployment secrets.");
 const secretValue = z.string().min(1).max(65536).refine((value) => ![...value].some((character) => {
   const code = character.charCodeAt(0);
   return code === 0 || code === 10 || code === 13;

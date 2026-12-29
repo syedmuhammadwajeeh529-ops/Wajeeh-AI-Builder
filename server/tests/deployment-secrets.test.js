@@ -23,7 +23,7 @@ test("deployment secrets use authenticated encryption bound to owner, project, a
 test("deployment secret names and values are validated", () => {
   assert.equal(secretName.safeParse("DATABASE_URL").success, true);
   assert.equal(secretName.safeParse("bad-name").success, false);
-  assert.equal(secretName.safeParse("VITE_PUBLIC_TOKEN").success, true);
+  assert.equal(secretName.safeParse("VITE_PUBLIC_TOKEN").success, false);
   assert.equal(secretValue.safeParse("value").success, true);
   assert.equal(secretValue.safeParse("line\nbreak").success, false);
   assert.equal(secretValue.safeParse("").success, false);

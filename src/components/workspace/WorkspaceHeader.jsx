@@ -70,7 +70,15 @@ export default function WorkspaceHeader({ project, projectId, onExport, exportin
         </button>
         <button
           type="button"
-          onClick={onExport}
+          onClick={() => setGithubOpen(true)}
+          disabled={!fileCount}
+          className="inline-flex h-8 items-center gap-1.5 rounded border border-border px-2.5 text-[12px] text-muted-foreground hover:text-foreground disabled:opacity-50"
+        >
+          <Github className="h-3.5 w-3.5" /> GitHub
+        </button>
+        <button
+          type="button"
+          onClick={onExport
           disabled={exporting || !fileCount || exportUsage?.remaining === 0}
           className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-2.5 text-[12px] font-medium text-primary-foreground disabled:opacity-50"
         >

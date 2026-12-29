@@ -7,8 +7,9 @@ import { detectLanguage } from "@/lib/languages";
 import { baseName } from "@/lib/tree";
 import { loadProjectFiles } from "@/lib/projectData";
 
-const BATCH_SIZE = 3;\nconst MAX_REFERENCE_FILES = 4;\nconst MAX_REFERENCE_FILE_CHARS = 5000;
-
+const BATCH_SIZE = 3;
+const MAX_REFERENCE_FILES = 4;
+const MAX_REFERENCE_FILE_CHARS = 5000;
 function throwIfGenerationCancelled(signal, shouldPause = () => false) {
   if (!signal?.aborted && !shouldPause()) return;
   const error = new Error("Generation was paused by the user.");
@@ -63,7 +64,11 @@ export async function generateProjectContent({ project, plan, providerKey, model
           stack,
           architecture: plan.architecture,
           allPaths,
-          batch: remaining,\n          referenceFiles: generated.slice(-MAX_REFERENCE_FILES).map((file) => ({\n            path: file.path,\n            content: file.content.slice(0, MAX_REFERENCE_FILE_CHARS),\n          })),
+          batch: remaining,
+          referenceFiles: generated.slice(-MAX_REFERENCE_FILES).map((file) => ({
+            path: file.path,
+            content: file.content.slice(0, MAX_REFERENCE_FILE_CHARS),
+          })),
           providerKey,
           model,
           baseUrl,

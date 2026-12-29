@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { randomUUID } from "node:crypto";
 import { getDatabasePool } from "../db.js";
+import { assertProjectAllowance } from "../projects/limits.js";
 
 const router = Router();
 const ALLOWED_ENTITIES = new Set([
@@ -169,26 +170,7 @@ async function assertProjectAccess(connection, entity, data, ownerId) {
 }
 
 async function insertRecord(connection, entity, input, ownerId) {
-  // Project creation is serialized per account, including bulk creation.
-  if (entity === "Project") {
-    await connection.execute("SELECT id FROM users WHERE id = ? FOR UPDATE", [ownerId]);
-    const [plans] = await connection.execute(
-      `SELECT p.code FROM user_subscriptions s JOIN subscription_plans p ON p.id = s.plan_id
-       WHERE s.user_id = ? AND s.status = 'active' AND p.is_active = TRUE
-         AND s.starts_at <= UTC_TIMESTAMP(3) AND (s.ends_at IS NULL OR s.ends_at > UTC_TIMESTAMP(3))
-       ORDER BY s.starts_at DESC LIMIT 1`, [ownerId]);
-    // Accounts without a provisioned subscription default to Free.
-    if (!plans.length || plans[0].code === "free") {
-      const [counts] = await connection.execute(
-        "SELECT COUNT(*) AS total FROM app_records WHERE entity = 'Project' AND owner_id = ?", [ownerId]);
-      if (Number(counts[0].total) >= 25) {
-        const error = new Error("The Free plan allows up to 25 projects. Delete a project to create another.");
-        error.status = 429;
-        error.code = "PROJECT_LIMIT";
-        throw error;
-      }
-    }
-  }
+  if (entity === "Project") await assertProjectAllowance(connection, ownerId);
   const source = parseData(input);
   const id = String(source.id || randomUUID());
   const data = normalisePayload(source);
@@ -396,7 +378,7 @@ router.post("/", async (request, response, next) => {
 
     return response.status(400).json({ error: "Unsupported data operation" });
   } catch (error) {
-    if (error.status) return response.status(error.status).json({ error: error.message });
+    if (error.status) return response.status(error.status).json({ error: error.message, ...(error.code ? { code: error.code } : {}) });
     next(error);
   }
 });

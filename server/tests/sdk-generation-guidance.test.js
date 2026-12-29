@@ -37,10 +37,6 @@ test("clarification questions are asked before architecture planning and respect
   assert.match(prompt, /Python \+ Django/);
   assert.match(prompt, /Do not propose the project architecture or file plan yet/);
 });
-\n\n
-
-
-
 test("file generation uses previously generated source as bounded consistency context", () => {
   const prompt = buildFilesPrompt({
     projectName: "Tasks",

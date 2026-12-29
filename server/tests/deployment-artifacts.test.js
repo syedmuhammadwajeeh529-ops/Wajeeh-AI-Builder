@@ -7,7 +7,7 @@ import deploymentArtifactsRouter from "../routes/deployment-artifacts.js";
 import { isDeployableSourcePath } from "../deployments/artifacts.js";
 
 test("deployment artifact source excludes environment secrets, private keys, and dependency folders", () => {
-  for (const path of [".env", ".env.local", "config/.env.production", "id_rsa", "certs/private.pem", "node_modules/pkg/index.js", ".git/config", ".npmrc", ".pypirc", ".netrc", ".git-credentials", ".aws/credentials", ".ssh/id_ed25519", ".docker/config.json", "config/service-account-prod.json", "application_default_credentials.json"]) {
+  for (const path of [".env", ".env.local", "config/.env.production", "id_rsa", "certs/private.pem", "node_modules/pkg/index.js", ".git/config", ".npmrc", ".pypirc", ".netrc", ".git-credentials", ".aws/credentials", ".ssh/id_ed25519", ".docker/config.json", "config/service-account-prod.json", "application_default_credentials.json", "../outside.txt", "/absolute/path.txt", "C:\\private\\file.txt"]) {
     assert.equal(isDeployableSourcePath(path), false, path);
   }
   for (const path of [".env.example", ".env.sample", "src/App.jsx", "docs/readme.md"]) {

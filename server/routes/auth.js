@@ -502,7 +502,6 @@ router.get("/google/callback", async (request, response, next) => {
         );
       }
       if (!user || user.status !== "active") throw authError("This account is unavailable", 403, "ACCOUNT_DISABLED");
-      await connection.execute("UPDATE users SET last_login_at = CURRENT_TIMESTAMP(3) WHERE id = ?", [user.id]);
       await connection.commit();
     } catch (error) {
       await connection.rollback().catch(() => {});
@@ -520,6 +519,7 @@ router.get("/google/callback", async (request, response, next) => {
       setMfaChallengeCookie(response, challengeToken);
       return response.redirect(302, "/login?mfa=required");
     }
+    await getDatabasePool().execute("UPDATE users SET last_login_at = CURRENT_TIMESTAMP(3) WHERE id = ?", [user.id]);
     await createSession(request, response, user.id);
     return response.redirect(302, safeReturnPath(savedState.return_to));
   } catch (error) {

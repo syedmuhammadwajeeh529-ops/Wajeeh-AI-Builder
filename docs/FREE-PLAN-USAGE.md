@@ -20,8 +20,11 @@ A generation session that starts with available daily and monthly balance can fi
 The following must not be advertised as active Free limits until their rules and server-side enforcement are implemented:
 
 - Project idea-generation count and reset period. The proposed count of nine has no confirmed daily, weekly, or monthly reset window yet.
-- Project idea-generation count and reset period. The proposed count of nine has no confirmed daily, weekly, or monthly reset window yet.
 - Any other project, export, storage, or automation quota not listed in the enforced table.
+
+## GitHub connection and pushes
+
+Users connect a GitHub fine-grained personal access token with access limited to the target repository and Contents: Read and write permission. The server verifies the token, encrypts it with the existing provider-credential AES-256-GCM storage, and never returns it to the client. A push creates a commit on the selected existing branch from the project's current safe source files. The rolling seven-day allowance is reserved transactionally to prevent concurrent requests from exceeding the limit. Only successful remote pushes count; failed attempts release their reservation.
 
 ## Paid plans
 
@@ -29,4 +32,4 @@ Plus and Pro checkout and entitlement activation are deferred. Do not add paid a
 
 ## Verification
 
-The source values are seeded by `migrations/0005_credit_system.sql`. The database-backed test `server/tests/credits.integration.test.js` verifies the Free plan name, monthly message allowance, daily cap, and integration grant when a new account receives its Free subscription.
+The source values are seeded by `migrations/0005_credit_system.sql`; GitHub push usage is stored by `migrations/0019_github_push_attempts.sql`. The database-backed test `server/tests/credits.integration.test.js` verifies the Free plan name, monthly message allowance, daily cap, and integration grant when a new account receives its Free subscription.

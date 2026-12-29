@@ -8,6 +8,7 @@ import { checkDatabaseConnection, closeDatabasePool } from "./db.js";
 import { requireSessionUser } from "./auth/session.js";
 import { requireSameOrigin } from "./auth/origin.js";
 import authRouter from "./routes/auth.js";
+import mfaRouter from "./routes/mfa.js";
 import dataRouter from "./routes/data.js";
 import aiRouter from "./routes/ai.js";
 import usageRouter from "./routes/usage.js";
@@ -56,6 +57,7 @@ app.get("/api/health/database", async (_request, response) => {
 });
 
 app.use("/api/auth", authRouter);
+app.use("/api/mfa", requireSessionUser, mfaRouter);
 app.use("/api/data", requireSessionUser, dataRouter);
 app.use("/api/usage", requireSessionUser, usageRouter);
 app.use("/api/provider-credentials", requireSessionUser, providerCredentialsRouter);

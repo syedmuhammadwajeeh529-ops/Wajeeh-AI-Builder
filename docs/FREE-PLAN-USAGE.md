@@ -1,0 +1,31 @@
+# Free plan usage policy
+
+This document is the current source of truth for the launch Free plan. Paid plans are intentionally deferred until real users provide feedback and the product's actual usage costs are understood.
+
+## Enforced Free allowances
+
+| Allowance | Free limit | Enforcement |
+| --- | ---: | --- |
+| AI message credits | 125 per calendar month (UTC) | Enforced server-side |
+| AI message daily cap | 25 per UTC day | Enforced server-side |
+| Project-generation usage | One shared usage session for planning and all file batches | Enforced; retries and batches do not each consume another message credit |
+| Integration credits | 500 per calendar month | Granted in the database, but not consumed until integration actions exist |
+
+A generation session that starts with available daily and monthly balance can finish its planned work. Actual provider-reported token usage is priced and recorded; a task may therefore overdraw its balance, and the next task is blocked when the balance is exhausted. Failed AI HTTP actions are refunded. Provider connection tests are not metered.
+
+## Not yet defined or enforced
+
+The following must not be advertised as active Free limits until their rules and server-side enforcement are implemented:
+
+- Project idea-generation count and reset period. The proposed count of nine has no confirmed daily, weekly, or monthly reset window yet.
+- Saved-project cap.
+- Weekly GitHub push cap.
+- Any other project, export, storage, or automation quota not listed in the enforced table.
+
+## Paid plans
+
+Plus and Pro checkout and entitlement activation are deferred. Do not add paid allowances or activate paid entitlements until user feedback establishes the features and limits, and those limits are implemented and tested. Existing Stripe foundation code does not mean paid plans are available to users.
+
+## Verification
+
+The source values are seeded by `migrations/0005_credit_system.sql`. The database-backed test `server/tests/credits.integration.test.js` verifies the Free plan name, monthly message allowance, daily cap, and integration grant when a new account receives its Free subscription.

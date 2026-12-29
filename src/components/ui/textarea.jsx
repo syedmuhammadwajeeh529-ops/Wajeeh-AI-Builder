@@ -4,8 +4,10 @@ import { cn } from "@/lib/utils"
 import VoiceButton from "@/components/voice/VoiceButton"
 
 const Textarea = React.forwardRef(({ className, onChange, value, ...props }, ref) => {
+  const valueRef = React.useRef(value)
+  valueRef.current = value
   const appendTranscript = (transcript) => {
-    const current = String(value ?? "")
+    const current = String(valueRef.current ?? "")
     const next = current.trim() ? `${current.trim()} ${transcript}` : transcript
     onChange?.({ target: { value: next }, currentTarget: { value: next } })
   }

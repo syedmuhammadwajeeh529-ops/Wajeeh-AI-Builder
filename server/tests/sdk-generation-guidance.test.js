@@ -39,6 +39,8 @@ test("clarification questions are asked before architecture planning and respect
 });
 \n\n
 
+
+
 test("file generation uses previously generated source as bounded consistency context", () => {
   const prompt = buildFilesPrompt({
     projectName: "Tasks",

@@ -517,7 +517,7 @@ router.get("/google/callback", async (request, response, next) => {
     if (mfaFactors[0]) {
       const challengeToken = await createMfaLoginChallenge(user.id);
       setMfaChallengeCookie(response, challengeToken);
-      return response.redirect(302, "/login?mfa=required");
+      return response.redirect(302, "/login?mfa=required&returnTo=" + encodeURIComponent(safeReturnPath(savedState.return_to)));
     }
     await getDatabasePool().execute("UPDATE users SET last_login_at = CURRENT_TIMESTAMP(3) WHERE id = ?", [user.id]);
     await createSession(request, response, user.id);

@@ -27,6 +27,7 @@ import deploymentSecretsRouter from "./routes/deployment-secrets.js";
 import deploymentArtifactsRouter from "./routes/deployment-artifacts.js";
 import deploymentExecutionRouter from "./routes/deployment-execution.js";
 import deploymentDomainsRouter from "./routes/deployment-domains.js";
+import githubRouter from "./routes/github.js";
 
 const app = express();
 const port = Number.parseInt(process.env.API_PORT || process.env.PORT || "3001", 10);
@@ -77,6 +78,7 @@ app.use("/api/deployments", requireSessionUser, deploymentExecutionRouter);
 app.use("/api/deployments", requireSessionUser, deploymentDomainsRouter);
 app.use("/api/exports", requireSessionUser, exportsRouter);
 app.use("/api/versions", requireSessionUser, versionsRouter);
+app.use("/api/github", requireSessionUser, githubRouter);
 app.use("/api/entity-definitions", requireSessionUser, entityDefinitionsRouter);
 app.use("/api/uploads", requireSessionUser, uploadsRouter);
 app.use("/api/sdk", requireSessionUser, sdkRouter);

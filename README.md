@@ -15,7 +15,7 @@ Express provides email/password authentication, email verification, password rec
 
 The provider settings and server-side routing layer support Gemini, OpenRouter, and OpenAI. See [docs/AI-PROVIDERS.md](docs/AI-PROVIDERS.md) for API-key setup, model allowlists, automatic failover, and security details.
 
-Two-factor authentication is not currently available.
+Authenticator-based two-factor authentication (TOTP) is available in Workspace Settings → Security. Users can enroll an authenticator app, save one-time recovery codes, verify a second factor after password or Google sign-in, and review/revoke active sessions. TOTP secrets are encrypted at rest with a dedicated server-side AUTH_MFA_ENCRYPTION_KEY.
 
 ## Requirements
 
@@ -86,6 +86,7 @@ GitHub Actions runs these checks against MySQL 8.4. When the repository secret `
 ## Environment and secrets
 
 - Keep database credentials and deployment-level provider API keys in the Node.js server environment. Gemini uses `GEMINI_API_KEY`; optional OpenRouter and OpenAI use `OPENROUTER_API_KEY` and `OPENAI_API_KEY`. Personal provider keys saved by users are encrypted with AES-256-GCM before storage; configure a stable `PROVIDER_CREDENTIALS_ENCRYPTION_KEY` on the Node.js server to enable this feature.
+- TOTP MFA secrets use a separate AES-256-GCM key, `AUTH_MFA_ENCRYPTION_KEY`. Generate a random 32-byte key independently from the provider/deployment key, keep it stable, and back it up securely. Changing or losing this key makes enrolled authenticator factors unreadable.
 - Never put secrets in `VITE_*` variables or generated source code. Provider keys must remain server-side.
 - `.env` is ignored by Git. Only the placeholder `.env.example` is committed.
 
@@ -112,6 +113,8 @@ The runner excludes environment files, common credential files, and source files
 ### Deployment foundation
 
 The authenticated `/api/deployments` API currently supports owner-scoped deployment profile creation/listing/deletion and draft deployment record creation/listing/lookup. Profile configuration is non-secret metadata only. Project environment secrets are stored separately with AES-256-GCM encryption using the stable server-side `PROVIDER_CREDENTIALS_ENCRYPTION_KEY`; the API returns names and masked status only, never secret values. Configure and back up the key before storing secrets. Draft records do not build, publish, or claim to host an application.
+
+The authenticated `/api/mfa` API supports TOTP enrollment/status, one-time recovery codes, and active-session listing/revocation. `/api/auth/mfa/verify` completes password or Google sign-in challenges without creating a session before the second factor is verified. TOTP secrets are encrypted using AUTH_MFA_ENCRYPTION_KEY; recovery codes and login challenge tokens are stored only as hashes.
 
 The authenticated `/api/deployment-secrets` API supports listing secret metadata at `GET /projects/:projectId`, setting or replacing a secret at `PUT /projects/:projectId/:NAME` with a JSON `value`, and deleting it with `DELETE` on the same path. Names must use uppercase environment-variable syntax. Values are encrypted before database writes and are not returned by any secret-management endpoint.
 

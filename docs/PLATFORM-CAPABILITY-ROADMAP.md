@@ -9,7 +9,7 @@ This roadmap compares the current repository with the capabilities that matter i
 Confirmed from the current `main` source and migrations:
 
 - React 19 + Vite frontend, Express 5 API, and MySQL 8 as the sole application database.
-- First-party email/password authentication, email verification, password recovery, Google OAuth, and HttpOnly session cookies. Verification and password-reset tokens are atomically single-use; password reset and session revocation are transactional and covered by a MySQL concurrency test.
+- First-party email/password authentication, email verification, password recovery, Google OAuth, HttpOnly session cookies, optional TOTP MFA with one-time recovery codes, replay-safe second-factor login challenges, and owner-scoped active-session/device management. Verification and password-reset tokens are atomically single-use; password reset and session revocation are transactional and covered by MySQL concurrency tests.
 - Per-user ownership checks in the MySQL data API.
 - Project creation, file tree and source editing, AI-assisted change proposals, explicit review before applying changes, ZIP export, project version records, and private file attachments on workspace chat messages.
 - Exactly two generation modes: Auto builds from the initial idea without follow-up questions or approval pauses; Plan asks questions, uses the answers to prepare a plan, and waits for approval. Stack preset/custom selection remains separate.
@@ -38,7 +38,7 @@ Confirmed from the current `main` source and migrations:
 | Analytics | Current dashboard has basic project/generation counts, not a complete product analytics system | P2 | Add generation success, build duration, credit costs, deployment health, and project activity. |
 | Real-time team collaboration | Not confirmed | P3 | Defer until individual project workflows and permissions are stable. |
 | Custom API builder | Generic internal data and AI APIs exist; a generated-app API designer was not confirmed | P3 | Add endpoint definitions, auth policies, request testing, and API documentation. |
-| Two-factor authentication | Database tables exist, but the README says the user-facing feature is not available | P2 | Complete TOTP enrollment, recovery codes, challenge flow, and session/device management. |
+| Two-factor authentication and account/device security | Present | Complete | TOTP enrollment, encrypted factor secrets, one-time recovery codes, password/Google MFA challenges, replay prevention, and owner-scoped session/device controls are implemented. |
 
 ## Wajeeh-specific capabilities Base44 parity alone does not solve
 
@@ -88,7 +88,7 @@ These are product requirements, not cosmetic extras:
 - [x] Add a Netlify ZIP deployment adapter, encrypted-token resolution, owner-scoped execution/status/log APIs, and provider-safe error handling.
 - [x] Add owner-scoped Netlify custom domains, TXT ownership challenges, DNS target verification, provider assignment, SSL provisioning checks, and domain removal.
 - [ ] Add safe deployment rollback and verification.
-- Complete TOTP MFA and account/device security controls.
+- [x] Complete TOTP MFA and account/device security controls: encrypted RFC 6238 TOTP enrollment, one-time recovery codes, password/Google second-factor challenges, replay protection, and active-session/device revocation.
 - Add Stripe checkout, signed webhooks, subscription changes, invoices, and entitlement synchronization.
 
 ### P3: Extensibility and teams
@@ -113,8 +113,17 @@ These are product requirements, not cosmetic extras:
 - [x] Commit password changes, token consumption, and session revocation in one transaction.
 - [x] Add MySQL-backed concurrency, expiry, and exhausted-attempt tests for token consumption.
 
-Remaining security work includes TOTP MFA, account/device management, and broader operational controls.
+Remaining security work includes broader operational controls such as audit trails, dependency/security checks, backups, and rate-limit review.
 
+### Feature 9: TOTP MFA and account/device security completed
+
+- [x] Add RFC 6238 TOTP secret generation, Base32 handling, provisioning URIs, verification windows, and AES-256-GCM encryption with a dedicated server-side key.
+- [x] Add authenticated enrollment, confirmation, disable, and status endpoints; issue ten one-time recovery codes and store only their SHA-256 hashes.
+- [x] Require a second factor after password and Google sign-in; use short-lived hashed challenges, HttpOnly OAuth challenge cookies, bounded attempts, and TOTP step replay prevention.
+- [x] Add sign-in UI for authenticator and recovery codes plus settings UI for enrollment, recovery-code display, and disable.
+- [x] Add owner-scoped active-session/device listing, individual revocation, revoke-other-sessions, and current-session sign-out.
+- [x] Keep internal session identifiers out of the public `/api/auth/me` response.
+- [x] Run MySQL migrations, complete integration tests, lint, production build, and project-export verification in CI before merging each change.
 ## User-requested generation and notification features
 
 - [x] **Auto and Plan modes:** exactly two generation modes. Auto generates from the initial idea without follow-up questions or approval interruptions. Plan asks relevant questions, uses the answers to prepare a plan, and waits for approval before generating. Stack preset/custom selection remains independent.

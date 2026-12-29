@@ -54,7 +54,7 @@ The runner records applied filenames in `schema_migrations` and skips them on la
 
 The credit schema in `migrations/0005_credit_system.sql` defines subscription entitlements, monthly message/integration periods, a credit ledger, and a daily message limit. The usage service provisions the Free plan for newly registered accounts when needed and enforces message credits transactionally on authenticated AI actions.
 
-The current Free plan allowance is 125 AI messages per calendar month and 25 per UTC day. A single project-generation action shares one idempotency key across planning and all file batches, so retries and batches do not each consume another message credit. Provider connection tests are not metered. Failed AI HTTP actions are refunded. The authenticated usage endpoints are:
+The launch Free plan currently provides 125 AI message credits per calendar month and a 25-message daily cap (UTC). A project-generation action shares one idempotent usage session across planning and all file batches. The database also grants 500 monthly integration credits, but these are not consumed until integration actions are implemented. Project idea-generation quotas, saved-project caps, and GitHub push limits are not yet defined or enforced. Paid plans are deferred until real-user feedback establishes what to offer. See [docs/FREE-PLAN-USAGE.md](docs/FREE-PLAN-USAGE.md) for the current policy and what is not yet available.
 
 - `GET /api/usage` — current plan, monthly balance, and daily balance.
 - `GET /api/usage/history` — recent credit ledger entries (optional `limit`, maximum 100).

@@ -39,7 +39,7 @@ test("rejects invalid user details and unsafe application return origins", () =>
     user, planCode: "plus", env: { ...env, APP_URL: "http://builder.example.com" },
   }), { code: "BILLING_APP_URL_INVALID" });
   assert.throws(() => buildCheckoutSessionParams({
-    user, planCode: "plus", env: { ...env, APP_URL: "https://builder.example.com.evil.test" },
+    user, planCode: "plus", env: { ...env, APP_URL: "https://builder.example.com/redirect" },
   }), { code: "BILLING_APP_URL_INVALID" });
 });
 

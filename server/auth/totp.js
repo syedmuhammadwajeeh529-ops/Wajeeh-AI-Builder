@@ -99,13 +99,11 @@ export function createTotpProvisioningUri(secret, accountName) {
 }
 
 export function encryptTotpSecret(secret, userId, env = process.env) {
-  const cipher = createCipheriv("aes-256-gcm", readEncryptionKey(env), randomBytes(12));
-  const nonce = cipher.getAuthTag ? undefined : undefined;
-  const iv = randomBytes(12);
-  const actualCipher = createCipheriv("aes-256-gcm", readEncryptionKey(env), iv);
-  actualCipher.setAAD(associatedData(userId));
-  const ciphertext = Buffer.concat([actualCipher.update(secret, "utf8"), actualCipher.final()]);
-  return { nonce: iv, ciphertext, authTag: actualCipher.getAuthTag(), keyVersion: KEY_VERSION };
+  const nonce = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", readEncryptionKey(env), nonce);
+  cipher.setAAD(associatedData(userId));
+  const ciphertext = Buffer.concat([cipher.update(secret, "utf8"), cipher.final()]);
+  return { nonce, ciphertext, authTag: cipher.getAuthTag(), keyVersion: KEY_VERSION };
 }
 
 export function decryptTotpSecret(record, userId, env = process.env) {

@@ -245,7 +245,8 @@ router.post("/logout", async (request, response, next) => {
 });
 
 router.get("/me", requireSessionUser, (request, response) => {
-  response.json({ user: request.user });
+  const { session_id: _sessionId, ...user } = request.user;
+  response.json({ user });
 });
 
 router.patch("/me", requireSessionUser, async (request, response, next) => {

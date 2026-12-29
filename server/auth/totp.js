@@ -79,15 +79,21 @@ export function generateTotpCode(secret, timestamp = Date.now(), digits = 6) {
   return String(binary % (10 ** digits)).padStart(digits, "0");
 }
 
-export function verifyTotpCode(secret, suppliedCode, timestamp = Date.now(), window = 1) {
+export function findMatchingTotpStep(secret, suppliedCode, timestamp = Date.now(), window = 1) {
   const code = String(suppliedCode || "").trim();
-  if (!/^\d{6}$/.test(code) || !Number.isInteger(window) || window < 0 || window > 2) return false;
+  if (!/^\d{6}$/.test(code) || !Number.isInteger(window) || window < 0 || window > 2) return null;
   const supplied = Buffer.from(code);
+  const currentStep = Math.floor(timestamp / 30_000);
   for (let offset = -window; offset <= window; offset += 1) {
-    const expected = Buffer.from(generateTotpCode(secret, timestamp + offset * 30_000));
-    if (expected.length === supplied.length && timingSafeEqual(expected, supplied)) return true;
+    const step = currentStep + offset;
+    const expected = Buffer.from(generateTotpCode(secret, step * 30_000));
+    if (expected.length === supplied.length && timingSafeEqual(expected, supplied)) return step;
   }
-  return false;
+  return null;
+}
+
+export function verifyTotpCode(secret, suppliedCode, timestamp = Date.now(), window = 1) {
+  return findMatchingTotpStep(secret, suppliedCode, timestamp, window) !== null;
 }
 
 export function createTotpProvisioningUri(secret, accountName) {

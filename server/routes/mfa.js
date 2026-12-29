@@ -5,7 +5,7 @@ import rateLimit from "express-rate-limit";
 import { getDatabasePool } from "../db.js";
 import {
   createTotpProvisioningUri, decryptTotpSecret, encryptTotpSecret,
-  generateTotpSecret, mfaEncryptionAvailable, verifyTotpCode,
+  findMatchingTotpStep, generateTotpSecret, mfaEncryptionAvailable, verifyTotpCode,
 } from "../auth/totp.js";
 
 const router = Router();
@@ -92,15 +92,15 @@ router.post("/enable", mfaLimiter, async (request, response, next) => {
       return response.status(409).json({ error: "Authenticator-based MFA is already enabled.", code: "MFA_ALREADY_ENABLED" });
     }
     const secret = decryptRecord(factor, ownerId);
-    if (!verifyTotpCode(secret, code)) {
+    const matchedStep = findMatchingTotpStep(secret, code);
+    if (matchedStep === null) {
       await connection.rollback();
       return invalidCode(response);
     }
     const recoveryCodes = Array.from({ length: 10 }, () => randomBytes(8).toString("hex").toUpperCase());
     await connection.execute(
-      "UPDATE auth_mfa_factors SET verified_at = CURRENT_TIMESTAMP(3), " +
-      "last_used_step = FLOOR(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) / 30) " +
-      "WHERE user_id = ? AND factor_type = 'totp'", [ownerId]);
+      "UPDATE auth_mfa_factors SET verified_at = CURRENT_TIMESTAMP(3), last_used_step = ? " +
+      "WHERE user_id = ? AND factor_type = 'totp'", [matchedStep, ownerId]);
     for (const recoveryCode of recoveryCodes) {
       await connection.execute(
         "INSERT INTO auth_mfa_recovery_codes (id, user_id, code_hash) VALUES (?, ?, ?)",

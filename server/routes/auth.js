@@ -5,6 +5,7 @@ import rateLimit from "express-rate-limit";
 import { getDatabasePool } from "../db.js";
 import { sendAuthEmail } from "../auth/email.js";
 import { appendSetCookie, consumeAuthTokenOnce, createSession, hashToken, readCookie, requireSessionUser, revokeCurrentSession } from "../auth/session.js";
+import { createMfaLoginChallenge, setMfaChallengeCookie } from "../auth/mfa-challenge.js";
 
 const router = Router();
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -218,6 +219,14 @@ router.post("/login", authLimiter, async (request, response, next) => {
       return response.status(403).json({ error: "This account is disabled", code: "ACCOUNT_DISABLED" });
     }
 
+    const [mfaFactors] = await getDatabasePool().execute(
+      "SELECT id FROM auth_mfa_factors WHERE user_id = ? AND factor_type = 'totp' AND verified_at IS NOT NULL LIMIT 1",
+      [user.id],
+    );
+    if (mfaFactors[0]) {
+      const challengeToken = await createMfaLoginChallenge(user.id);
+      return response.json({ success: true, mfa_required: true, challengeToken });
+    }
     await getDatabasePool().execute("UPDATE users SET last_login_at = CURRENT_TIMESTAMP(3) WHERE id = ?", [user.id]);
     await createSession(request, response, user.id);
     return response.json({ success: true, user: publicUser(user) });
@@ -493,7 +502,6 @@ router.get("/google/callback", async (request, response, next) => {
         );
       }
       if (!user || user.status !== "active") throw authError("This account is unavailable", 403, "ACCOUNT_DISABLED");
-      await connection.execute("UPDATE users SET last_login_at = CURRENT_TIMESTAMP(3) WHERE id = ?", [user.id]);
       await connection.commit();
     } catch (error) {
       await connection.rollback().catch(() => {});
@@ -502,6 +510,16 @@ router.get("/google/callback", async (request, response, next) => {
       connection.release();
     }
 
+    const [mfaFactors] = await getDatabasePool().execute(
+      "SELECT id FROM auth_mfa_factors WHERE user_id = ? AND factor_type = 'totp' AND verified_at IS NOT NULL LIMIT 1",
+      [user.id],
+    );
+    if (mfaFactors[0]) {
+      const challengeToken = await createMfaLoginChallenge(user.id);
+      setMfaChallengeCookie(response, challengeToken);
+      return response.redirect(302, "/login?mfa=required");
+    }
+    await getDatabasePool().execute("UPDATE users SET last_login_at = CURRENT_TIMESTAMP(3) WHERE id = ?", [user.id]);
     await createSession(request, response, user.id);
     return response.redirect(302, safeReturnPath(savedState.return_to));
   } catch (error) {

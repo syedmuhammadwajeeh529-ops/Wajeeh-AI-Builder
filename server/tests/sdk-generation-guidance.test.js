@@ -37,4 +37,20 @@ test("clarification questions are asked before architecture planning and respect
   assert.match(prompt, /Python \+ Django/);
   assert.match(prompt, /Do not propose the project architecture or file plan yet/);
 });
-\n\ntest("file generation uses previously generated source as bounded consistency context", () => {\n  const prompt = buildFilesPrompt({\n    projectName: "Tasks",\n    stack: "React + Node.js",\n    architecture: "The API exports createTask and listTasks.",\n    allPaths: ["server/tasks.js", "src/Tasks.jsx"],\n    batch: [{ path: "src/Tasks.jsx", purpose: "Task interface" }],\n    referenceFiles: [{ path: "server/tasks.js", content: "export async function createTask() {}\\nexport async function listTasks() {}" }],\n  });\n  assert.match(prompt, /PREVIOUSLY GENERATED FILES/);\n  assert.match(prompt, /server\\/tasks\\.js/);\n  assert.match(prompt, /createTask/);\n  assert.match(prompt, /source of truth/);\n  assert.match(prompt, /Do not duplicate an existing module/);\n});\n
+\n\n
+
+test("file generation uses previously generated source as bounded consistency context", () => {
+  const prompt = buildFilesPrompt({
+    projectName: "Tasks",
+    stack: "React + Node.js",
+    architecture: "The API exports createTask and listTasks.",
+    allPaths: ["server/tasks.js", "src/Tasks.jsx"],
+    batch: [{ path: "src/Tasks.jsx", purpose: "Task interface" }],
+    referenceFiles: [{ path: "server/tasks.js", content: "export async function createTask() {}\\nexport async function listTasks() {}" }],
+  });
+  assert.match(prompt, /PREVIOUSLY GENERATED FILES/);
+  assert.match(prompt, /server\\/tasks\\.js/);
+  assert.match(prompt, /createTask/);
+  assert.match(prompt, /source of truth/);
+  assert.match(prompt, /Do not duplicate an existing module/);
+});

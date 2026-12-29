@@ -445,7 +445,7 @@ function NewProjectPage() {
                   value={form.description}
                   onChange={(event) => patch({ description: event.target.value })}
                   placeholder="One line shown on the project card"
-                  className="mt-1 h-9 w-full rounded-md border border-border bg-background/60 px-2.5 text-[12.5px] text-foreground placeholder:text-muted-foreground/60 focus:border-primary/50 focus:outline-none"
+                  className="mt-1 h-9 rounded-md border-border bg-background/60 px-2.5 pr-10 text-[12.5px] text-foreground placeholder:text-muted-foreground/60 focus:border-primary/50 focus:outline-none"
                 />
               </label>
 

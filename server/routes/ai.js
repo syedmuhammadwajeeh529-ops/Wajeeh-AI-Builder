@@ -91,7 +91,7 @@ const filesSchema = z.object({
   stack: z.string().min(2).max(2500),
   architecture: z.string().max(8000).optional(),
   allPaths: z.array(z.string().max(240)),
-  batch: z.array(plannedFile).min(1).max(3),
+  batch: z.array(plannedFile).min(1).max(3),\n  referenceFiles: z.array(z.object({\n    path: z.string().min(1).max(240),\n    content: z.string().max(5000),\n  })).max(4).default([]),
   jobId: z.string().uuid().optional(),
   ...providerFields,
 });

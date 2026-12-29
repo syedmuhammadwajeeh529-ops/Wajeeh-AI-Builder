@@ -1,4 +1,4 @@
-import { Lock, LogIn, Mail } from "lucide-react";
+import { Lock, LogIn, Mail, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { AuthLayout } from "@/components/auth/AuthLayout";
 import { AuthError, AuthLink, GoogleButton, OrDivider, SubmitButton } from "@/components/auth/parts";
@@ -7,13 +7,17 @@ import { Label } from "@/components/ui/label";
 import { authClient } from "@/api/authClient";
 import { safeReturnTo } from "@/lib/authReturnTo";
 
-// The /login page. ?returnTo= is where the visitor
-// goes after signing in; the login gate sends people here with it.
 export function LoginPage() {
   const returnTo = safeReturnTo();
+  const query = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const oauthError = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("oauthError") : null;
+  const [mfaRequired, setMfaRequired] = useState(query.get("mfa") === "required");
+  const [challengeToken, setChallengeToken] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
+  const [recoveryCode, setRecoveryCode] = useState("");
+  const [useRecoveryCode, setUseRecoveryCode] = useState(false);
+  const oauthError = query.get("oauthError");
   const [error, setError] = useState(oauthError === "google_not_configured"
     ? "Google sign-in is not configured yet. Use email and password for now."
     : "");
@@ -24,8 +28,13 @@ export function LoginPage() {
     setError("");
     setBusy(true);
     try {
-      await authClient.login({ email, password });
-      // A hard redirect: the app re-initializes with the new session.
+      const result = await authClient.login({ email, password });
+      if (result.mfa_required) {
+        setChallengeToken(result.challengeToken);
+        setMfaRequired(true);
+        setBusy(false);
+        return;
+      }
       window.location.href = returnTo;
     } catch (err) {
       setError(err.message || "Invalid email or password");
@@ -33,41 +42,84 @@ export function LoginPage() {
     }
   }
 
+  async function submitMfa(e) {
+    e.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      await authClient.verifyMfa({
+        ...(challengeToken ? { challengeToken } : {}),
+        ...(useRecoveryCode ? { recoveryCode } : { code: mfaCode }),
+      });
+      window.location.href = returnTo;
+    } catch (err) {
+      setError(err.message || "Could not verify your authenticator code");
+      setBusy(false);
+    }
+  }
+
   return (
-    <AuthLayout icon={LogIn} title="Welcome back" subtitle="Log in to your account">
-      <GoogleButton returnTo={returnTo} />
-      <OrDivider />
+    <AuthLayout icon={mfaRequired ? ShieldCheck : LogIn} title={mfaRequired ? "Verify it's you" : "Welcome back"} subtitle={mfaRequired ? "Enter a code from your authenticator app to finish signing in." : "Log in to your account"}>
       <AuthError>{error}</AuthError>
-      <form onSubmit={submit} className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="login-email">Email</Label>
-          <div className="relative">
-            <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input id="login-email" type="email" autoComplete="email" autoFocus placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className="h-12 pl-10" required />
+      {mfaRequired ? (
+        <form onSubmit={submitMfa} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="mfa-code">{useRecoveryCode ? "Recovery code" : "Authenticator code"}</Label>
+            <Input
+              id="mfa-code"
+              type="text"
+              inputMode={useRecoveryCode ? "text" : "numeric"}
+              autoComplete={useRecoveryCode ? "off" : "one-time-code"}
+              autoFocus
+              placeholder={useRecoveryCode ? "Enter an unused recovery code" : "6-digit code"}
+              value={useRecoveryCode ? recoveryCode : mfaCode}
+              onChange={(event) => useRecoveryCode ? setRecoveryCode(event.target.value) : setMfaCode(event.target.value)}
+              className="h-12 font-mono tracking-[0.18em]"
+              maxLength={useRecoveryCode ? 20 : 6}
+              required
+            />
           </div>
-        </div>
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="login-password">Password</Label>
-            <AuthLink to="/forgot-password" returnTo={returnTo} className="text-xs text-primary hover:underline">
-              Forgot password?
-            </AuthLink>
-          </div>
-          <div className="relative">
-            <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input id="login-password" type="password" autoComplete="current-password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="h-12 pl-10" required />
-          </div>
-        </div>
-        <SubmitButton busy={busy} busyLabel="Logging in...">
-          Log in
-        </SubmitButton>
-      </form>
-      <p className="mt-6 text-center text-sm text-muted-foreground">
-        Don't have an account?{" "}
-        <AuthLink to="/register" returnTo={returnTo}>
-          Create one
-        </AuthLink>
-      </p>
+          <SubmitButton busy={busy} busyLabel="Verifying...">Verify and continue</SubmitButton>
+          <button
+            type="button"
+            onClick={() => { setUseRecoveryCode((value) => !value); setMfaCode(""); setRecoveryCode(""); setError(""); }}
+            className="w-full text-center text-xs text-primary hover:underline"
+          >
+            {useRecoveryCode ? "Use authenticator code instead" : "Use a recovery code"}
+          </button>
+        </form>
+      ) : (
+        <>
+          <GoogleButton returnTo={returnTo} />
+          <OrDivider />
+          <form onSubmit={submit} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="login-email">Email</Label>
+              <div className="relative">
+                <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <Input id="login-email" type="email" autoComplete="email" autoFocus placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className="h-12 pl-10" required />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="login-password">Password</Label>
+                <AuthLink to="/forgot-password" returnTo={returnTo} className="text-xs text-primary hover:underline">
+                  Forgot password?
+                </AuthLink>
+              </div>
+              <div className="relative">
+                <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <Input id="login-password" type="password" autoComplete="current-password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} className="h-12 pl-10" required />
+              </div>
+            </div>
+            <SubmitButton busy={busy} busyLabel="Logging in...">Log in</SubmitButton>
+          </form>
+          <p className="mt-6 text-center text-sm text-muted-foreground">
+            Don't have an account?{" "}
+            <AuthLink to="/register" returnTo={returnTo}>Create one</AuthLink>
+          </p>
+        </>
+      )}
     </AuthLayout>
   );
 }

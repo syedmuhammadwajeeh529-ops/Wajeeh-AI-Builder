@@ -12,7 +12,7 @@ const Input = React.forwardRef(({ className, type = "text", onChange, value, ...
   const appendTranscript = (transcript) => {
     const current = String(valueRef.current ?? "")
     const next = current.trim() ? `${current.trim()} ${transcript}` : transcript
-    onChange({ target: { value: next }, currentTarget: { value: next } })
+    onChange({ target: { value: next, name: props.name, type, id: props.id }, currentTarget: { value: next, name: props.name, type, id: props.id } })
   }
 
   return (

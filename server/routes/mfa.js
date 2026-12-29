@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { getDatabasePool } from "../db.js";
+import { clearSessionCookie } from "../auth/session.js";
 import {
   createTotpProvisioningUri, decryptTotpSecret, encryptTotpSecret,
   findMatchingTotpStep, generateTotpSecret, mfaEncryptionAvailable, verifyTotpCode,
@@ -148,6 +149,62 @@ router.post("/disable", mfaLimiter, async (request, response, next) => {
       await connection.rollback().catch(() => {});
       throw error;
     } finally { connection.release(); }
+  } catch (error) { next(error); }
+});
+
+
+router.get("/sessions", async (request, response, next) => {
+  try {
+    const [rows] = await getDatabasePool().execute(
+      "SELECT id, user_agent, ip_address, created_at, last_used_at, expires_at " +
+      "FROM auth_sessions WHERE user_id = ? AND revoked_at IS NULL " +
+      "AND expires_at > CURRENT_TIMESTAMP(3) ORDER BY last_used_at DESC, created_at DESC",
+      [String(request.user.id)]
+    );
+    return response.json({
+      sessions: rows.map((row) => ({
+        id: row.id,
+        userAgent: row.user_agent || "",
+        ipAddress: row.ip_address || "",
+        createdAt: row.created_at,
+        lastUsedAt: row.last_used_at,
+        expiresAt: row.expires_at,
+        isCurrent: row.id === request.user.session_id,
+      })),
+    });
+  } catch (error) { next(error); }
+});
+
+router.delete("/sessions/:sessionId", async (request, response, next) => {
+  try {
+    const sessionId = String(request.params.sessionId || "");
+    if (!/^[0-9a-f-]{36}$/i.test(sessionId)) {
+      return response.status(400).json({ error: "Invalid session identifier.", code: "INVALID_SESSION_ID" });
+    }
+    const [result] = await getDatabasePool().execute(
+      "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP(3) " +
+      "WHERE id = ? AND user_id = ? AND revoked_at IS NULL",
+      [sessionId, String(request.user.id)]
+    );
+    if (result.affectedRows !== 1) {
+      return response.status(404).json({ error: "Session not found or already revoked.", code: "SESSION_NOT_FOUND" });
+    }
+    if (sessionId === request.user.session_id) clearSessionCookie(response);
+    return response.json({ success: true, revokedCurrentSession: sessionId === request.user.session_id });
+  } catch (error) { next(error); }
+});
+
+router.post("/sessions/revoke-others", async (request, response, next) => {
+  try {
+    if (!request.user.session_id) {
+      return response.status(400).json({ error: "The current session could not be identified.", code: "CURRENT_SESSION_UNKNOWN" });
+    }
+    const [result] = await getDatabasePool().execute(
+      "UPDATE auth_sessions SET revoked_at = CURRENT_TIMESTAMP(3) " +
+      "WHERE user_id = ? AND id <> ? AND revoked_at IS NULL",
+      [String(request.user.id), String(request.user.session_id)]
+    );
+    return response.json({ success: true, revokedCount: result.affectedRows });
   } catch (error) { next(error); }
 });
 

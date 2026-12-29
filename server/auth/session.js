@@ -98,6 +98,7 @@ export async function findSessionUser(request) {
     full_name: row.full_name || "",
     role: row.role,
     status: row.status,
+    session_id: row.session_id,
     preferences,
     defaults: preferences,
   };

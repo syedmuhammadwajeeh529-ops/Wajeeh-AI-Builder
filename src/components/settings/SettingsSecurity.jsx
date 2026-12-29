@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 
 export default function SettingsSecurity() {
   const [status, setStatus] = useState(null);
+  const [sessions, setSessions] = useState([]);
   const [setup, setSetup] = useState(null);
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
@@ -17,7 +18,9 @@ export default function SettingsSecurity() {
 
   const load = useCallback(async () => {
     try {
-      setStatus(await mfaClient.status());
+      const [nextStatus, nextSessions] = await Promise.all([mfaClient.status(), mfaClient.sessions()]);
+      setStatus(nextStatus);
+      setSessions(nextSessions);
     } catch (error) {
       toast.error(error?.message || "Could not load security settings");
     } finally {
@@ -69,6 +72,39 @@ export default function SettingsSecurity() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function revokeSession(sessionId, isCurrent) {
+    try {
+      await mfaClient.revokeSession(sessionId);
+      toast.success(isCurrent ? "This session has been signed out" : "Session revoked");
+      if (isCurrent) {
+        window.location.assign("/login");
+        return;
+      }
+      await load();
+    } catch (error) {
+      toast.error(error?.message || "Could not revoke session");
+    }
+  }
+
+  async function revokeOtherSessions() {
+    setBusy(true);
+    try {
+      const result = await mfaClient.revokeOthers();
+      toast.success(result.revokedCount + " other session(s) signed out");
+      await load();
+    } catch (error) {
+      toast.error(error?.message || "Could not sign out other sessions");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function formatDate(value) {
+    if (!value) return "Unknown";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "Unknown" : date.toLocaleString();
   }
 
   async function copy(value, message) {
@@ -175,6 +211,51 @@ export default function SettingsSecurity() {
           )}
         </div>
       )}
+
+      <div className="space-y-3 border-t border-border pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-[13px] font-medium text-foreground">Active sessions and devices</h3>
+            <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
+              Review where your account is signed in and revoke sessions you no longer recognize.
+            </p>
+          </div>
+          {sessions.some((session) => !session.isCurrent) && (
+            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={revokeOtherSessions}>
+              Sign out other devices
+            </Button>
+          )}
+        </div>
+        {sessions.length === 0 ? (
+          <p className="rounded-md border border-border bg-background/50 p-3 text-[11px] text-muted-foreground">
+            No active sessions were found. Refresh the page if this looks unexpected.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {sessions.map((session) => (
+              <div key={session.id} className="flex flex-wrap items-center gap-3 rounded-md border border-border bg-background/50 p-3">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-[12px] font-medium text-foreground">
+                      {session.userAgent ? session.userAgent.slice(0, 110) : "Unknown device"}
+                    </p>
+                    {session.isCurrent && (
+                      <span className="rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 font-mono text-[9px] text-primary">This device</span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-[10.5px] leading-5 text-muted-foreground">
+                    IP: {session.ipAddress || "Unavailable"} · Last active: {formatDate(session.lastUsedAt || session.createdAt)}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">Expires: {formatDate(session.expiresAt)}</p>
+                </div>
+                <Button type="button" size="sm" variant="outline" onClick={() => revokeSession(session.id, session.isCurrent)}>
+                  {session.isCurrent ? "Sign out" : "Revoke"}
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {recoveryCodes.length > 0 && (
         <div className="space-y-3 rounded-md border border-amber-500/30 bg-amber-500/5 p-3">

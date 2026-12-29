@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Activity, ArrowLeft, Download, FileCode2, GitBranch, Loader2 } from "lucide-react";
+import { Activity, ArrowLeft, Download, FileCode2, GitBranch, Github, Loader2 } from "lucide-react";
+import GitHubPushDialog from "@/components/workspace/GitHubPushDialog";
 import StackBadge from "@/components/Projects/StackBedge";
 import VersionHistoryDialog from "@/components/workspace/VersionHistoryDialog";
 import DiagnosticsDialog from "@/components/workspace/DiagnosticsDialog";
@@ -14,10 +15,11 @@ const STATUS = {
   draft: { label: "draft", cls: "border-border bg-secondary text-muted-foreground" },
 };
 
-export default function WorkspaceHeader({ project, onExport, exporting, fileCount, exportUsage, onOpenFile }) {
+export default function WorkspaceHeader({ project, projectId, onExport, exporting, fileCount, exportUsage, onOpenFile }) {
   const status = STATUS[project?.status] ?? STATUS.draft;
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const [githubOpen, setGithubOpen] = useState(false);
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card/40 px-3 py-2">
@@ -83,7 +85,7 @@ export default function WorkspaceHeader({ project, onExport, exporting, fileCoun
       </div>
 
       <VersionHistoryDialog project={project} open={versionsOpen} onOpenChange={setVersionsOpen} />
-      <DiagnosticsDialog project={project} open={diagnosticsOpen} onOpenChange={setDiagnosticsOpen} onOpenFile={onOpenFile} />
+      <DiagnosticsDialog project={project} open={diagnosticsOpen} onOpenChange={setDiagnosticsOpen} onOpenFile={onOpenFile} />\n      <GitHubPushDialog projectId={projectId} open={githubOpen} onOpenChange={setGithubOpen} />
     </div>
   );
 }

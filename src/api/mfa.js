@@ -22,4 +22,7 @@ export const mfaClient = {
   setup: () => post("/api/mfa/setup", {}),
   enable: (code) => post("/api/mfa/enable", { code }),
   disable: ({ password, code }) => post("/api/mfa/disable", { password, code }),
+  sessions: async () => (await request("/api/mfa/sessions")).sessions,
+  revokeSession: (sessionId) => request("/api/mfa/sessions/" + encodeURIComponent(sessionId), { method: "DELETE" }),
+  revokeOthers: () => post("/api/mfa/sessions/revoke-others", {}),
 };

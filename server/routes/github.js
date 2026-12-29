@@ -12,7 +12,7 @@ const fail = (status, message, code) => Object.assign(new Error(message), { stat
 const json = (value) => typeof value === "string" ? JSON.parse(value) : value;
 
 export function validToken(value) {
-  return typeof value === "string" && value.trim().length >= 20 && value.trim().length <= 4096 && !/[\u0000-\u001f\u007f]/.test(value);
+  return typeof value === "string" && value.trim().length >= 20 && value.trim().length <= 4096 && !/\s/.test(value);
 }
 function validRepo(value) {
   return typeof value === "string" && /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(value);

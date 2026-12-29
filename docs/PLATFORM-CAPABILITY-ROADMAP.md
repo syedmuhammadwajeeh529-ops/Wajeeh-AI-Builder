@@ -113,7 +113,7 @@ These are product requirements, not cosmetic extras:
 - [x] Commit password changes, token consumption, and session revocation in one transaction.
 - [x] Add MySQL-backed concurrency, expiry, and exhausted-attempt tests for token consumption.
 
-Remaining security work includes TOTP MFA, account/device management, and broader operational controls.
+Remaining security work includes broader operational controls such as audit trails, dependency/security checks, backups, and rate-limit review.
 
 ### Feature 9: TOTP MFA and account/device security completed
 

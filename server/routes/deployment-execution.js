@@ -42,6 +42,61 @@ router.post("/:deploymentId/execute", async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
+router.post("/:deploymentId/rollback", async (req, res, next) => {
+  const db = getDatabasePool();
+  const ownerId = String(req.user.id), targetDeploymentId = String(req.params.deploymentId);
+  try {
+    const [targets] = await db.execute(
+      "SELECT id, project_id, profile_id, source_version_id, artifact_id, provider_key, status FROM deployments WHERE id = ? AND owner_id = ? LIMIT 1",
+      [targetDeploymentId, ownerId],
+    );
+    if (!targets.length) {
+      return res.status(404).json({ error: "Deployment not found.", code: "ROLLBACK_TARGET_NOT_FOUND" });
+    }
+    const target = targets[0];
+    if (target.status !== "ready") {
+      return res.status(409).json({ error: "Only a previously successful deployment can be used as a rollback target.", code: "ROLLBACK_TARGET_NOT_READY" });
+    }
+    if (!target.artifact_id) {
+      return res.status(409).json({ error: "The rollback target has no saved immutable artifact.", code: "ROLLBACK_ARTIFACT_MISSING" });
+    }
+    const [profiles] = await db.execute(
+      "SELECT id, provider_key FROM deployment_profiles WHERE id = ? AND project_id = ? AND owner_id = ? LIMIT 1",
+      [target.profile_id, target.project_id, ownerId],
+    );
+    if (!profiles.length) {
+      return res.status(409).json({ error: "The original deployment profile is no longer available.", code: "ROLLBACK_PROFILE_MISSING" });
+    }
+    const [artifacts] = await db.execute(
+      "SELECT id, source_version_id FROM deployment_artifacts WHERE id = ? AND project_id = ? AND owner_id = ? LIMIT 1",
+      [target.artifact_id, target.project_id, ownerId],
+    );
+    if (!artifacts.length || (target.source_version_id && target.source_version_id !== artifacts[0].source_version_id)) {
+      return res.status(409).json({ error: "The saved rollback artifact is unavailable or does not match its source version.", code: "ROLLBACK_ARTIFACT_INVALID" });
+    }
+    const providerKey = String(profiles[0].provider_key || target.provider_key || "");
+    if (providerKey !== "netlify") {
+      return res.status(409).json({ error: "The target deployment provider does not support automated rollback.", code: "ROLLBACK_PROVIDER_UNSUPPORTED" });
+    }
+
+    const rollbackId = randomUUID();
+    await db.execute(
+      `INSERT INTO deployments
+       (id, owner_id, project_id, profile_id, source_version_id, artifact_id,
+        rollback_of_deployment_id, provider_key, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued')`,
+      [rollbackId, ownerId, target.project_id, target.profile_id, target.source_version_id,
+        target.artifact_id, target.id, providerKey],
+    );
+    await db.execute(
+      "INSERT INTO deployment_logs (id, deployment_id, owner_id, project_id, level, message) VALUES (?, ?, ?, ?, 'info', ?)",
+      [randomUUID(), rollbackId, ownerId, target.project_id, `Rollback created from deployment ${target.id}.`],
+    );
+    const result = await executeDeployment(rollbackId, ownerId);
+    return res.status(201).json({ ...result, rollbackOfDeploymentId: target.id });
+  } catch (error) { return next(error); }
+});
+
 router.get("/:deploymentId/logs", async (req, res, next) => {
   try {
     const ownerId = String(req.user.id), deploymentId = String(req.params.deploymentId);

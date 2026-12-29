@@ -44,7 +44,9 @@ function profileRecord(row) {
 }
 function deploymentRecord(row) {
   return { id: row.id, projectId: row.project_id, profileId: row.profile_id,
-    sourceVersionId: row.source_version_id, artifactId: row.artifact_id, providerKey: row.provider_key, status: row.status,
+    sourceVersionId: row.source_version_id, artifactId: row.artifact_id,
+    rollbackOfDeploymentId: row.rollback_of_deployment_id || null,
+    providerKey: row.provider_key, status: row.status,
     deploymentUrl: row.deployment_url, providerDeploymentId: row.provider_deployment_id, errorCode: row.error_code, errorMessage: row.error_message,
     createdAt: row.created_at, updatedAt: row.updated_at };
 }

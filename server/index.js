@@ -14,6 +14,7 @@ import dataRouter from "./routes/data.js";
 import aiRouter from "./routes/ai.js";
 import usageRouter from "./routes/usage.js";
 import billingRouter from "./routes/billing.js";
+import stripeWebhookRouter from "./routes/stripe-webhook.js";
 import exportsRouter from "./routes/exports.js";
 import versionsRouter from "./routes/versions.js";
 import entityDefinitionsRouter from "./routes/entity-definitions.js";
@@ -33,6 +34,9 @@ const aiLimiter = rateLimit({ windowMs: 60 * 1000, limit: 30, standardHeaders: t
 
 app.disable("x-powered-by");
 app.use(helmet());
+// Stripe requires the exact raw request bytes for signature verification.
+// Mount this before JSON parsing and same-origin checks because Stripe is a server-to-server caller.
+app.use("/api/billing/webhook", express.raw({ type: "application/json", limit: "1mb" }), stripeWebhookRouter);
 app.use(express.json({ limit: "2mb" }));
 app.use("/api", requireSameOrigin);
 

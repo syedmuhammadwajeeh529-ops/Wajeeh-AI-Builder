@@ -14,6 +14,8 @@ import { askProjectQuestions, planProject, approveGenerationPlan, cancelGenerati
 import { stackBrief } from "@/lib/stackPreset";
 import { getProvider } from "@/lib/ai/providers";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { notifyAudioNotification } from "@/lib/audioNotifications";
 
 export const Route = createFileRoute("/_authed/new")({
@@ -392,12 +394,12 @@ function NewProjectPage() {
                     {question.suggested_answers?.length > 0 && (
                       <span className="mt-1 block text-[10.5px] text-muted-foreground">Suggestions: {question.suggested_answers.join(" · ")}</span>
                     )}
-                    <textarea
+                    <Textarea
                       value={questionAnswers[question.id] ?? ""}
                       onChange={(event) => updateQuestionAnswer(question.id, event.target.value)}
                       rows={2}
                       placeholder="Your answer (optional)"
-                      className="mt-1.5 w-full resize-y rounded-md border border-border bg-background/60 px-2.5 py-2 text-[12px] leading-5 text-foreground placeholder:text-muted-foreground/60 focus:border-primary/50 focus:outline-none"
+                      className="mt-1.5 resize-y rounded-md border-border bg-background/60 px-2.5 py-2 pr-10 text-[12px] leading-5 text-foreground placeholder:text-muted-foreground/60 focus:border-primary/50 focus:outline-none"
                     />
                   </label>
                 ))}
@@ -412,11 +414,11 @@ function NewProjectPage() {
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <label className="block">
                 <span className="font-mono text-[10.5px] text-muted-foreground">Project name</span>
-                <input
+                <Input
                   value={form.name}
                   onChange={(event) => patch({ name: event.target.value })}
                   placeholder={deriveName(form.idea || "Untitled project")}
-                  className="mt-1 h-9 w-full rounded-md border border-border bg-background/60 px-2.5 text-[12.5px] text-foreground placeholder:text-muted-foreground/60 focus:border-primary/50 focus:outline-none"
+                  className="mt-1 h-9 rounded-md border-border bg-background/60 px-2.5 pr-10 text-[12.5px] text-foreground placeholder:text-muted-foreground/60 focus:border-primary/50 focus:outline-none"
                 />
               </label>
 
@@ -439,7 +441,7 @@ function NewProjectPage() {
 
               <label className="block sm:col-span-2">
                 <span className="font-mono text-[10.5px] text-muted-foreground">Project description</span>
-                <input
+                <Input
                   value={form.description}
                   onChange={(event) => patch({ description: event.target.value })}
                   placeholder="One line shown on the project card"

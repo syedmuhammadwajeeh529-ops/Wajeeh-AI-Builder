@@ -20,6 +20,8 @@ export function isDeployableSourcePath(path) {
   const segments = normalized.split("/");
   const filename = segments.at(-1).toLowerCase();
   const lowerSegments = segments.map((segment) => segment.toLowerCase());
+  if (!normalized || normalized.startsWith("/") || /^[a-z]:/i.test(normalized) ||
+      normalized.includes("\0") || segments.some((segment) => !segment || segment === "." || segment === "..")) return false;
   if (lowerSegments.some((segment) => [".git", "node_modules", ".ssh", ".aws"].includes(segment))) return false;
   if (lowerSegments.some((segment, index) => segment === ".docker" && lowerSegments[index + 1] === "config.json")) return false;
   if (lowerSegments.some((segment, index) => segment === ".config" && lowerSegments[index + 1] === "gcloud" && lowerSegments[index + 2] === "application_default_credentials.json")) return false;

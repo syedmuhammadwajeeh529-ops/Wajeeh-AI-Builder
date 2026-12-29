@@ -36,7 +36,7 @@ export async function stripeApiRequest(path, {
 } = {}) {
   const config = readStripeConfig(env);
   const normalizedPath = String(path || "").replace(/^\/+/, "");
-  if (!/^v1\\/[A-Za-z0-9_./-]+$/.test(normalizedPath) || normalizedPath.includes("..")) {
+  if (!/^v1\/[A-Za-z0-9_./-]+$/.test(normalizedPath) || normalizedPath.includes("..")) {
     throw stripeError("STRIPE_PATH_INVALID", "The requested Stripe API path is invalid.", 400);
   }
   if (typeof fetchImpl !== "function") {
@@ -68,8 +68,9 @@ export async function stripeApiRequest(path, {
     throw stripeError("STRIPE_API_UNAVAILABLE", "Stripe could not be reached. Please try again.", 503);
   }
 
+  let payload;
   try {
-    await response.json();
+    payload = await response.json();
   } catch {
     throw stripeError("STRIPE_RESPONSE_INVALID", "Stripe returned an unreadable response.", 502);
   }

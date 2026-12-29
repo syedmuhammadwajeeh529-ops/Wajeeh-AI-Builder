@@ -7,7 +7,7 @@ import { detectLanguage } from "@/lib/languages";
 import { baseName } from "@/lib/tree";
 import { loadProjectFiles } from "@/lib/projectData";
 
-const BATCH_SIZE = 3;
+const BATCH_SIZE = 3;\nconst MAX_REFERENCE_FILES = 4;\nconst MAX_REFERENCE_FILE_CHARS = 5000;
 
 function throwIfGenerationCancelled(signal, shouldPause = () => false) {
   if (!signal?.aborted && !shouldPause()) return;
@@ -63,7 +63,7 @@ export async function generateProjectContent({ project, plan, providerKey, model
           stack,
           architecture: plan.architecture,
           allPaths,
-          batch: remaining,
+          batch: remaining,\n          referenceFiles: generated.slice(-MAX_REFERENCE_FILES).map((file) => ({\n            path: file.path,\n            content: file.content.slice(0, MAX_REFERENCE_FILE_CHARS),\n          })),
           providerKey,
           model,
           baseUrl,

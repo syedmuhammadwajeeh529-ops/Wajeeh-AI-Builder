@@ -8,4 +8,4 @@ ALTER TABLE daily_message_usage
 
 ALTER TABLE credit_ledger
   MODIFY amount DECIMAL(12,2) NOT NULL,
-  MODIFY balance_after DECIMAL(12,2) UNSIGNED NOT NULL;
+  MODIFY balance_after DECIMAL(12,2) NOT NULL;
